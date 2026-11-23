@@ -22,6 +22,9 @@ import { BlissSVGBuilder } from '../src/index.js';
  * - Non-displaced head: centering unchanged.
  * - A built-in drawn from letters (B118, B972): the indicator centres over all
  *   three letters, and the `;;` overlay draws the same.
+ * - A built-in with a tall line beside a digit (B2115, B2343): the indicator
+ *   centres over the line (the definition's anchorOffsetX), and the `;;`
+ *   overlay draws the same.
  *
  * Does NOT cover:
  * - Canvas width/advance truthfulness of displaced composites (the moved-min
@@ -202,6 +205,27 @@ describe('BlissSVGBuilder indicator centering', () => {
       const { base, indicator } = centres(`${code};B86`);
       expect(indicator).toBeCloseTo(base, 3);
       expect(new BlissSVGBuilder(`${code};;B86`).svgCode).toBe(new BlissSVGBuilder(`${code};B86`).svgCode);
+    });
+  });
+
+  describe('when the base is a built-in with a tall line beside a digit', () => {
+    // B2115 draws VL8 with B11 to its right (line at the left edge); B2343
+    // draws B10 with VL8 four units to its right (line at the right edge).
+    // Their anchorOffsetX moves the anchor from the middle onto the line.
+    const lineAndIndicatorCentre = (input, lineFromLeft) => {
+      const parts = new BlissSVGBuilder(input).groups[0].children[0].children;
+      const base = parts.find((p) => !p.isIndicator);
+      const indicator = parts.find((p) => p.isIndicator);
+      return { line: base.x + lineFromLeft, indicator: indicator.x + indicator.width / 2 };
+    };
+
+    it.each([
+      ['B2115', 0],
+      ['B2343', 4],
+    ])('centres an indicator over the line of %s, %s units from its left edge', (code, lineFromLeft) => {
+      const { line, indicator } = lineAndIndicatorCentre(`${code};B81`, lineFromLeft);
+      expect(indicator).toBe(line);
+      expect(new BlissSVGBuilder(`${code};;B81`).svgCode).toBe(new BlissSVGBuilder(`${code};B81`).svgCode);
     });
   });
 });

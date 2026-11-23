@@ -3806,10 +3806,12 @@ const glyphData = {
     anchorOffsetY: -2
   },
   B2115: {
-    codeString: "VL8:0,8;B11:2,0"
+    codeString: "VL8:0,8;B11:2,0",
+    anchorOffsetX: -2
   },
   B2343: {
-    codeString: "B10;VL8:4,8"
+    codeString: "B10;VL8:4,8",
+    anchorOffsetX: 2
   },
   B5061: {
     codeString: "B335;B335:10,0"
