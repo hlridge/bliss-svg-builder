@@ -73,9 +73,10 @@ describe('BlissSVGBuilder JSON output', () => {
       expect(firstGroup.options.color).toBe('blue');
     });
 
-    it('preserves text labels', () => {
+    it('preserves a caption block as the caption option of its word', () => {
       const json = new BlissSVGBuilder('B291{hello}').toJSON();
-      expect(json.groups[0].text).toBe('hello');
+      expect(json.groups[0].options).toEqual({ caption: 'hello' });
+      expect(json.groups[0].text).toBeUndefined();
     });
 
     it('preserves space groups (// separator)', () => {

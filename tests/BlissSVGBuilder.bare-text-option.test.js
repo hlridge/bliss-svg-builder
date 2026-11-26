@@ -183,6 +183,12 @@ describe('BlissSVGBuilder bare text option', () => {
       expect(b.warnings).toEqual([{ code: 'INVALID_OPTION_VALUE', message: TEXT_REFUSAL('text'), source: 'text' }]);
       expect(b.svgCode).toBe(build('B313').svgCode);
     });
+
+    it('asks a bare caption for a text value, as it asks the titles', () => {
+      const b = build('[caption]||B313');
+      expect(b.warnings).toEqual([{ code: 'INVALID_OPTION_VALUE', message: TEXT_REFUSAL('caption'), source: 'caption' }]);
+      expect(b.svgCode).toBe(build('B313').svgCode);
+    });
   });
 
   describe('when every curated text option is written bare', () => {
@@ -196,7 +202,7 @@ describe('BlissSVGBuilder bare text option', () => {
       // here and its refusal's wording is pinned above: asked for "a text
       // value" when it needs a color, it would give the wrong advice in silence.
       expect([...BARE_REFUSED].sort()).toEqual([
-        'background', 'background-bottom', 'background-mid', 'background-top', 'color',
+        'background', 'background-bottom', 'background-mid', 'background-top', 'caption', 'color',
         'grid-color', 'grid-earth-color', 'grid-major-color', 'grid-medium-color',
         'grid-minor-color', 'grid-sky-color', 'svg-desc', 'svg-title', 'text',
       ]);

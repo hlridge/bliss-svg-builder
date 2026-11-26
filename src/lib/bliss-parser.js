@@ -10,7 +10,8 @@ import {
   resolveHeadIndex, headScanCode
 } from "./bliss-head-glyph-exclusions.js";
 import { basePartCount, resolveEffectiveDefinition, resolveWordIndicatorOverlay, SINGLE_CODE_TOKEN } from "./indicator-utils.js";
-import { KERNING_OPTION_KEYS, MAX_RECURSION_DEPTH, NUMBER_TEXT, OPTION_BRACKET_CONTENT, QUOTED_SPAN, WARNING_CODES, WRITTEN_COORDINATE_PATTERN, admitOptions, isScopeRefusal, peelCharacterBrackets, serializeOptionValue, textOfValue, withoutEmptyRegion, writtenNumber } from "./bliss-constants.js";
+import { scanRegions, withoutReservedMarks } from "./bliss-text-scanner.js";
+import { TEXT_PART_CODE, KERNING_OPTION_KEYS, MAX_RECURSION_DEPTH, NUMBER_TEXT, OPTION_BRACKET_CONTENT, QUOTED_SPAN, WARNING_CODES, WRITTEN_COORDINATE_PATTERN, admitOptions, isScopeRefusal, peelCharacterBrackets, serializeOptionValue, textOfValue, withoutEmptyRegion, writtenNumber } from "./bliss-constants.js";
 
 // The coordinate-suffix grammar parsePartString accepts: ':' with EACH axis
 // optional (:2 | :2, | :,2 | :2,3 | :), each axis a number as every number
@@ -64,12 +65,12 @@ const PART_OPTION_CODESTRING = /^\[.*?\]>/;
 // whole-character fail path.
 const PART_SLOT_CHAR_OPTION_PATTERN = new RegExp(String.raw`^(\[` + OPTION_BRACKET_CONTENT + String.raw`\])(?!>)(.+)$`);
 
-// Quote-aware bracket matchers built from the shared grammar (see
+// Quote-aware bracket matcher built from the shared grammar (see
 // OPTION_BRACKET_CONTENT in bliss-constants.js for the rationale and the
 // linear-time guarantee).
-// The tokenizer pre-pass and #parseOptions' own extraction must agree, or a
-// quoted `]` truncates at one layer even when the other accepts it.
-const BRACKET_TOKEN_PATTERN = new RegExp(String.raw`\{(.*)\}|\[(` + OPTION_BRACKET_CONTENT + String.raw`)\]`, 'g');
+// The region scanner and #parseOptions' own extraction must agree, or a
+// quoted `]` truncates at one layer even when the other accepts it: both are
+// built from that one grammar.
 const BRACKET_EXTRACT_PATTERN = new RegExp(String.raw`\[(` + OPTION_BRACKET_CONTENT + String.raw`)\]`);
 // One entry of an option bracket: everything up to the next `;` outside a
 // quoted span, the same spans OPTION_BRACKET_CONTENT steps over to find where
@@ -100,12 +101,46 @@ const stripReferenceDecoration = (s) => s
 // knows which of the words it writes a reload can read back at all.
 export const MAX_INPUT_LENGTH = 10_000;
 
+const withoutWhitespace = (code) => code.replace(/\s/g, '');
+
+// A code string rewritten around its protected regions (the option brackets,
+// inline texts and caption blocks the scanner finds): each region becomes what
+// `ofRegion` makes of it, and each stretch of code between them what `ofCode`
+// makes of it. Every reader that has to tell code from content reads through
+// this, so they agree with the parser on where a region stands.
+const aroundRegions = (codeString, ofRegion, ofCode) => {
+  let read = '';
+  let at = 0;
+  for (const region of scanRegions(codeString)) {
+    read += ofCode(codeString.slice(at, region.start)) + ofRegion(region);
+    at = region.end;
+  }
+  return read + ofCode(codeString.slice(at));
+};
+
+// An inline text as the tokenized input holds it: its number between the two
+// characters no input can hold (the scanner replaces them before anything is
+// read), so no code can be mistaken for one.
+const TEXT_TOKEN = String.raw`\uFDD0(\d+)\uFDD1`;
+// A part that is an inline text, with the position a part can carry (groups:
+// number, x, y).
+const TEXT_PART_PATTERN = new RegExp('^' + TEXT_TOKEN + String.raw`(?::(${NUMBER_TEXT})?(?:,(${NUMBER_TEXT})?)?)?$`);
+const TEXT_TOKEN_AT_START = new RegExp('^' + TEXT_TOKEN);
+// An axis the grammar reads but no position can be (B291:1e400) is handed
+// over as written, so the position gate refuses it quoting what the author
+// wrote, as it quotes [x=1e400], not the Infinity it reads as.
+const axisValue = (text) => (Number.isFinite(Number(text)) ? Number(text) : text);
+// The caption blocks that end a character slot, and the marks each kind of
+// region is written between.
+const CAPTION_TOKENS_AT_END = /(?:\{PLACEHOLDER_\d+\})+$/;
+const REGION_MARKS = { options: ['[', ']'], caption: ['{', '}'], text: ['!', '!'] };
+
 // Whether a code string writes a `|` outside its option brackets and text
 // blocks, read with the parser's own tokenizer: the separator that ends the
 // options of a word or of the input. The part methods refuse one, since a
 // part has neither.
 export function writesOptionSeparator(codeString) {
-  return codeString.replace(BRACKET_TOKEN_PATTERN, '').includes('|');
+  return aroundRegions(codeString, () => '', (code) => code).includes('|');
 }
 
 // Whether a code string writes a `;;` outside its option brackets and text
@@ -116,7 +151,7 @@ export function writesOptionSeparator(codeString) {
 // `;` on either side of one never meet, and whitespace outside them is
 // dropped, so `; ;` is the separator.
 export function writesWordIndicatorList(codeString) {
-  return codeString.replace(BRACKET_TOKEN_PATTERN, 'TOKEN').replace(/\s/g, '').includes(';;');
+  return aroundRegions(codeString, () => 'TOKEN', withoutWhitespace).includes(';;');
 }
 
 // A code string without the whitespace an input string drops: all of it
@@ -124,13 +159,7 @@ export function writesWordIndicatorList(codeString) {
 // pattern, so a definition's code string reads as the same text written as
 // input does.
 export function withoutInputWhitespace(codeString) {
-  let read = '';
-  let at = 0;
-  for (const token of codeString.matchAll(BRACKET_TOKEN_PATTERN)) {
-    read += codeString.slice(at, token.index).replace(/\s/g, '') + token[0];
-    at = token.index + token[0].length;
-  }
-  return read + codeString.slice(at).replace(/\s/g, '');
+  return aroundRegions(codeString, (region) => codeString.slice(region.start, region.end), withoutWhitespace);
 }
 
 // A written X token runs from a glyph boundary to the next structural
@@ -855,6 +884,23 @@ export class BlissParser {
   // expansion of a definition's code string for a composition object. So a key
   // misplaced inside a definition is reported the same way whichever of the two
   // named the definition.
+  // An inline text read as the part it is: the library's own code name for it,
+  // the text as written, and the position a part can carry. The token of a
+  // text is followed by nothing or by a position, so one followed by anything
+  // else is a position that cannot be read, reported as any other is.
+  static #readTextPart(partString, textOf, restore) {
+    const matched = partString.match(TEXT_PART_PATTERN);
+    if (!matched) {
+      const written = restore(partString);
+      return { error: `Invalid format: ${written}`, errorSource: written, errorCode: WARNING_CODES.MALFORMED_COORDINATES };
+    }
+    const [, number, x, y] = matched;
+    const part = { codeName: TEXT_PART_CODE, text: textOf(number) };
+    x !== undefined && (part.x = axisValue(x));
+    y !== undefined && (part.y = axisValue(y));
+    return part;
+  }
+
   static parsePartString(str, restoreFunction = (s) => s, warn, scope) {
     const part = {};
 
@@ -874,10 +920,6 @@ export class BlissParser {
       if (matched) {
         let [, code, x, y] = matched;
         part.codeName = code;
-        // An axis the grammar reads but no position can be (B291:1e400) is
-        // handed over as written, so the position gate refuses it quoting what
-        // the author wrote, as it quotes [x=1e400], not the Infinity it reads as.
-        const axisValue = (text) => (Number.isFinite(Number(text)) ? Number(text) : text);
         x !== undefined && (part.x = axisValue(x));
         y !== undefined && (part.y = axisValue(y));
       } else {
@@ -910,7 +952,9 @@ export class BlissParser {
     if (typeof inputString === 'string' && inputString.length > MAX_INPUT_LENGTH) {
       throw new Error('Input string exceeds maximum length of 10,000 characters');
     }
-    inputString = inputString.trim();
+    // The two characters the tokenizer keeps for its own marks are replaced
+    // before anything is read, one for one, so no input can hold a token.
+    inputString = withoutReservedMarks(inputString.trim());
     const result = {};
     const parseWarnings = [];
     // The warnings route every option bracket in this parse reports through.
@@ -924,32 +968,32 @@ export class BlissParser {
     let placeholderMap = {};
     let placeholderCount = 0;
 
-    // Preserve content in both {...} and [...] to protect spaces.
-    // {...} uses greedy match because text content must be able to contain any
-    // characters, including literal `{` and `}`. The downside is that multiple
-    // `{...}` blocks in one input collapse into a single match, which silently
-    // merges the glyphs between them. We emit UNSUPPORTED_TEXT_BLOCKS below to
-    // make that visible. Proper multi-block support requires a stateful
-    // tokenizer and ships with the {text} rendering feature.
-    // [...] uses non-greedy match since it can appear multiple times.
+    // Set aside what is content, not code: the option brackets, inline texts
+    // and caption blocks the scanner finds, each kept as written under a
+    // token that stands in its place. A bracket and a caption block keep their
+    // marks around the token; an inline text becomes a token no code can be
+    // mistaken for (see TEXT_TOKEN).
     const originalInput = inputString;
-    inputString = inputString.replace(BRACKET_TOKEN_PATTERN, (match, textContent, optionContent) => {
-      let placeholder = `PLACEHOLDER_${placeholderCount++}`;
-      if (textContent !== undefined) {
-        placeholderMap[placeholder] = { content: textContent, openBracket: '{', closeBracket: '}' };
-        return '{' + placeholder + '}';
-      } else {
-        placeholderMap[placeholder] = { content: optionContent, openBracket: '[', closeBracket: ']' };
-        return '[' + placeholder + ']';
-      }
-    });
+    const setAside = (region) => {
+      const number = placeholderCount++;
+      const [openBracket, closeBracket] = REGION_MARKS[region.kind];
+      placeholderMap[`PLACEHOLDER_${number}`] = { content: region.content, openBracket, closeBracket };
+      return region.kind === 'text'
+        ? `\uFDD0${number}\uFDD1`
+        : `${openBracket}PLACEHOLDER_${number}${closeBracket}`;
+    };
+    inputString = aroundRegions(inputString, setAside, (code) => code);
+    // The text an inline text token stands for, by the token's number.
+    const textOf = (number) => placeholderMap[`PLACEHOLDER_${number}`].content;
+    // The caption a block token stands for, by the token's name.
+    const captionOf = (token) => placeholderMap[token].content;
 
-    // {text} blocks parse onto group.text but do not render yet and are
-    // dropped from toString(), so EVERY block warns — a silent single block
-    // violated visible-not-silent. Counting `{` AFTER tokenization means a
-    // quoted `{` inside an option value never counts, a whole block counts
-    // once regardless of nested braces in its content, and a stray unmatched
-    // `{` still counts as a failed block attempt.
+    // A caption is stored and saved but does not render yet, so every block
+    // warns: a silent block would violate visible-not-silent. Counting `{`
+    // AFTER tokenization means a `{` inside an option value or an inline text
+    // never counts, a whole block counts once regardless of the braces in its
+    // content, and a stray unmatched `{` still counts as a failed block
+    // attempt.
     if ((inputString.match(/\{/g) || []).length > 0) {
       parseWarnings.push({
         code: WARNING_CODES.UNSUPPORTED_TEXT_BLOCKS,
@@ -968,14 +1012,80 @@ export class BlissParser {
     // placeholder, so the text of an option is never touched.
     const restorePlaceholders = (str) => {
       if (!str) return str; // Handle undefined/null/empty (matches #parseOptions behavior)
-      return withXCodesAsWritten(str).replace(/(\{|\[)PLACEHOLDER_(\d+)(\}|\])/g, (match, open, num, close) => {
-        const placeholder = placeholderMap[`PLACEHOLDER_${num}`];
+      return withXCodesAsWritten(str).replace(/(?:\{|\[)PLACEHOLDER_(\d+)(?:\}|\])|\uFDD0(\d+)\uFDD1/g, (match, bracketed, text) => {
+        const placeholder = placeholderMap[`PLACEHOLDER_${bracketed ?? text}`];
         if (placeholder) {
           const { content, openBracket, closeBracket } = placeholder;
           return openBracket + content + closeBracket;
         }
         return match;
       });
+    };
+
+    // One place takes one caption. A caption written as an option beats a
+    // block, and the first block beats a later one; each caption that lost is
+    // named and not kept. Returns the options with the caption that won.
+    const takeCaption = (options, blocks) => {
+      const kept = { ...options };
+      const lost = Object.hasOwn(kept, 'caption') ? blocks : blocks.slice(1);
+      if (!Object.hasOwn(kept, 'caption')) kept.caption = captionOf(blocks[0]);
+      for (const block of lost) {
+        const written = '{' + captionOf(block) + '}';
+        parseWarnings.push({
+          code: WARNING_CODES.MULTIPLE_CAPTIONS,
+          message: 'One place takes one caption, so "' + written + '" is ignored. A caption written as an option beats a {...} block, and the first block written wins.',
+          source: written,
+        });
+      }
+      return kept;
+    };
+
+    // The caption blocks of one word, read off its character slots. A block
+    // always ends its slot (it closes only before a "/", another block or the
+    // end of the input). Blocks that end the word's last character are the
+    // word's caption. Blocks on an earlier character stay with that character,
+    // as a caption written in its option bracket would: they ride on its
+    // character bracket, or on a token standing where one would be, and are
+    // reported where a misplaced caption is. Blocks in a slot that writes no
+    // character are dropped, unless the word writes no character at all: then
+    // they are the caption of that empty word.
+    const readCaptionBlocks = (slots) => {
+      const read = slots.map((slot) => {
+        const blocks = slot.match(CAPTION_TOKENS_AT_END)?.[0] ?? '';
+        const written = slot.slice(0, slot.length - blocks.length);
+        const codeStart = written.lastIndexOf('|') + 1;
+        return {
+          before: written.slice(0, codeStart),
+          code: written.slice(codeStart),
+          blocks: blocks.match(/PLACEHOLDER_\d+/g) ?? [],
+        };
+      });
+      const last = read.findLast((slot) => slot.code !== '');
+      for (const slot of read) {
+        if (slot === last || slot.blocks.length === 0) continue;
+        if (slot.code === '') {
+          if (last === undefined) continue;
+          const written = slot.blocks.map((block) => '{' + captionOf(block) + '}').join('');
+          parseWarnings.push({
+            code: WARNING_CODES.MISPLACED_CAPTION,
+            message: 'Caption "' + written + '" ignored: it is written where a character belongs and no character is written there. A caption goes at the end of its word.',
+            source: written,
+          });
+          continue;
+        }
+        const bracket = slot.code.match(/^\[(PLACEHOLDER_\d+)\](?!>)/)?.[1];
+        if (bracket) {
+          placeholderMap[bracket].captions = slot.blocks;
+        } else {
+          const token = 'PLACEHOLDER_' + placeholderCount++;
+          placeholderMap[token] = { content: captionOf(slot.blocks[0]), openBracket: '{', closeBracket: '}', captions: slot.blocks, isCaptionOnly: true };
+          slot.code = '[' + token + ']' + slot.code;
+        }
+      }
+      return {
+        wordString: read.map((slot) => slot.before + slot.code).filter((slot) => slot !== '').join('/'),
+        wordCaptions: last ? last.blocks : read.flatMap((slot) => slot.blocks),
+      };
     };
 
     // An options bag with nothing left in it is stored as no options at all, so
@@ -1048,16 +1158,12 @@ export class BlissParser {
         continue;
       }
 
-      // Non-space group: parse normally
-      const tpgs = codes.join('/');
+      // Non-space group: its caption blocks are read first, off the end of
+      // the character slot each one closes, and the word is parsed without
+      // them.
+      const { wordString: twoPartGroupString, wordCaptions } = readCaptionBlocks(codes);
 
       let group = { glyphs: [] };
-
-      let [_, twoPartGroupString, textKey] = tpgs.match(/(.*?)(?:\{(.*?(?<!\\))\})?$/);
-
-      if (textKey) {
-        group.text = placeholderMap[textKey]?.content ?? textKey;
-      }
 
       // The separators are read before anything else in the word, so a word
       // that fails on one reports once, never its brackets or its codes. The
@@ -1094,6 +1200,8 @@ export class BlissParser {
           });
         }
       }
+      // The word's caption, where its options did not already write one.
+      if (wordCaptions.length > 0) group.options = takeCaption(group.options, wordCaptions);
       // An option bracket written inside the word stands in the wrong place:
       // it is reported and left out unread, and the word renders.
       for (const { spelling, isGlobal } of misplaced) {
@@ -1148,7 +1256,7 @@ export class BlissParser {
           const markerIndexes = parts.flatMap((p, i) => (p._marker ? [i] : []));
           for (const laterIndex of markerIndexes.slice(1)) {
             delete parts[laterIndex]._marker;
-            parseWarnings.push({ code: WARNING_CODES.MULTIPLE_HEAD_MARKERS, message: `Multiple head markers (^) found in word: ${label}. Using first marked glyph.`, source: label });
+            parseWarnings.push({ code: WARNING_CODES.MULTIPLE_HEAD_MARKERS, message: `Multiple head markers (^) found in word: ${restorePlaceholders(label)}. Using first marked glyph.`, source: restorePlaceholders(label) });
           }
           if (markerIndexes.length > 0) {
             delete parts[markerIndexes[0]]._marker;
@@ -2231,13 +2339,17 @@ export class BlissParser {
         while ((charMatch = glyphCodeString.match(/^(\[[^\[\]]*\])(?!>)(.*)/)) !== null) {
           charBracketsSeen++;
           if (charBracketsSeen === 1) {
-            const parsedOptions = nonEmpty(
+            // The bracket's token also carries the caption blocks written on
+            // this character, and can stand for those alone (readCaptionBlocks).
+            const token = placeholderMap[charMatch[1].slice(1, -1)];
+            const parsedOptions = token?.isCaptionOnly ? undefined : nonEmpty(
               this.#parseOptions(restorePlaceholders(charMatch[1]), warn, { level: 'character', notation: 'bracket' }));
             bracketKerning = kerningOptionEntries(parsedOptions);
             // Kept only when something remains: a bracket fully emptied by the
             // gate (or written empty) must not leave an options: {} artifact on
             // the glyph -- the gated form's toJSON matches the bare form's.
             if (parsedOptions) glyphObj.options = { ...parsedOptions };
+            if (token?.captions) glyphObj.options = takeCaption(glyphObj.options, token.captions);
           } else {
             const dropped = restorePlaceholders(charMatch[1]);
             parseWarnings.push({
@@ -2255,7 +2367,10 @@ export class BlissParser {
         // read here and their warnings held back until the kerning is done.
         const partWarnings = [];
         glyphObj.parts = BlissParser.#parseParts(glyphCodeString, {
-          warn: (warning) => partWarnings.push(warning), restore: restorePlaceholders, partOptions });
+          warn: (warning) => partWarnings.push(warning), restore: restorePlaceholders, partOptions, textOf });
+        // A character whose first part is an inline text is a run of letters:
+        // an external glyph, as each letter is.
+        if (glyphObj.parts[0]?.codeName === TEXT_PART_CODE) glyphObj.isExternalGlyph = true;
         const isSpace = glyphObj.parts.length === 1 && isSpaceGlyph(glyphObj.parts[0].codeName);
         if (isSpace) {
           // A space takes no kerning. The marker is reported on its own, and
@@ -2742,7 +2857,7 @@ export class BlissParser {
    * brackets as written); `partOptions` are the options of the bare alias
    * the DSL expanded the character from, which each of its parts takes.
    */
-  static #parseParts(partsString, { warn, restore = (text) => text, partOptions }, depth = 0) {
+  static #parseParts(partsString, { warn, restore = (text) => text, partOptions, textOf }, depth = 0) {
     if (depth > MAX_RECURSION_DEPTH) throw new Error('Maximum recursion depth exceeded');
     const parts = [];
 
@@ -2808,7 +2923,11 @@ export class BlissParser {
         twoPartPartString = partMatch[2];
       }
       twoPartPartString = head + twoPartPartString;
-      const part = BlissParser.parsePartString(twoPartPartString, restore, warn, { level: 'part', notation: 'bracket' });
+      // An inline text opens only where a character starts, so its token
+      // stands first in the first slot, where no part bracket can lead it.
+      const part = textOf && rawIndex === 0 && TEXT_TOKEN_AT_START.test(twoPartPartString)
+        ? BlissParser.#readTextPart(twoPartPartString, textOf, restore)
+        : BlissParser.parsePartString(twoPartPartString, restore, warn, { level: 'part', notation: 'bracket' });
       if (part.options && Object.keys(part.options).length === 0) delete part.options;
       // The options of the bare alias this character was expanded from,
       // on each of its parts: under a part bracket the alias's code

@@ -4,7 +4,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { deleteOptionByName, removeElementOption, WARNING_CODES } from "./bliss-constants.js";
+import { deleteOptionByName, removeElementOption, WARNING_CODES, TEXT_PART_CODE } from "./bliss-constants.js";
 import { builtInCodes, blissElementDefinitions } from "./bliss-element-definitions.js";
 import { writesOptionSeparator, writesWordIndicatorList } from "./bliss-parser.js";
 import { resolveIndicatorCodes, classifyIndicatorKind, filterToIndicators, partitionWordIndicators, resolveWordIndicatorOverlay, splitTopLevelSemicolons } from "./indicator-utils.js";
@@ -74,6 +74,19 @@ const writtenOverlay = ({ codes = [], stripSemantic }) => ';;' + (stripSemantic 
  * to a part inside a part (`part(0).part(0)`) survives and reads as one to a
  * character's own part does. Its level is its depth: 4 for a part of a part.
  */
+// A caption block written on a character or a part handed to a method has no
+// word to belong to: the code names one character or one part, and a caption
+// belongs to a word. The parse reads the block as the caption of the word the
+// code is parsed as. Where no `|` is written only a block can give that word
+// options, so they are left out here; the parse has reported the block.
+// The code a warning names a character by is the code of its first part. An
+// inline text has no code a caller can name, so it is named as it is written.
+const writtenCodeOf = (part) => (part?.codeName === TEXT_PART_CODE ? '!' + part.text + '!' : part?.codeName);
+
+const withoutBlockCaption = (group, code) => {
+  if (!writesOptionSeparator(code)) delete group.options;
+};
+
 export class ElementHandle {
   #ctx;
   #level;
@@ -207,8 +220,10 @@ export class ElementHandle {
     // Part level: structural lookup key. Group level: groups have no
     // codeName field on their data object, so this returns ''.
     // For text-fallback parts the internal routing key 'XTXT_<chars>' is
-    // surfaced publicly as 'X<chars>'.
+    // surfaced publicly as 'X<chars>'. An inline text has no code a caller
+    // can name, so its part reports none.
     const code = node.codeName ?? '';
+    if (code === TEXT_PART_CODE) return '';
     return code.startsWith('XTXT_') ? 'X' + code.slice(5) : code;
   }
 
@@ -407,6 +422,7 @@ export class ElementHandle {
     if (group.errorCode !== undefined) {
       throw new Error(`Code "${code}" is not a single valid glyph (it fails as a word: ${group.errorCode}). Fix the code, or use addGroup() to work with whole words`);
     }
+    withoutBlockCaption(group, code);
     if (group.options) {
       throw new Error(`Code "${code}" carries word-level options ("[opts]|"). Style the glyph itself ("[opts]CODE" or the opts parameter), or use addGroup() for word content`);
     }
@@ -454,6 +470,7 @@ export class ElementHandle {
     if (Object.keys(rawParsed.options ?? {}).length > 0) {
       throw new Error(`Code "${code}" carries document-level options ("[opts]||"). Set document options on the builder input, or style the part itself ("[opts]>CODE" or the opts parameter)`);
     }
+    withoutBlockCaption(rawGroup, code);
     if (rawGroup.options) {
       throw new Error(`Code "${code}" carries word-level options ("[opts]|"). Style the part itself ("[opts]>CODE" or the opts parameter), or use addGroup() for word content`);
     }
@@ -1028,7 +1045,7 @@ export class ElementHandle {
     // stripSemantic is an apply-only option: a clear (code === null) is the
     // pure undo and never strips the semantic root.
     const stripSemantic = code !== null && opts?.stripSemantic === true;
-    const targetCode = glyph.codeName || glyph.parts[0]?.codeName || 'unknown';
+    const targetCode = glyph.codeName || writtenCodeOf(glyph.parts[0]) || 'unknown';
 
     // A space glyph is not a base for indicators. Under the i>0 rule its single
     // part would otherwise classify as a base, so carve it out and keep the
@@ -1311,7 +1328,7 @@ export class ElementHandle {
       delete group.wordIndicators;
       if (!hadOverlay) {
         const headNode = this.headGlyph()?.#nodeRef ?? group.glyphs?.[0];
-        const targetCode = headNode?.codeName || headNode?.parts?.[0]?.codeName || 'unknown';
+        const targetCode = headNode?.codeName || writtenCodeOf(headNode?.parts?.[0]) || 'unknown';
         this.#warnIndicatorNoop(
           `clearIndicators() had no effect: the word has no word-level (;;) indicator overlay to clear.`,
           targetCode,

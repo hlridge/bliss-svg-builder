@@ -102,7 +102,15 @@ describe('BlissSVGBuilder object-input options', () => {
       expect(camel.warnings).toEqual([]);
     });
 
-    it.each(CURATED_CAMEL_SPELLINGS)('renders %s identically to its curated spelling', (camel) => {
+    it('resolves captionSpan on the word, where a count of words is at home', () => {
+      // note: on the whole picture this one curated key is reported as
+      // misplaced in either spelling, so the generated rows below leave it out
+      const b = build({ groups: [{ options: { captionSpan: 1 }, glyphs: [{ parts: [{ codeName: 'B291' }] }] }] });
+      expect(b.toString()).toBe('[caption-span=1]|B291');
+      expect(b.warnings).toEqual([]);
+    });
+
+    it.each(CURATED_CAMEL_SPELLINGS.filter((camel) => camel !== 'captionSpan'))('renders %s identically to its curated spelling', (camel) => {
       const kebab = camel.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
       const b = build(atDocument({ [camel]: valueFor(kebab) }));
       expect(b.svgCode).toBe(build(atDocument({ [kebab]: valueFor(kebab) })).svgCode);

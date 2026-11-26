@@ -197,13 +197,13 @@ describe('bliss-text-scanner rules', () => {
 
   describe('when the input holds a reserved character', () => {
     it('replaces U+FDD0 and U+FDD1 by U+FFFD, inside regions and outside them', () => {
-      expect(withoutReservedMarks('a﷐b﷑c')).toBe('a�b�c');
-      expect(textAndCaptions('!a﷐!{b﷑}')).toEqual([['text', 'a�'], ['caption', 'b�']]);
-      expect(scanRegions('[k=﷐]B313')[0].content).toBe('k=�');
+      expect(withoutReservedMarks('a\uFDD0b\uFDD1c')).toBe('a\uFFFDb\uFFFDc');
+      expect(textAndCaptions('!a\uFDD0!{b\uFDD1}')).toEqual([['text', 'a\uFFFD'], ['caption', 'b\uFFFD']]);
+      expect(scanRegions('[k=\uFDD0]B313')[0].content).toBe('k=\uFFFD');
     });
 
     it('leaves every other character as written', () => {
-      expect(withoutReservedMarks('a﷏b﷒c�d')).toBe('a﷏b﷒c�d');
+      expect(withoutReservedMarks('a\uFDCFb\uFDD2c\uFFFDd')).toBe('a\uFDCFb\uFDD2c\uFFFDd');
     });
   });
 
@@ -220,7 +220,7 @@ describe('bliss-text-scanner rules', () => {
       ['a} /b', false],
       ['a}{b', false],
       ['a} {b', false],
-      ['a﷐', false],
+      ['a\uFDD0', false],
     ])('answers for %j: %s', (content, fits) => {
       expect(fitsShortForm('caption', content)).toBe(fits);
     });
@@ -241,7 +241,7 @@ describe('bliss-text-scanner rules', () => {
       ['a!{b', false],
       ['a! /b', false],
       ['!/[a]', false],
-      ['a﷑', false],
+      ['a\uFDD1', false],
     ])('answers for %j: %s', (content, fits) => {
       expect(fitsShortForm('text', content)).toBe(fits);
     });

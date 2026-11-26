@@ -162,6 +162,19 @@ export interface BlissOptions {
   svgTitle?: string;
   svgHeight?: number;
 
+  // Captions
+  /**
+   * The caption of a word, or of the whole picture when it is written for the
+   * picture. A caption written on a character or a part is kept and saved, and
+   * reported with `MISPLACED_CAPTION`.
+   */
+  caption?: string;
+  /**
+   * How many words a word's caption spans, counted from its own word: a whole
+   * number, 1 or more.
+   */
+  captionSpan?: number;
+
   // Error handling
   errorPlaceholder?: boolean;
 
@@ -1065,6 +1078,7 @@ export type WarningCode =
   | 'MISPLACED_CONTAINER_ATTRIBUTE'
   | 'MISPLACED_SPACE_DECORATION'
   | 'MISPLACED_INDICATOR_PART'
+  | 'MISPLACED_CAPTION'
   | 'MISPLACED_SPACE'
   | 'MISPLACED_OPTION_SPELLING'
   | 'MULTIPLE_HEAD_MARKERS'
@@ -1074,11 +1088,13 @@ export type WarningCode =
   | 'MULTIPLE_KERNING_VALUES'
   | 'MULTIPLE_GEOMETRY_VALUES'
   | 'MULTIPLE_ATTRIBUTE_VALUES'
+  | 'MULTIPLE_CAPTIONS'
   | 'DUPLICATE_KEY'
   | 'UNKNOWN_CODE'
   | 'UNKNOWN_LAYER'
   | 'DROPPED_WORD_INDICATOR'
   | 'UNSUPPORTED_TEXT_BLOCKS'
+  | 'UNSUPPORTED_LINE_BREAK'
   | 'NOOP_INDICATOR_MUTATION'
   | 'UNSAFE_ATTRIBUTE_NAME'
   | 'RESERVED_ATTRIBUTE_NAME'

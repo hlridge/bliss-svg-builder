@@ -547,11 +547,11 @@ describe('BlissSVGBuilder option value gate', () => {
         'grid-minor-color', 'grid-sky-color', 'grid-earth-color', 'color',
         'background', 'background-top', 'background-mid', 'background-bottom',
         'text', 'svg-desc', 'svg-title', 'error-placeholder', 'key',
-        'background-area', 'link-area',
+        'background-area', 'link-area', 'caption',
       ]);
       const expected = [...KNOWN_OPTION_KEYS].filter((k) => !NON_NUMERIC.has(k));
       expect([...NUMERIC_OPTION_POLICY.keys()].sort()).toEqual(expected.sort());
-      expect(NUMERIC_OPTION_POLICY.size).toBe(29);
+      expect(NUMERIC_OPTION_POLICY.size).toBe(30);
     });
 
     it('carries the exact kind and noun for every key', () => {
@@ -592,6 +592,7 @@ describe('BlissSVGBuilder option value gate', () => {
         'background-padding': 'length/padding',
         'link-padding': 'length/padding',
         'svg-height': 'length/height',
+        'caption-span': 'count/caption span',
       });
     });
 

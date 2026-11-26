@@ -28,6 +28,7 @@ export const KNOWN_OPTION_KEYS = new Set([
   'color', 'background', 'background-top', 'background-mid', 'background-bottom',
   'background-area', 'link-area', 'background-padding', 'link-padding',
   'text', 'svg-desc', 'svg-title', 'svg-height', 'error-placeholder',
+  'caption', 'caption-span',
   'key'
 ]);
 
@@ -994,6 +995,13 @@ export const WARNING_CODES = Object.freeze({
   // exemption and `:,`, which writes no axis, does not. Neither does an
   // unclassifiable part (unknown code, error node).
   MISPLACED_INDICATOR_PART: 'MISPLACED_INDICATOR_PART',
+  // a caption where none can be drawn. Two outcomes, by whether the caption
+  // has an element to stay on. Written as an option on a character or a part,
+  // or as a word count on the whole picture, it is readable text on a real
+  // element: kept, saved back where it stood, never drawn, and reported on
+  // every build. Written as a block where no character stands (`{hi}/B313`),
+  // it has no element to stay on and is dropped.
+  MISPLACED_CAPTION: 'MISPLACED_CAPTION',
   // a curated option written in the spelling only the JavaScript entry points
   // read (`[marginTop=3]`, or a hand-authored `{ marginTop: 3 }` options bag).
   // The right key in the wrong channel: those entry points translate camelCase
@@ -1046,6 +1054,10 @@ export const WARNING_CODES = Object.freeze({
   // about an absent layer, and silent for a single element the render does not
   // paint where that is settled before the render (an undrawn background zone).
   MULTIPLE_ATTRIBUTE_VALUES: 'MULTIPLE_ATTRIBUTE_VALUES',
+  // more than one caption written for one word. The option beats a block,
+  // since it is the spelling that can hold any text; among blocks the first
+  // wins. Each caption that lost is named and dropped.
+  MULTIPLE_CAPTIONS: 'MULTIPLE_CAPTIONS',
   DUPLICATE_KEY: 'DUPLICATE_KEY',
   // unrecognized reference
   UNKNOWN_CODE: 'UNKNOWN_CODE',
@@ -1063,6 +1075,10 @@ export const WARNING_CODES = Object.freeze({
   DROPPED_WORD_INDICATOR: 'DROPPED_WORD_INDICATOR',
   // unsupported feature
   UNSUPPORTED_TEXT_BLOCKS: 'UNSUPPORTED_TEXT_BLOCKS',
+  // a line break inside an inline text or a caption. The text is kept with its
+  // break, so it saves back as written; a text is laid out on one line, so the
+  // break does not start a second one.
+  UNSUPPORTED_LINE_BREAK: 'UNSUPPORTED_LINE_BREAK',
   // no-op mutation
   NOOP_INDICATOR_MUTATION: 'NOOP_INDICATOR_MUTATION',
   // an attribute name refused by the safety gate: an `on*` event handler, or
@@ -1100,10 +1116,12 @@ export const WARNING_CODES = Object.freeze({
  * Every numeric option, by the spelling an author writes it in, and what its
  * value may be.
  *
- * `kind` decides one thing only, the negative rule. A LENGTH is a distance and
- * nothing can draw a negative one, so it is refused. An OFFSET may be negative
- * and means something there: a negative margin or crop pushes the viewBox out
- * instead of pulling it in, and the viewBox floors its dimensions at 0 anyway.
+ * `kind` decides one thing only, which finite numbers are refused. A LENGTH is
+ * a distance and nothing can draw a negative one, so it is refused. An OFFSET
+ * may be negative and means something there: a negative margin or crop pushes
+ * the viewBox out instead of pulling it in, and the viewBox floors its
+ * dimensions at 0 anyway. A COUNT says how many, so it is a whole number, 1 or
+ * more.
  *
  * `noun` is how the warning names the thing that kept its old value, so the
  * message describes an outcome the author can see rather than an internal key.
@@ -1119,7 +1137,7 @@ export const WARNING_CODES = Object.freeze({
  * an empty warnings array. Honour the value or refuse it; never substitute one
  * quietly.
  *
- * These 29 are exactly the numeric members of KNOWN_OPTION_KEYS. The two
+ * These 30 are exactly the numeric members of KNOWN_OPTION_KEYS. The two
  * numeric options NOT here are `relative-kerning` and `absolute-kerning`, which
  * are absent from that set as well (the parser promotes them rather than
  * dispatching on them) and carry their own gate, MALFORMED_KERNING_VALUE. They
@@ -1155,6 +1173,7 @@ export const NUMERIC_OPTION_POLICY = new Map([
   ['background-padding',       { kind: 'length', noun: 'padding',  fallback: 'whatever is inherited, else the area default in bliss-element.js' }],
   ['link-padding',             { kind: 'length', noun: 'padding',  fallback: 'whatever is inherited, else the area default in bliss-element.js' }],
   ['svg-height',              { kind: 'length', noun: 'height',   fallback: 'six times the viewBox height, in #svgCode' }],
+  ['caption-span',            { kind: 'count',  noun: 'caption span', fallback: '1: the caption belongs to its own word alone' }],
 ]);
 
 /**
@@ -1334,6 +1353,16 @@ export const judgeNumericOptionValue = (key, rawValue) => {
   // article cannot be chosen for 29 names at once: "a sdot-extra-width" and
   // "a external-glyph-space" are both wrong, and the rule that picks between
   // "a" and "an" is about sound, not spelling.
+  // A count is judged whole: no fraction, nothing below 1 and no infinity
+  // counts anything, so one sentence refuses all three.
+  if (policy.kind === 'count') {
+    if (Number.isInteger(written) && written >= 1) return null;
+    return {
+      code: WARNING_CODES.OUT_OF_RANGE_OPTION_VALUE,
+      message: `"${key}" cannot be ${written}, because it counts words and needs a whole number, 1 or more, ${tail}`,
+      source,
+    };
+  }
   if (!Number.isFinite(written)) {
     return {
       code: WARNING_CODES.OUT_OF_RANGE_OPTION_VALUE,
@@ -2052,6 +2081,16 @@ export const SEMANTIC_INDICATOR_ROOTS = {
  * Prevents stack overflow on pathological or self-referential definitions.
  */
 export const MAX_RECURSION_DEPTH = 50;
+
+/**
+ * The code name of the part that holds an inline text (`!Karl!`), inside the
+ * composition tree only. The tree reads a part with no code name as a part
+ * that failed, so a text part needs one, and it must be one nobody can write:
+ * it starts with the noncharacter U+FDD0, which every reader of input replaces
+ * before it reads anything. No save, snapshot or picture shows it: a text part
+ * is written as its text.
+ */
+export const TEXT_PART_CODE = '\uFDD0TEXT';
 
 /**
  * Approximate minimum y-coordinate for content bounds in external glyphs

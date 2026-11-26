@@ -17,7 +17,7 @@ const END_OF_INPUT = '';
 const TEXT_FOLLOWERS = new Set(['/', ';', '^', ':', '{', END_OF_INPUT]);
 const CAPTION_FOLLOWERS = new Set(['/', '{', END_OF_INPUT]);
 
-const RESERVED_MARKS = /[﷐﷑]/g;
+const RESERVED_MARKS = /[\uFDD0\uFDD1]/g;
 
 /**
  * A code string with the two characters the parser keeps for its own marks
@@ -27,7 +27,7 @@ const RESERVED_MARKS = /[﷐﷑]/g;
  * @param {string} codeString
  * @returns {string}
  */
-export const withoutReservedMarks = (codeString) => codeString.replace(RESERVED_MARKS, '�');
+export const withoutReservedMarks = (codeString) => codeString.replace(RESERVED_MARKS, '\uFFFD');
 
 // For every index, the index of the first mark at or after it that closes a
 // text, and the same for a caption; -1 where none follows. Whether a mark

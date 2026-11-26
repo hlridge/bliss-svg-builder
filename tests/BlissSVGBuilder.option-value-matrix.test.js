@@ -102,6 +102,14 @@ const camel = (key) => key.replace(/-(.)/g, (_, letter) => letter.toUpperCase())
 
 const GATED_KEYS = [...NUMERIC_OPTION_POLICY.keys()];
 const ELEMENT_SCOPE_KEYS = GATED_KEYS.filter((key) => !GLOBAL_ONLY_OPTION_KEYS.has(key));
+// The keys that measure something drawn: a length or an offset. A count
+// (`caption-span`) is refused by the same gate, so the refusal rows sweep it
+// with the rest, but it has no zero to accept and moves nothing in the picture
+// by itself; its own boundary is pinned in
+// `BlissSVGBuilder.caption-storage.test.js`.
+const isMeasure = (key) => NUMERIC_OPTION_POLICY.get(key).kind !== 'count';
+const MEASURE_KEYS = GATED_KEYS.filter(isMeasure);
+const ELEMENT_SCOPE_MEASURE_KEYS = ELEMENT_SCOPE_KEYS.filter(isMeasure);
 
 // `written` is the text the report quotes back after the key; `null` is the
 // bare form, which has no value to quote.
@@ -275,7 +283,7 @@ describe('BlissSVGBuilder option value matrix', () => {
   });
 
   describe('when zero is written on a gated key', () => {
-    it.each(GATED_KEYS)('%s accepts it, because the refusal is below zero and not at it', (key) => {
+    it.each(MEASURE_KEYS)('%s accepts it, because the refusal is below zero and not at it', (key) => {
       // pins the boundary itself: the length arm reads `written < 0`, and
       // nothing else in this file writes a zero, so `<= 0` would otherwise
       // pass every row here (hand-applied 2026-09-18).
@@ -297,7 +305,7 @@ describe('BlissSVGBuilder option value matrix', () => {
   });
 
   describe('when a legal value is written on a gated key', () => {
-    it.each(GATED_KEYS)('%s draws one picture, whichever of the six surfaces writes it', (key) => {
+    it.each(MEASURE_KEYS)('%s draws one picture, whichever of the six surfaces writes it', (key) => {
       const [, high] = legalPairFor(key);
       const value = { js: high, dsl: `=${high}` };
       expect(distinctPictures(COMPOSITION_SURFACES, key, value)).toHaveLength(1);
@@ -306,7 +314,7 @@ describe('BlissSVGBuilder option value matrix', () => {
       );
     });
 
-    it.each(ELEMENT_SCOPE_KEYS)('%s draws one picture from every element surface too', (key) => {
+    it.each(ELEMENT_SCOPE_MEASURE_KEYS)('%s draws one picture from every element surface too', (key) => {
       const [, high] = legalPairFor(key);
       const value = { js: high, dsl: `=${high}` };
       expect(distinctPictures(ELEMENT_SURFACES, key, value)).toHaveLength(1);
@@ -315,7 +323,7 @@ describe('BlissSVGBuilder option value matrix', () => {
       );
     });
 
-    it.each(GATED_KEYS)('%s draws differently at a second legal value, so a row on it can fail', (key) => {
+    it.each(MEASURE_KEYS)('%s draws differently at a second legal value, so a row on it can fail', (key) => {
       const carrier = carrierFor(key);
       const [low, high] = legalPairFor(key);
       const at = (value) => new BlissSVGBuilder(carrier.code, { ...carrier.js, [key]: value });

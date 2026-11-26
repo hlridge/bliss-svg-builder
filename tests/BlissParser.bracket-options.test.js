@@ -325,15 +325,22 @@ describe('BlissParser bracket options', () => {
       expect(r.groups[0].glyphs[0].parts[0].codeName).toBe('H');
     });
 
-    it('restores text placeholders inside invalid group option warnings', () => {
+    it('quotes braces that close before a | as the code they are, in invalid group option warnings', () => {
       const r = BlissParser.parse('bad{with space}|H');
 
-      // the {…} block also fires the every-block UNSUPPORTED_TEXT_BLOCKS
-      // witness (run-to-stable 2.2); the restored-placeholder pin is the
-      // MALFORMED_GROUP_OPTIONS entry
-      expect(r._parseWarnings).toContainEqual(invalidGroupOptionsWarning('bad{with space}'));
+      // note: a `}` followed by `|` closes no caption, so the braces are
+      // ordinary characters and lose their whitespace as any code does; the
+      // stray `{` still fires the UNSUPPORTED_TEXT_BLOCKS witness
+      expect(r._parseWarnings).toContainEqual(invalidGroupOptionsWarning('bad{withspace}'));
       expect(r._parseWarnings.map((w) => w.code))
         .toEqual(['UNSUPPORTED_TEXT_BLOCKS', 'MALFORMED_GROUP_OPTIONS']);
+      expect(r.groups[0].glyphs[0].parts[0].codeName).toBe('H');
+    });
+
+    it('restores a bracket set aside by the tokenizer inside invalid group option warnings', () => {
+      const r = BlissParser.parse('[a=1 2]x|H');
+
+      expect(r._parseWarnings).toEqual([invalidGroupOptionsWarning('[a=1 2]x')]);
       expect(r.groups[0].glyphs[0].parts[0].codeName).toBe('H');
     });
 
@@ -387,14 +394,22 @@ describe('BlissParser bracket options', () => {
       expect(r.groups[0].glyphs[0].glyphCode).toBe('B414');
     });
 
-    it('restores text placeholders inside invalid global option warnings', () => {
+    it('quotes braces that close before a || as the code they are, in invalid global option warnings', () => {
       const r = BlissParser.parse('bad{with space}||B313');
 
-      // the {…} block also fires the every-block UNSUPPORTED_TEXT_BLOCKS
-      // witness (run-to-stable 2.2)
-      expect(r._parseWarnings).toContainEqual(invalidGlobalOptionsWarning('bad{with space}'));
+      // note: a `}` followed by `|` closes no caption, so the braces are
+      // ordinary characters and lose their whitespace as any code does; the
+      // stray `{` still fires the UNSUPPORTED_TEXT_BLOCKS witness
+      expect(r._parseWarnings).toContainEqual(invalidGlobalOptionsWarning('bad{withspace}'));
       expect(r._parseWarnings.map((w) => w.code))
         .toEqual(['UNSUPPORTED_TEXT_BLOCKS', 'MALFORMED_GLOBAL_OPTIONS']);
+      expect(r.groups[0].glyphs[0].glyphCode).toBe('B313');
+    });
+
+    it('restores a bracket set aside by the tokenizer inside invalid global option warnings', () => {
+      const r = BlissParser.parse('[a=1 2]x||B313');
+
+      expect(r._parseWarnings).toEqual([invalidGlobalOptionsWarning('[a=1 2]x')]);
       expect(r.groups[0].glyphs[0].glyphCode).toBe('B313');
     });
 

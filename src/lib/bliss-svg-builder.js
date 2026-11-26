@@ -7,7 +7,8 @@
 import { blissElementDefinitions, builtInCodes, isSpaceGlyph, protectedCodes } from "./bliss-element-definitions.js";
 import { BlissElement } from "./bliss-element.js";
 import { BlissParser, COORD_SUFFIX_PATTERN, X_RUN_BODY, MAX_INPUT_LENGTH, classifyXCode, layoutDefinitionOf, processXCodes, slotCodeOf, extractPositionFromOptions, normalizePositionFields, pullsInWordSpace, resolveKerning, kerningOptionEntries, withoutInputWhitespace } from "./bliss-parser.js";
-import { BOOLEAN_OPTION_KEYS, INTERNAL_OPTIONS, KERNING_OPTION_KEYS, PUBLICATION_MAP, KNOWN_OPTION_KEYS, GLOBAL_ONLY_OPTION_KEYS, TRANSIENT_REFUSED_OPTION_KEYS, transientRefusalMessage, isDocumentDefiningAttribute, isLibraryOwnedRootAttribute, isImageAttribute, ANCHOR_ATTRIBUTE_NAMES, BAND_HEIGHT, DEFAULT_STROKE_WIDTH, admitOptions, canonicalOptionKey, optionNameIsAlreadyRefused, layerKeyNameRefusal, reservedAttributeMessage, unsafeAttributeNameMessage, programmaticOptionKey, deleteOptionByName, removeElementOption, GEOMETRY_OPTION_KEYS, SIZE_OPTION_KEYS, COMPUTED_GEOMETRY_INPUTS, ELEMENT_CLASSES, BACKGROUND_AREA_ELEMENTS, CURATED_ATTRIBUTE_SOURCES, CONTAINER_SHADOWED_ATTRIBUTES, targetOfClass, judgeNumericOptionValue, judgeTextOptionValue, judgeKeywordOptionValue, bareElementKeyRefusal, KEYWORD_OPTION_VALUES, textOfValue, escapeHtml, isSafeAttributeName, camelToKebab, isNamedOptionKey, INTERNAL_ONLY_SPELLINGS, isLayerAttributeKey, isElementLayerKey, parseLayerAttributeKey, generateKey, LIB_VERSION, WARNING_CODES, serializeOptionValue, peelCharacterBrackets, WRITTEN_COORDINATE_PATTERN, writtenWidth } from "./bliss-constants.js";
+import { fitsShortForm, withoutReservedMarks } from "./bliss-text-scanner.js";
+import { TEXT_PART_CODE, BOOLEAN_OPTION_KEYS, INTERNAL_OPTIONS, KERNING_OPTION_KEYS, PUBLICATION_MAP, KNOWN_OPTION_KEYS, GLOBAL_ONLY_OPTION_KEYS, TRANSIENT_REFUSED_OPTION_KEYS, transientRefusalMessage, isDocumentDefiningAttribute, isLibraryOwnedRootAttribute, isImageAttribute, ANCHOR_ATTRIBUTE_NAMES, BAND_HEIGHT, DEFAULT_STROKE_WIDTH, admitOptions, canonicalOptionKey, optionNameIsAlreadyRefused, layerKeyNameRefusal, reservedAttributeMessage, unsafeAttributeNameMessage, programmaticOptionKey, deleteOptionByName, removeElementOption, GEOMETRY_OPTION_KEYS, SIZE_OPTION_KEYS, COMPUTED_GEOMETRY_INPUTS, ELEMENT_CLASSES, BACKGROUND_AREA_ELEMENTS, CURATED_ATTRIBUTE_SOURCES, CONTAINER_SHADOWED_ATTRIBUTES, targetOfClass, judgeNumericOptionValue, judgeTextOptionValue, judgeKeywordOptionValue, bareElementKeyRefusal, KEYWORD_OPTION_VALUES, textOfValue, escapeHtml, isSafeAttributeName, camelToKebab, isNamedOptionKey, INTERNAL_ONLY_SPELLINGS, isLayerAttributeKey, isElementLayerKey, parseLayerAttributeKey, generateKey, LIB_VERSION, WARNING_CODES, serializeOptionValue, peelCharacterBrackets, WRITTEN_COORDINATE_PATTERN, writtenWidth } from "./bliss-constants.js";
 import { ElementHandle, assertCodeArg, assertKeyArgs, assertOptsArg } from "./element-handle.js";
 import { filterToIndicators, getBareCode, lookupEffectiveDefinition, mergeWordIndicatorsOntoHead, resolveEffectiveDefinition, resolveWordIndicatorOverlay, SINGLE_CODE_TOKEN, wordIndicatorNode } from "./indicator-utils.js";
 import { resolveHeadIndex, headScanCode } from "./bliss-head-glyph-exclusions.js";
@@ -364,6 +365,26 @@ const readComposition = (input, warn) => {
     }
     reading.delete(element);
     if (!whole) return LEFT_OUT;
+    // A code name is read as a string reads one: the two characters the
+    // library keeps for its own marks cannot be written, so a name holding one
+    // is some other name, and nothing can name the text part's own code.
+    for (const field of ['codeName', 'glyphCode']) {
+      if (typeof copy[field] === 'string') copy[field] = withoutReservedMarks(copy[field]);
+    }
+    // A part that holds a text and names no code is an inline text. Its text
+    // must be one a string can write between its marks, where a string can
+    // write one: that is the only spelling an inline text has, so every save
+    // can write what was read here.
+    if (level === 'part' && Object.hasOwn(copy, 'text') && copy.codeName === undefined) {
+      if (typeof copy.text !== 'string' || !fitsShortForm('text', copy.text)) {
+        refuse(path, 'holds a text that cannot be written between "!" marks (an empty one, one that is not a string, or one where a "!" is followed by "/", ";", "^", ":" or "{"), so its character is left out');
+        return LEFT_OUT;
+      }
+      if (!path.endsWith('.parts[0]') || path.split('.parts[').length !== 2) {
+        refuse(path, 'holds a text and is not the first part of its character, the one place a text can be written, so its character is left out');
+        return LEFT_OUT;
+      }
+    }
     // A missing list is an empty one, except where what it means waits on the
     // element's code: a part with none is drawn from its code, and a character
     // with none is read once its code is (#normalizePartlessGlyphs).
@@ -797,6 +818,17 @@ class BlissSVGBuilder {
       processed.svgTitle = escapeHtml(rawOptions['svg-title']);
     }
 
+    // The caption and the count of words it spans: judged here, computed
+    // nowhere. Neither enters the computed bag, which is handed down from an
+    // element to everything inside it, and a caption is never a default for
+    // what stands below it: the picture's caption is the whole line's and not
+    // each word's. Whoever lays a caption out reads it from the element it was
+    // written on.
+    if ('caption-span' in rawOptions) {
+      const refusal = judgeNumericOptionValue('caption-span', rawOptions['caption-span']);
+      if (refusal) this.#warnings.push(refusal);
+    }
+
     // The keyword options, `background-area` and `link-area`, processed under
     // their programmatic names (`backgroundArea`, `linkArea`). A value that is
     // not one of the option's words is refused and reported, and the option
@@ -902,6 +934,7 @@ class BlissSVGBuilder {
     if (obj.transientOptions) {
       obj.options = { ...(obj.options ?? {}), ...obj.transientOptions };
     }
+    if (obj.codeName === TEXT_PART_CODE) this.#reportLineBreak(obj.text, '!' + obj.text + '!', 'an inline text');
     if (obj.options) {
       // Extract key from options (key is element identity, not an SVG option).
       // It names the element by its text: a composition object stores the
@@ -960,6 +993,7 @@ class BlissSVGBuilder {
           });
         }
       }
+      this.#reportCaptionKeys(obj, level);
       const { processed, authored } = this.#processOptions(obj.options, isTopLevel);
       obj.options = processed;
       // Below the global bracket, where the split loop does not reach, an
@@ -974,6 +1008,53 @@ class BlissSVGBuilder {
     }
     const [children, childLevel] = ELEMENT_LIST[level];
     for (const child of obj[children] ?? []) this.#processAllOptions(child, childLevel);
+  }
+
+  // Where each caption key is at home: a caption belongs to a word, or to the
+  // whole picture as the caption of the whole line; the count of words it spans
+  // belongs to the word its caption is written on.
+  static #CAPTION_KEY_HOMES = Object.freeze({
+    caption: { levels: ['group', 'global'], outcome: 'not drawn', reason: 'a caption belongs to a word, or to the whole picture' },
+    'caption-span': { levels: ['group'], outcome: 'not acted on', reason: 'it counts words from the word its caption is written on' },
+  });
+
+  // Reports a caption key written where no caption is laid out. The key is
+  // readable text on a real element, so it stays in the composition and every
+  // save writes it back where it stood; it is reported here, on every build,
+  // because nothing draws it. A value its own judge refuses is left to that
+  // refusal: it would not be used at its home either, so the place is not
+  // what is wrong with it.
+  #reportCaptionKeys(node, level) {
+    for (const [key, home] of Object.entries(BlissSVGBuilder.#CAPTION_KEY_HOMES)) {
+      if (!Object.hasOwn(node.options, key)) continue;
+      const value = node.options[key];
+      if (judgeNumericOptionValue(key, value) ?? judgeTextOptionValue(key, value)) continue;
+      const written = `${key}=${textOfValue(value)}`;
+      if (key === 'caption') this.#reportLineBreak(textOfValue(value), written, 'a caption');
+      // A word that holds no character has nothing a caption can be drawn
+      // with, so a caption written on one is kept there and reported too.
+      const onEmptyWord = key === 'caption' && level === 'group' && !(node.glyphs?.length > 0);
+      if (home.levels.includes(level) && !onEmptyWord) continue;
+      const where = onEmptyWord
+        ? 'on a word that holds no character'
+        : `at ${level} level: ${home.reason}`;
+      this.#warnings.push({
+        code: WARNING_CODES.MISPLACED_CAPTION,
+        message: `Caption option (${written}) kept and ${home.outcome} ${where}.`,
+        source: written,
+      });
+    }
+  }
+
+  // Text is drawn on one line. A line break written in one is kept as written,
+  // so every save writes it back, and reported once for the text it is in.
+  #reportLineBreak(text, written, kind) {
+    if (!/[\r\n]/.test(text)) return;
+    this.#warnings.push({
+      code: WARNING_CODES.UNSUPPORTED_LINE_BREAK,
+      message: `A line break in ${kind} is kept as written and drawn as a space: text is drawn on one line.`,
+      source: written,
+    });
   }
 
   // Takes an element background's keys out of one element's authored options,
@@ -3354,10 +3435,25 @@ class BlissSVGBuilder {
     }
   }
 
+  // A part written the way a save writes an inline text: its text and no code
+  // name. Inside the tree it carries the library's own code name for it.
+  static #holdsInlineText(part) {
+    return part.codeName === undefined && typeof part.text === 'string' && fitsShortForm('text', part.text);
+  }
+
+  // A character whose first part is an inline text, in the tree or as a save
+  // writes it.
+  static #isTextCharacter(glyph) {
+    const first = glyph.parts?.[0];
+    return first !== undefined && (first.codeName === TEXT_PART_CODE || BlissSVGBuilder.#holdsInlineText(first));
+  }
+
   static #normalizePartCodes(parts) {
     for (const part of parts) {
       if (part.codeName) {
         part.codeName = BlissSVGBuilder.#textFallbackInternalForm(part.codeName);
+      } else if (BlissSVGBuilder.#holdsInlineText(part)) {
+        part.codeName = TEXT_PART_CODE;
       }
       if (part.parts) BlissSVGBuilder.#normalizePartCodes(part.parts);
     }
@@ -3421,6 +3517,9 @@ class BlissSVGBuilder {
   // glyphCode) carries no glyph-level identity.
   static #reapplyGlyphMetadata(glyph) {
     const code = glyph.glyphCode;
+    // A character whose first part is an inline text is a run of letters: an
+    // external glyph, as each letter is, with no code of its own.
+    if (!code && BlissSVGBuilder.#isTextCharacter(glyph)) glyph.isExternalGlyph = true;
     if (!code) return;
     const def = Object.hasOwn(blissElementDefinitions, code) ? blissElementDefinitions[code] : undefined;
     if (def) {
@@ -3706,10 +3805,11 @@ class BlissSVGBuilder {
         // a truthy literal-`undefined` string; drop it before decoration. It
         // already warned UNKNOWN_CODE at parse.
         if (!part.codeName) return '';
-        // Surface text-fallback routing key 'XTXT_<chars>' as 'X<chars>'.
+        // Surface text-fallback routing key 'XTXT_<chars>' as 'X<chars>', and
+        // an inline text between its marks.
         let str = part.codeName.startsWith('XTXT_')
           ? 'X' + part.codeName.slice(5)
-          : part.codeName;
+          : part.codeName === TEXT_PART_CODE ? `!${part.text}!` : part.codeName;
         // A part's position has two spellings that address the same level, the
         // `[x=N;y=M]>` option and the `:x,y` suffix, so the output settles on
         // one: the coordinate, which a part written without an option already
@@ -4172,6 +4272,10 @@ class BlissSVGBuilder {
           if (part.codeName?.startsWith('XTXT_')) {
             part.codeName = 'X' + part.codeName.slice(5);
           }
+          // An inline text is written as its text: its code name is the
+          // library's own and no output shows it. The copy toString() writes
+          // from keeps it, to tell the part from one that failed.
+          if (part.codeName === TEXT_PART_CODE && !forString) delete part.codeName;
           // Default output drops definition-derived anchor metadata the renderer
           // recomputes from the code; isIndicator/width stay (a documented part of
           // the default shape). deep output keeps everything for toString()/merge().
@@ -4356,6 +4460,10 @@ class BlissSVGBuilder {
                 delete glyph.shrinksPrecedingWordSpace;
               }
             }
+            // An inline text character has no code either, yet nothing has to
+            // be kept for it: a rebuild reads that it is external from its
+            // text part.
+            if (!options.deep && BlissSVGBuilder.#isTextCharacter(glyph)) delete glyph.isExternalGlyph;
           }
 
           // A reload picks the head of a word with no designation by the codes
@@ -6273,8 +6381,10 @@ class BlissSVGBuilder {
   // JSON.parse output) still reaches the registry assignment and reassigns
   // the registry's prototype through the inherited setter; closing that
   // vector belongs to a define-side name policy, not to this check.
+  // The text part's entry is the library's own, not a definition a caller can
+  // ask about.
   static #ownsDefinition(code) {
-    return Object.prototype.hasOwnProperty.call(blissElementDefinitions, code);
+    return code !== TEXT_PART_CODE && Object.prototype.hasOwnProperty.call(blissElementDefinitions, code);
   }
 
   /**

@@ -64,10 +64,10 @@ describe('BlissParser input preamble', () => {
       expect(r.groups[0].glyphs[10].parts[0].codeName).toBe('H');
     });
 
-    it('preserves group text content without keeping placeholder braces', () => {
+    it('preserves caption content without keeping placeholder braces', () => {
       const r = BlissParser.parse('H{hello [world]}');
 
-      expect(r.groups[0].text).toBe('hello [world]');
+      expect(r.groups[0].options.caption).toBe('hello [world]');
       expect(r.groups[0].glyphs[0].parts[0].codeName).toBe('H');
     });
   });

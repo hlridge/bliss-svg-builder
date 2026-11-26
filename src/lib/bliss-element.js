@@ -5,7 +5,7 @@
  */
 
 import { blissElementDefinitions, builtInCodes, isSpaceGlyph } from "./bliss-element-definitions.js";
-import { INTERNAL_OPTIONS, PUBLICATION_MAP, ANCHOR_ATTRIBUTE_NAMES, BAND_HEIGHT, HIT_MARGIN, PART_HIT_MARGIN, INK_AREA_MARGIN, DEFAULT_STROKE_WIDTH, ELEMENT_CLASSES, BACKGROUND_AREA_ELEMENTS, isDocumentDefiningAttribute, isSafeAttributeName, generateKey, MAX_RECURSION_DEPTH, WARNING_CODES, writtenWidth, cssNumber } from "./bliss-constants.js";
+import { TEXT_PART_CODE, INTERNAL_OPTIONS, PUBLICATION_MAP, ANCHOR_ATTRIBUTE_NAMES, BAND_HEIGHT, HIT_MARGIN, PART_HIT_MARGIN, INK_AREA_MARGIN, DEFAULT_STROKE_WIDTH, ELEMENT_CLASSES, BACKGROUND_AREA_ELEMENTS, isDocumentDefiningAttribute, isSafeAttributeName, generateKey, MAX_RECURSION_DEPTH, WARNING_CODES, writtenWidth, cssNumber } from "./bliss-constants.js";
 import { createTextFallbackGlyph } from "./bliss-shape-creators.js";
 import { basePartCount, classifyIndicatorKind } from "./indicator-utils.js";
 import { resolveHeadIndex, headScanCode } from "./bliss-head-glyph-exclusions.js";
@@ -2160,11 +2160,12 @@ export class BlissElement {
     if (typeof definition?.getPath !== 'function') throw new Error('An element is only predefined if has a proper getPath function.');
 
     // Surface 'XTXT_<chars>' (internal text-fallback routing key) as
-    // 'X<chars>' publicly. Internal lookup uses #blissObj.codeName.
+    // 'X<chars>' publicly. Internal lookup uses #blissObj.codeName. An inline
+    // text has no code a caller can name, so its part reports none.
     const raw = this.#blissObj.codeName;
     this.#codeName = (typeof raw === 'string' && raw.startsWith('XTXT_'))
       ? 'X' + raw.slice(5)
-      : raw;
+      : raw === TEXT_PART_CODE ? '' : raw;
     this.#extraPathOptions = definition.extraPathOptions || {}; //default: empty object
     this.#isCharacter = !!definition.isCharacter;               //default: false
     this.#isShape = !!definition.isShape;                      //default: false

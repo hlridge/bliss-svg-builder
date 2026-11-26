@@ -7,6 +7,7 @@
 import * as sc from "./bliss-shape-creators.js";
 import { glyphData } from "./bliss-glyph-data.js";
 import { alphabetData } from "../external-font-data/liberation-sans-svg-path-data.js";
+import { TEXT_PART_CODE } from "./bliss-constants.js";
 
 /**
  * Special space glyph codes: TSP and QSP
@@ -558,6 +559,19 @@ Object.assign(blissElementDefinitions, glyphData);
 
 // Track built-in codes so removeDefinition can prevent deleting them
 const builtInCodes = new Set(Object.keys(blissElementDefinitions));
+
+// The part that holds an inline text. Every reader of a part looks its code
+// up here, so the text part has an entry like any part: a shape that draws
+// nothing and takes no width, standing where its letters will be drawn, and an
+// external glyph as a letter is. It is the library's own and not vocabulary,
+// so it is not enumerable: nothing that lists the definitions lists it. It is
+// a built-in to everything that asks, so no save spells it out and no call
+// can overwrite or remove it.
+Object.defineProperty(blissElementDefinitions, TEXT_PART_CODE, {
+  value: { getPath: () => '', width: 0, height: 0, isExternalGlyph: true },
+  enumerable: false,
+});
+builtInCodes.add(TEXT_PART_CODE);
 
 // Letter aliases: B-codes that map to external glyph X-codes.
 // Registered after builtInCodes so they're treated as aliases, not built-in Bliss glyphs.
