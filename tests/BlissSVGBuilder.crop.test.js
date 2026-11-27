@@ -320,9 +320,10 @@ describe('BlissSVGBuilder crop', () => {
     it('reports approximate effectiveBounds on an external glyph (Xa) under [crop=auto]', () => {
       const builder = new BlissSVGBuilder('[crop=auto]||Xa');
       const bounds = builder.composition.effectiveBounds;
-      // Approximate bounds: minY=11 (temporary), maxY from font data (~16)
+      // Approximate bounds: minY=11 (temporary); a letter that does not
+      // descend reports the earthline, not its outline's own overshoot.
       expect(bounds.minY).toBe(11);
-      expect(bounds.maxY).toBeCloseTo(16.05, 1);
+      expect(bounds.maxY).toBe(16);
     });
 
     it('shrinks viewBox height and shifts viewBox y for an external glyph (Xa)', () => {

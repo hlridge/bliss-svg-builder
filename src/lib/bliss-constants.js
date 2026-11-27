@@ -2164,13 +2164,6 @@ export const MAX_RECURSION_DEPTH = 50;
 export const TEXT_PART_CODE = '\uFDD0TEXT';
 
 /**
- * Approximate minimum y-coordinate for content bounds in external glyphs
- * and text fallbacks. Actual values vary per glyph; this is used for
- * effectiveBounds estimation only.
- */
-export const APPROX_GLYPH_MIN_Y = 11;
-
-/**
  * The characters at which a text always starts a new line: line feed,
  * vertical tab, form feed, carriage return, next line, line separator and
  * paragraph separator. Text is drawn on one line, so one of these written
@@ -2188,11 +2181,30 @@ export const LINE_BREAK_PATTERN = /[\n\v\f\r\x85\u2028\u2029]/;
 export const TEXT_EM_SIZE = 2048 / 356;
 
 /**
- * The top a run of text reports, whatever its letters: the y the tallest
- * letters reach. A text reports the same height on every device, so it is a
- * constant and not measured from the letters drawn.
+ * The top a letter or a run of text reports, whatever its letters: the y the
+ * tallest letters reach. A text reports the same height on every device, so
+ * it is a constant and not measured from the letters drawn.
  */
 export const TEXT_BOX_TOP = 11;
+
+/**
+ * The line text stands on (the earthline), and the bottom a letter or a run
+ * of text reports when nothing in it descends.
+ */
+export const TEXT_BASELINE = 16;
+
+/**
+ * How far below its baseline a run of text with a descending letter reports,
+ * as a share of its size: the descent of the built-in letters (g, j, p, q, y).
+ */
+export const TEXT_DESCENT_SHARE = 0.205;
+
+/**
+ * Whether an outline whose lowest point is `bottom` descends. Round letters
+ * overshoot the baseline by a few hundredths and flat ones stop as far short
+ * of it; neither is a descender, and both report the baseline itself.
+ */
+export const descendsBelowTextBaseline = (bottom) => bottom - TEXT_BASELINE > 0.06;
 
 /**
  * The size a caption is drawn at where none is written, in grid units per em.

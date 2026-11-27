@@ -5,7 +5,7 @@
  */
 
 import { alphabetData } from "../external-font-data/liberation-sans-svg-path-data.js";
-import { escapeHtml, APPROX_GLYPH_MIN_Y } from "./bliss-constants.js";
+import { escapeHtml, TEXT_BOX_TOP, TEXT_BASELINE, descendsBelowTextBaseline } from "./bliss-constants.js";
 
 /**
  * Checks if a character has hardcoded path data available.
@@ -37,7 +37,7 @@ export function createTextFallbackGlyph(str) {
   }, 0);
   const charSpacing = (str.length - 1) * defaultCharSpace;
   const width = charWidths + charSpacing;
-  const approxMinY = APPROX_GLYPH_MIN_Y;
+  const approxMinY = TEXT_BOX_TOP;
   const maxY = 16;
 
   return {
@@ -642,9 +642,11 @@ export function createExternalGlyph(char) {
 
   const round = (num) => parseFloat(num.toFixed(4));
 
-  // aObj.height is actually maxY (where the bottom of the glyph path sits), not content height.
-  const approxMinY = APPROX_GLYPH_MIN_Y;
-  const maxY = aObj.height || 0;
+  // aObj.height is the y of the outline's lowest point, not a height. A letter
+  // that does not descend reports the baseline as its bottom, so every such
+  // letter is cropped at the same line whatever its own overshoot.
+  const approxMinY = TEXT_BOX_TOP;
+  const maxY = descendsBelowTextBaseline(aObj.height) ? aObj.height : TEXT_BASELINE;
 
   return {
     getPath: (x, y, options = {}) => {
