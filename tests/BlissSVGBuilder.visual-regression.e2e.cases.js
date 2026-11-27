@@ -623,6 +623,26 @@ const curatedCaseSpecs = [
   // pixels), down-right and then up-left; a minus sign is written minus
   { code: '[grid;grid-shift=0.1667]||B313', file: 'opt-grid-grid-shift-0.1667-B313.svg' },
   { code: '[grid;grid-shift=-0.1667]||B313', file: 'opt-grid-grid-shift-minus-0.1667-B313.svg' },
+  // an inline text, drawn with the built-in letter shapes: beside a
+  // character on either side, alone, with a descender, as a word that holds
+  // a space, ending in a space
+  { code: 'B513/!Karl!' },
+  { code: '!Karl!/B513' },
+  { code: '!Karl!' },
+  { code: '!gypsy!' },
+  { code: 'B313//!New York!//B291' },
+  { code: '!Hi !/B313' },
+  // letters with no built-in shape: an empty box each
+  { code: '!Γεια!' },
+  { code: '!aΓ!' },
+  // the marks a character takes: an indicator, a move, a kerning before it
+  { code: '!Karl!;B81' },
+  { code: '!Karl!:2,0' },
+  { code: 'B313/RK:-1/!Karl!' },
+  // colour fills the letters; the line width leaves them alone
+  { code: '[color=red]!Karl!', file: 'opt-char-color-red-!Karl!.svg' },
+  { code: '[color=red]||!Karl!', file: 'opt-color-red-!Karl!.svg' },
+  { code: '[stroke-width=1]||!Karl!', file: 'opt-stroke-width-1-!Karl!.svg' },
 ];
 
 // filename DERIVED from code + curatedDefs so it is byte-identical to the
