@@ -18,7 +18,8 @@ import { BlissSVGBuilder } from '../src/index.js';
  * - A block in a word that holds no character: kept on that empty word,
  *   reported by the build.
  * - A `}` that closes no block, a block on a space, and a line break in a
- *   caption.
+ *   caption: each of the seven characters that end a line, and no other
+ *   blank.
  * - A block in a definition's code string: the caption of the character it
  *   ends, never of a word, kept and reported as a caption written there is.
  *
@@ -39,6 +40,12 @@ describe('BlissParser captions', () => {
     (BlissParser.fromString(input)._parseWarnings ?? []).filter((w) => w.code === code);
   const sourcesOf = (input, code) => warningsOf(input, code).map((w) => w.source);
   const reportsOf = (input) => new BlissSVGBuilder(input).warnings.map((w) => [w.code, w.source]);
+  // Given as code points, so that none of them stands in this file unseen.
+  const LINE_BREAKS = [
+    ['a line feed', 0x0A], ['a vertical tab', 0x0B], ['a form feed', 0x0C], ['a carriage return', 0x0D],
+    ['a next-line mark', 0x85], ['a line separator', 0x2028], ['a paragraph separator', 0x2029],
+  ];
+  const BLANKS_ON_ONE_LINE = [['a tab', 0x09], ['a space', 0x20], ['a no-break space', 0xA0]];
 
   describe('when a block ends its word', () => {
     it('stores the block as the caption option of the word', () => {
@@ -229,6 +236,21 @@ describe('BlissParser captions', () => {
       const lineBreaks = reportsOf('B313{a\nb\nc}').filter(([code]) => code === 'UNSUPPORTED_LINE_BREAK');
 
       expect(lineBreaks).toEqual([['UNSUPPORTED_LINE_BREAK', 'caption=a\nb\nc']]);
+    });
+
+    it.each(LINE_BREAKS)('reports %s as a line break and keeps it', (_label, codePoint) => {
+      const caption = `a${String.fromCharCode(codePoint)}b`;
+      const builder = new BlissSVGBuilder(`B313{${caption}}`);
+      const lineBreaks = builder.warnings.filter((w) => w.code === 'UNSUPPORTED_LINE_BREAK');
+
+      expect(lineBreaks.map((w) => w.source)).toEqual([`caption=${caption}`]);
+      expect(builder.toString()).toBe(`B313{${caption}}`);
+    });
+
+    it.each(BLANKS_ON_ONE_LINE)('reports no line break for %s', (_label, codePoint) => {
+      const reports = reportsOf(`B313{a${String.fromCharCode(codePoint)}b}`);
+
+      expect(reports.map(([code]) => code)).not.toContain('UNSUPPORTED_LINE_BREAK');
     });
 
     it('gives no line-break report for a caption on one line', () => {

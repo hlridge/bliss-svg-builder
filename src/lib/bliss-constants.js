@@ -2171,6 +2171,15 @@ export const TEXT_PART_CODE = '\uFDD0TEXT';
 export const APPROX_GLYPH_MIN_Y = 11;
 
 /**
+ * The characters at which a text always starts a new line: line feed,
+ * vertical tab, form feed, carriage return, next line, line separator and
+ * paragraph separator. Text is drawn on one line, so one of these written
+ * inside a text is reported and drawn as a space. One list for the report
+ * and for the drawing, so the two cannot disagree.
+ */
+export const LINE_BREAK_PATTERN = /[\n\v\f\r\x85\u2028\u2029]/;
+
+/**
  * The size text is drawn at, in grid units per em: the built-in letters' own
  * (the font's 2048 units per em over the divisor their outlines are stored
  * with). One number for every way a text is drawn, so the same word is the

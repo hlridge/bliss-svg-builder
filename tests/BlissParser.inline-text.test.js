@@ -15,7 +15,8 @@ import { BlissSVGBuilder } from '../src/index.js';
  *   as a word of its own.
  * - Options, a position, a head marker and a further part on a text character.
  * - A position after a text that cannot be read.
- * - A line break inside a text: kept, and reported once by the build.
+ * - A line break inside a text: kept, and reported once by the build, for
+ *   each of the seven characters that end a line and for no other blank.
  * - A `!` that opens no text: the parse result is what it was before texts
  *   were read.
  * - Warnings that quote a word holding a text, and input that writes the
@@ -37,6 +38,12 @@ describe('BlissParser inline text', () => {
   const firstCharacterOf = (input) => groupsOf(input)[0].glyphs[0];
   const warningsOf = (input) => BlissParser.fromString(input)._parseWarnings ?? [];
   const textPart = (text, rest = {}) => ({ codeName: TEXT_PART_CODE, text, ...rest });
+  // Given as code points, so that none of them stands in this file unseen.
+  const LINE_BREAKS = [
+    ['a line feed', 0x0A], ['a vertical tab', 0x0B], ['a form feed', 0x0C], ['a carriage return', 0x0D],
+    ['a next-line mark', 0x85], ['a line separator', 0x2028], ['a paragraph separator', 0x2029],
+  ];
+  const BLANKS_ON_ONE_LINE = [['a tab', 0x09], ['a space', 0x20], ['a no-break space', 0xA0]];
 
   describe('when a text stands where a character starts', () => {
     it('reads B513/!Karl! as one word of two characters, the second holding the text', () => {
@@ -109,6 +116,18 @@ describe('BlissParser inline text', () => {
       const builder = new BlissSVGBuilder(input);
 
       expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['UNSUPPORTED_LINE_BREAK', input]]);
+    });
+
+    it.each(LINE_BREAKS)('reports %s as a line break and keeps it', (_label, codePoint) => {
+      const input = `!a${String.fromCharCode(codePoint)}b!`;
+      const builder = new BlissSVGBuilder(input);
+
+      expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['UNSUPPORTED_LINE_BREAK', input]]);
+      expect(builder.toString()).toBe(input);
+    });
+
+    it.each(BLANKS_ON_ONE_LINE)('reports nothing for %s', (_label, codePoint) => {
+      expect(new BlissSVGBuilder(`!a${String.fromCharCode(codePoint)}b!`).warnings).toEqual([]);
     });
   });
 
