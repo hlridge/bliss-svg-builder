@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
+import { alphabetData, textOnlyLetterShapes } from '../src/external-font-data/liberation-sans-svg-path-data.js';
+import { pathInkBounds } from '../src/lib/bliss-path-bounds.js';
+import { descendsBelowTextBaseline } from '../src/lib/bliss-constants.js';
 
 /**
  * Pins the bottom a letter reports: the earthline (16) for every letter that
@@ -10,7 +13,10 @@ import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
  * - Outlined letters whose outline overshoots or stops short of the earthline
  *   by a few hundredths (a, K, t, Å) reporting 16, alone and in a run.
  * - The letter-built characters B118 and B972 reporting 16.
- * - A descending letter (g, Q) keeping its own bottom.
+ * - A descending letter (g, Q) keeping its own bottom, and an accented or
+ *   Cyrillic letter that descends (ç, ą, у) reporting its outline's.
+ * - The bottom stored for every built-in letter agreeing with its outline on
+ *   whether the letter descends, and on how far.
  * - The picture's box under an automatic bottom crop following the reported
  *   bottom, and the box without one not moving.
  *
@@ -24,6 +30,8 @@ const charBottoms = (input) =>
   new BlissSVGBuilder(input).groups.flatMap((group) => group.children).map((char) => char.bounds.maxY);
 
 const pictureBottom = (input) => new BlissSVGBuilder(input).composition.effectiveBounds.maxY;
+
+const SHAPES = Object.values({ ...alphabetData, ...textOnlyLetterShapes }).filter((shape) => shape.getPath() !== '');
 
 const viewBox = (input) => new BlissSVGBuilder(input).svgCode.match(/viewBox="([^"]*)"/)[1];
 
@@ -50,6 +58,32 @@ describe('BlissSVGBuilder letter bottom', () => {
     it('reports each letter of Xag by itself', () => {
       expect(charBottoms('Xag')).toEqual([16, 17.18]);
     });
+
+    it.each([
+      ['Xç', 17.22], ['XÇ', 17.22], ['Xý', 17.19], ['Xą', 17.2], ['Xу', 17.19], ['XЩ', 17.15], ['Xø', 16.11], ['XØ', 16.15],
+    ])('reports the outline bottom of %s (%f), an accented or Cyrillic letter that descends', (input, bottom) => {
+      expect(pictureBottom(input)).toBe(bottom);
+    });
+
+    it('keeps the cedilla inside the box of [crop=auto]||Xç', () => {
+      expect(viewBox('[crop=auto]||Xç')).toBe('-0.75 10.25 3.6124 7.72');
+    });
+  });
+
+  describe('when comparing the stored bottoms with the outlines', () => {
+    it('measures a descending letter in the data', () => {
+      expect(SHAPES.filter((shape) => descendsBelowTextBaseline(shape.height)).length).toBeGreaterThan(40);
+    });
+
+    it.each(SHAPES.map((shape) => [shape.char, shape]))('stores for %j whether its outline descends', (char, shape) => {
+      const outlineBottom = pathInkBounds(shape.getPath()).maxY;
+      expect(descendsBelowTextBaseline(shape.height)).toBe(descendsBelowTextBaseline(outlineBottom));
+    });
+
+    it.each(SHAPES.filter((shape) => descendsBelowTextBaseline(shape.height)).map((shape) => [shape.char, shape]))(
+      'stores the outline bottom of the descending %j within a hundredth', (char, shape) => {
+        expect(Math.abs(shape.height - pathInkBounds(shape.getPath()).maxY)).toBeLessThan(0.01);
+      });
   });
 
   describe('when the bottom is cropped automatically', () => {
