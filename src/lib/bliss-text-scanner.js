@@ -126,6 +126,25 @@ export function fitsShortForm(kind, content) {
   return scanRegions(written)[0]?.content === content;
 }
 
+/**
+ * Whether `caption` written as a block right after `before` is read back as
+ * that caption: the last region found closes on the last character written,
+ * the block's own closing mark, and holds exactly that text. What stands
+ * before the block decides with it, since a region left open there (an
+ * unclosed inline text or block) can close inside the block and take it in.
+ * A region is always found, the written block or one that holds its opening
+ * mark.
+ *
+ * @param {string} before
+ * @param {string} caption
+ * @returns {boolean}
+ */
+export function closesWithCaption(before, caption) {
+  const written = `${before}{${caption}}`;
+  const last = scanRegions(written).at(-1);
+  return last.end === written.length && last.content === caption;
+}
+
 // A code string rewritten around its protected regions (the option brackets,
 // inline texts and caption blocks the scanner finds): each region becomes what
 // `ofRegion` makes of it, and each stretch of code between them what `ofCode`

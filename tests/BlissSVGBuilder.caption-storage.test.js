@@ -8,7 +8,7 @@ import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
  *
  * Covers:
  * - `caption` and `caption-span` as word options: stored under their names,
- *   saved in the bracket spelling, never emitted as attributes.
+ *   saved under them, never emitted as attributes.
  * - `caption` as the whole picture's option.
  * - The values `caption-span` takes (a whole number, 1 or more) and the bare
  *   `[caption]`, each refused in the words a bad value of its kind gets and
@@ -20,9 +20,10 @@ import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
  * - The `{...}` block spelling and how the parser reads it, see
  *   `BlissParser.captions.test.js`.
  * - Drawing: a caption is stored and saved here, not drawn.
- * - The short `{...}` spelling in a save, `splitAt`, `mergeWithNext` and the
- *   warnings that need the whole line (not written yet: they come with the
- *   saves).
+ * - Which spelling a save writes a caption in, see
+ *   `BlissSVGBuilder.caption-saves.test.js`.
+ * - `splitAt`, `mergeWithNext` and the other calls of a program, see
+ *   `ElementHandle.captions.test.js`.
  */
 
 const codes = (builder) => builder.warnings.map((warning) => warning.code);
@@ -38,10 +39,10 @@ describe('BlissSVGBuilder caption storage', () => {
       expect(builder.warnings).toEqual([]);
     });
 
-    it('saves it back in the word\'s bracket, in both saves', () => {
+    it('saves it back as a block after its word, in both saves', () => {
       const builder = new BlissSVGBuilder('[caption=hi there]|B313//B291');
-      expect(builder.toString()).toBe('[caption=hi there]|B313//B291');
-      expect(builder.toString({ preserve: true })).toBe('[caption=hi there]|B313//B291');
+      expect(builder.toString()).toBe('B313{hi there}//B291');
+      expect(builder.toString({ preserve: true })).toBe('B313{hi there}//B291');
     });
 
     it('never writes it into the picture as an attribute', () => {
@@ -62,7 +63,7 @@ describe('BlissSVGBuilder caption storage', () => {
     it('saves a count set from a program in the bracket spelling', () => {
       const builder = new BlissSVGBuilder('B313//B291');
       builder.group(0).setOptions({ captionSpan: 2, caption: 'hi' });
-      expect(builder.toString()).toBe('[caption-span=2;caption=hi]|B313//B291');
+      expect(builder.toString()).toBe('[caption-span=2]|B313{hi}//B291');
       expect(builder.toJSON().groups[0].options).toEqual({ captionSpan: '2', caption: 'hi' });
     });
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { scanRegions, fitsShortForm, withoutReservedMarks, judgedCodeString, TEXT_STAND_IN } from '../src/lib/bliss-text-scanner.js';
+import { scanRegions, fitsShortForm, closesWithCaption, withoutReservedMarks, judgedCodeString, TEXT_STAND_IN } from '../src/lib/bliss-text-scanner.js';
 import { blissElementDefinitions } from '../src/lib/bliss-element-definitions.js';
 import { customTests, shapeTests, curatedTests } from './BlissSVGBuilder.visual-regression.e2e.cases.js';
 import { optionBracketsOf, isComparable } from './utils/option-bracket-oracle.js';
@@ -19,6 +19,8 @@ import { optionBracketsOf, isComparable } from './utils/option-bracket-oracle.js
  * - That nothing opens inside a region.
  * - Region positions and verbatim content, whitespace and line breaks kept.
  * - `fitsShortForm` for both kinds.
+ * - `closesWithCaption`: whether a block written after a given text reads back
+ *   as its caption.
  * - Option brackets equal to the brackets the parser's former pattern found,
  *   on every input of the picture suite.
  * - The two reserved characters replaced before anything is read.
@@ -225,6 +227,28 @@ describe('bliss-text-scanner rules', () => {
     ])('answers for %j: %s', (content, fits) => {
       expect(fitsShortForm('caption', content)).toBe(fits);
     });
+  });
+
+  describe('when closesWithCaption is asked about a block after a written word', () => {
+    it.each([
+      ['B313', 'name', true],
+      ['', 'hi', true],
+      ['[color=red]|', 'hi', true],
+      ['B313;;B86', 'a; b', true],
+      ['!Karl!', 'hi', true],
+      ['B313', '', true],
+      ['B313', 'a}/b', false],
+      ['B313', 'a}{b', false],
+      ['B313', 'a﷐', false],
+      // an unclosed "!" where a character starts closes on the "!:" of the caption
+      ['!abc', 'wait!: now', false],
+      ['!abc', 'wait! now', true],
+      // an unclosed "{" before the block takes the block's own "}" for its end
+      ['B313{a', 'b', false],
+    ])('answers for %j followed by the caption %j: %s', (before, caption, closes) => {
+      expect(closesWithCaption(before, caption)).toBe(closes);
+    });
+
   });
 
   describe('when fitsShortForm is asked about a text', () => {

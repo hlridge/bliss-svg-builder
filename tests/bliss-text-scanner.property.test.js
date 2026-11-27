@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
-import { scanRegions, fitsShortForm } from '../src/lib/bliss-text-scanner.js';
+import { scanRegions, fitsShortForm, closesWithCaption } from '../src/lib/bliss-text-scanner.js';
 import { optionBracketsOf, isComparable } from './utils/option-bracket-oracle.js';
 import { SEED } from './utils/property-arbitraries.js';
 
@@ -15,6 +15,9 @@ import { SEED } from './utils/property-arbitraries.js';
  * - Content that fits also comes back whole in every place a text or a caption
  *   can stand: before `/`, `//`, a caption block, and for a text before `;`,
  *   `^` and `:`.
+ * - `closesWithCaption`: a block it accepts after a text comes back as the
+ *   last region and leaves every region of that text as it was; after a plain
+ *   code it answers what `fitsShortForm` answers.
  * - Regions never overlap and come back in input order.
  * - Option brackets are found exactly as the parser's former pattern found
  *   them, on strings where no text or caption can open.
@@ -22,8 +25,7 @@ import { SEED } from './utils/property-arbitraries.js';
  * Does NOT cover:
  * - The written examples of every rule, see `bliss-text-scanner.rules.test.js`.
  * - What a save writes for content that does not fit, see
- *   `BlissSVGBuilder.caption-saves.property.test.js` (not written yet: it comes
- *   with the saves).
+ *   `BlissSVGBuilder.caption-saves.property.test.js`.
  */
 
 const SHORT_FORM_RUNS = 2000;
@@ -55,6 +57,25 @@ describe('bliss-text-scanner laws', { tags: ['@property'] }, () => {
         expect(regionsOfKind(`B313{${content}}/B291`, 'caption')).toEqual([content]);
         expect(regionsOfKind(`B313{${content}}//B291`, 'caption')).toEqual([content]);
         expect(regionsOfKind(`B313{${content}}{x}`, 'caption')).toEqual([content, 'x']);
+      }), { seed: SEED, numRuns: SHORT_FORM_RUNS });
+    });
+  });
+
+  describe('when a caption block is written after any text', () => {
+    it('comes back as the last region and leaves the regions before it as they were, when it closes', () => {
+      fc.assert(fc.property(contentArb, contentArb, (before, content) => {
+        fc.pre(closesWithCaption(before, content));
+        const written = `${before}{${content}}`;
+        expect(scanRegions(written)).toEqual([
+          ...scanRegions(before),
+          { kind: 'caption', start: before.length, end: written.length, content },
+        ]);
+      }), { seed: SEED, numRuns: SHORT_FORM_RUNS });
+    });
+
+    it('answers what fitsShortForm answers after a plain code', () => {
+      fc.assert(fc.property(contentArb, (content) => {
+        expect(closesWithCaption('B313', content)).toBe(fitsShortForm('caption', content));
       }), { seed: SEED, numRuns: SHORT_FORM_RUNS });
     });
   });

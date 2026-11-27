@@ -7,8 +7,8 @@
 import { blissElementDefinitions, builtInCodes, isSpaceGlyph, protectedCodes } from "./bliss-element-definitions.js";
 import { BlissElement } from "./bliss-element.js";
 import { BlissParser, withContentSetAside, COORD_SUFFIX_PATTERN, X_RUN_BODY, MAX_INPUT_LENGTH, classifyXCode, layoutDefinitionOf, processXCodes, slotCodeOf, extractPositionFromOptions, normalizePositionFields, pullsInWordSpace, resolveKerning, kerningOptionEntries, withoutInputWhitespace } from "./bliss-parser.js";
-import { TEXT_STAND_IN, fitsShortForm, judgedCodeString, withoutReservedMarks } from "./bliss-text-scanner.js";
-import { TEXT_PART_CODE, BOOLEAN_OPTION_KEYS, INTERNAL_OPTIONS, KERNING_OPTION_KEYS, PUBLICATION_MAP, KNOWN_OPTION_KEYS, GLOBAL_ONLY_OPTION_KEYS, TRANSIENT_REFUSED_OPTION_KEYS, transientRefusalMessage, isDocumentDefiningAttribute, isLibraryOwnedRootAttribute, isImageAttribute, ANCHOR_ATTRIBUTE_NAMES, BAND_HEIGHT, DEFAULT_STROKE_WIDTH, admitOptions, canonicalOptionKey, optionNameIsAlreadyRefused, layerKeyNameRefusal, reservedAttributeMessage, unsafeAttributeNameMessage, programmaticOptionKey, deleteOptionByName, removeElementOption, GEOMETRY_OPTION_KEYS, SIZE_OPTION_KEYS, COMPUTED_GEOMETRY_INPUTS, ELEMENT_CLASSES, BACKGROUND_AREA_ELEMENTS, CURATED_ATTRIBUTE_SOURCES, CONTAINER_SHADOWED_ATTRIBUTES, targetOfClass, judgeNumericOptionValue, judgeTextOptionValue, judgeKeywordOptionValue, bareElementKeyRefusal, KEYWORD_OPTION_VALUES, textOfValue, escapeHtml, isSafeAttributeName, camelToKebab, isNamedOptionKey, INTERNAL_ONLY_SPELLINGS, isLayerAttributeKey, isElementLayerKey, parseLayerAttributeKey, generateKey, LIB_VERSION, WARNING_CODES, serializeOptionValue, peelCharacterBrackets, WRITTEN_COORDINATE_PATTERN, writtenWidth } from "./bliss-constants.js";
+import { TEXT_STAND_IN, closesWithCaption, fitsShortForm, judgedCodeString, withoutReservedMarks } from "./bliss-text-scanner.js";
+import { TEXT_PART_CODE, BOOLEAN_OPTION_KEYS, INTERNAL_OPTIONS, KERNING_OPTION_KEYS, PUBLICATION_MAP, KNOWN_OPTION_KEYS, GLOBAL_ONLY_OPTION_KEYS, TRANSIENT_REFUSED_OPTION_KEYS, transientRefusalMessage, isDocumentDefiningAttribute, isLibraryOwnedRootAttribute, isImageAttribute, ANCHOR_ATTRIBUTE_NAMES, BAND_HEIGHT, DEFAULT_STROKE_WIDTH, admitOptions, canonicalOptionKey, optionNameIsAlreadyRefused, layerKeyNameRefusal, reservedAttributeMessage, unsafeAttributeNameMessage, programmaticOptionKey, deleteOptionByName, removeElementOption, optionsWithFirstCaption, GEOMETRY_OPTION_KEYS, SIZE_OPTION_KEYS, COMPUTED_GEOMETRY_INPUTS, ELEMENT_CLASSES, BACKGROUND_AREA_ELEMENTS, CURATED_ATTRIBUTE_SOURCES, CONTAINER_SHADOWED_ATTRIBUTES, targetOfClass, judgeNumericOptionValue, judgeTextOptionValue, judgeKeywordOptionValue, bareElementKeyRefusal, KEYWORD_OPTION_VALUES, textOfValue, escapeHtml, isSafeAttributeName, camelToKebab, isNamedOptionKey, INTERNAL_ONLY_SPELLINGS, isLayerAttributeKey, isElementLayerKey, parseLayerAttributeKey, generateKey, LIB_VERSION, WARNING_CODES, serializeOptionValue, peelCharacterBrackets, WRITTEN_COORDINATE_PATTERN, writtenWidth } from "./bliss-constants.js";
 import { ElementHandle, assertCodeArg, assertKeyArgs, assertOptsArg } from "./element-handle.js";
 import { filterToIndicators, getBareCode, lookupEffectiveDefinition, mergeWordIndicatorsOntoHead, resolveEffectiveDefinition, resolveWordIndicatorOverlay, SINGLE_CODE_TOKEN, wordIndicatorNode } from "./indicator-utils.js";
 import { resolveHeadIndex, headScanCode } from "./bliss-head-glyph-exclusions.js";
@@ -4036,9 +4036,23 @@ class BlissSVGBuilder {
       const segments = glyphArrays[head];
       if (segments.at(-1)) segments[segments.length - 1] += '^';
     };
-    const withOptions = (node, text) => {
-      const prefix = serializeOptionsWithPosition(node);
+    const withOptions = (node, text, skipKeys) => {
+      const prefix = serializeOptionsWithPosition(node, skipKeys);
       return prefix ? `${prefix}|${text}` : text;
+    };
+    // A word's caption has two spellings, the option and the block written
+    // after everything else of the word. The block is the one written, with
+    // nothing of the caption left in the bracket, wherever it reads back as
+    // that caption after what the word writes before it; a caption no block
+    // can hold stays in the bracket, as does a value that is no text.
+    const CAPTION_KEY = new Set(['caption']);
+    const withCaption = (group, text) => {
+      const caption = group.options?.caption;
+      if (typeof caption === 'string') {
+        const before = withOptions(group, text, CAPTION_KEY);
+        if (closesWithCaption(before, caption)) return `${before}{${caption}}`;
+      }
+      return withOptions(group, text);
     };
     const loneWordText = ({ group, glyphArrays, overlay, overlayText, overlayHead, designation }) => {
       let text = assemble(glyphArrays);
@@ -4060,15 +4074,16 @@ class BlissSVGBuilder {
         markHead(glyphArrays, headIndex);
         text = assemble(glyphArrays);
       }
-      return withOptions(group, overlay ? text + overlayText : text);
+      return withCaption(group, overlay ? text + overlayText : text);
     };
     // Words with no space between them are one word to a reload, so they are
     // written as one, as mergeWithNext() leaves them: the first word's
-    // options, `;;` overlay and head mark over every word's characters. A
-    // later word's are left out, so the overlay is drawn on the joined word's
+    // options, `;;` overlay and head mark over every word's characters, and
+    // the caption of the first word that has one. A later word's other
+    // options are left out, so the overlay is drawn on the joined word's
     // head. A word that writes nothing is no word of it.
     const joinedWord = ([first, ...later]) => writtenWord(
-      { ...first.group, glyphs: [...first.group.glyphs, ...later.flatMap(({ group }) =>
+      { ...first.group, options: optionsWithFirstCaption(first.group.options, later.map(({ group }) => group.options)), glyphs: [...first.group.glyphs, ...later.flatMap(({ group }) =>
         group.glyphs.map((glyph) => ({ ...glyph, isHeadGlyph: undefined })))] },
       { glyphs: [first, ...later].flatMap(({ stored }) => stored.glyphs) },
     );

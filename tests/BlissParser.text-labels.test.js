@@ -78,7 +78,7 @@ describe('BlissParser text-label placeholder pre-pass', () => {
       const b = new BlissSVGBuilder('B291{hej}');
       expect(b.warnings.map((w) => w.code)).toContain('UNSUPPORTED_TEXT_BLOCKS');
       expect(b.svgCode).toContain('<path');
-      expect(b.toString()).toBe('[caption=hej]|B291');
+      expect(b.toString()).toBe('B291{hej}');
     });
   });
 

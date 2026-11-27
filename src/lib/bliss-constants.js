@@ -614,6 +614,26 @@ export const removeElementOption = (node, key) => {
 };
 
 /**
+ * The options of a word that takes in the words after it, as far as the
+ * caption goes: its own, with the caption of the first of the words that has
+ * one. A caption and the count of words it spans are one thing, so both come
+ * from the same word: where a later word gives the caption, the count is that
+ * word's, and none where that word has none.
+ *
+ * @param {object|undefined} options - the first word's options, as stored
+ * @param {Array<object|undefined>} later - the later words' options, in order
+ * @returns {object|undefined} the first word's own bag where nothing changes
+ */
+export const optionsWithFirstCaption = (options, later) => {
+  const captioned = [options, ...later].find((bag) => bag !== undefined && Object.hasOwn(bag, 'caption'));
+  if (captioned === undefined || captioned === options) return options;
+  const { 'caption-span': _count, ...merged } = options ?? {};
+  merged.caption = captioned.caption;
+  if (Object.hasOwn(captioned, 'caption-span')) merged['caption-span'] = captioned['caption-span'];
+  return merged;
+};
+
+/**
  * Watches one options bag being filled and reports when two spellings of one
  * name land on the same key. Resolution is what makes the collision invisible:
  * before it, both spellings survived side by side and the reader could see
