@@ -41,6 +41,9 @@ export default defineConfig({
       // '@property' tag is also undeclared in this config, so including the
       // files would fail Vitest 4.1's tag-declaration check in the dry run.
       'tests/**/*.property.{test,spec}.js',
+      // Release gates fail until a named decision is recorded in them, so
+      // with them in the run the dry run fails and no mutant is tested.
+      'tests/**/*.gate.{test,spec}.js',
       // Matches the parser's source text against its written shape. Stryker
       // runs the suite on a rewritten copy holding every mutant at once, so
       // that text no longer matches and the dry run fails; the copy is the

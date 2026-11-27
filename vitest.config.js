@@ -43,6 +43,9 @@ export default defineConfig({
             // they are a distinct runtime profile kept out of the fast default
             // loop and run as their own gate (`pnpm test:property`).
             'tests/**/*.property.{test,spec}.js',
+            // Release gates: each fails until a named decision is recorded in
+            // it, so they stop a release and never the everyday loop.
+            'tests/**/*.gate.{test,spec}.js',
           ],
           name: 'lib',
           // The lib project includes canvas-backed meta-tests
@@ -79,6 +82,15 @@ export default defineConfig({
           // allowance as e2e so a cold run is not spuriously red.
           testTimeout: 30000,
           hookTimeout: 30000,
+        }
+      },
+      {
+        extends: true,
+        test: {
+          // Run by `test:all` only, which is what a release runs: a gate
+          // that is not decided yet keeps the release from being cut.
+          include: ['tests/**/*.gate.{test,spec}.js'],
+          name: 'gates',
         }
       },
     ],

@@ -28,6 +28,7 @@
     "test:all": "vitest run",
     "test:dist": "pnpm run build && vitest run --project dist",
     "test:property": "vitest run --project property",
+    "test:gates": "vitest run --project gates",
     "mutation-test": "stryker run",
     "typecheck": "tsc --noEmit",
     "prepublishOnly": "pnpm run typecheck && pnpm run build && pnpm run test:all",
