@@ -1046,6 +1046,73 @@ class BlissSVGBuilder {
     }
   }
 
+  // The caption a word carries as a text, written the way a report names an
+  // option, or undefined: for a word with no caption, and for a caption whose
+  // value is refused where it is judged.
+  static #writtenCaption(group) {
+    const options = group.options ?? {};
+    if (!Object.hasOwn(options, 'caption') || judgeTextOptionValue('caption', options.caption)) return undefined;
+    return `caption=${textOfValue(options.caption)}`;
+  }
+
+  // The count of words a word's caption is written for, 1 where none is
+  // written or the one written is refused where it is judged.
+  static #captionCount(group) {
+    const count = group.options?.['caption-span'];
+    return count === undefined || judgeNumericOptionValue('caption-span', count) ? 1 : Number(count);
+  }
+
+  // What the captions of a line say that no word can say alone, reported once
+  // per build from the stored words, after each element's own reports. Nothing
+  // here changes the composition: every caption and count stays where it was
+  // written, and each save writes it back.
+  //
+  // A count counts words as group(i) does: a space is none, and a word that
+  // draws nothing is one. A caption that is drawn nowhere for a reason of its
+  // own (on a word that holds no character) is neither counted from nor a
+  // caption a count can reach.
+  #reportLineCaptions() {
+    const groups = this.#rawBlissObj.groups ?? [];
+    const drawnCaption = (word) => (word.glyphs?.length > 0 ? BlissSVGBuilder.#writtenCaption(word) : undefined);
+    const words = groups.filter((group) => !BlissSVGBuilder.#isRawSpaceGroup(group));
+    words.forEach((word, index) => {
+      const written = drawnCaption(word);
+      const count = BlissSVGBuilder.#captionCount(word);
+      if (written === undefined || count === 1) return;
+      const reach = words.slice(index, index + count);
+      if (reach.length < count) {
+        this.#warnings.push({
+          code: WARNING_CODES.OUT_OF_RANGE_CAPTION_SPAN,
+          message: `"caption-span" counts ${count} words from the word it is written on, and the line has ${reach.length} from there, so the caption covers those ${reach.length}.`,
+          source: `caption-span=${textOfValue(word.options['caption-span'])}`,
+        });
+      }
+      if (reach.slice(1).some((later) => drawnCaption(later) !== undefined)) {
+        this.#warnings.push({
+          code: WARNING_CODES.MULTIPLE_CAPTIONS,
+          message: `Caption option (${written}) kept and not drawn: counted over ${count} words, it reaches a word that has a caption of its own, and one word takes one caption.`,
+          source: written,
+        });
+      }
+    });
+    // Words with no space between them are one word to a save, which writes
+    // the caption of the first of them that has one (toString, joinedWord).
+    let captioned = false;
+    for (const group of groups) {
+      if (BlissSVGBuilder.#isRawSpaceGroup(group)) { captioned = false; continue; }
+      if (!Object.hasOwn(group.options ?? {}, 'caption')) continue;
+      const written = BlissSVGBuilder.#writtenCaption(group);
+      if (captioned && written !== undefined) {
+        this.#warnings.push({
+          code: WARNING_CODES.MULTIPLE_CAPTIONS,
+          message: `One word takes one caption, so a save leaves out "${written}": its word stands with no space after a word that has a caption, and a save writes the two as one word.`,
+          source: written,
+        });
+      }
+      captioned = true;
+    }
+  }
+
   // Text is drawn on one line. A line break written in one is kept as written,
   // so every save writes it back, and reported once for the text it is in.
   #reportLineBreak(text, written, kind) {
@@ -2123,6 +2190,7 @@ class BlissSVGBuilder {
     const writtenOptions = new Set(writtenKeys);
 
     this.#processAllOptions(blissObj, 'global');
+    this.#reportLineCaptions();
 
     const { charSpace, wordSpace, externalGlyphSpace, errorPlaceholder, ...remainingOptions } = blissObj.options ?? {};
     this.#sharedOptions = {
@@ -4044,11 +4112,13 @@ class BlissSVGBuilder {
     // after everything else of the word. The block is the one written, with
     // nothing of the caption left in the bracket, wherever it reads back as
     // that caption after what the word writes before it; a caption no block
-    // can hold stays in the bracket, as does a value that is no text.
+    // can hold stays in the bracket, as does a value that is no text (a key
+    // written bare).
     const CAPTION_KEY = new Set(['caption']);
     const withCaption = (group, text) => {
-      const caption = group.options?.caption;
-      if (typeof caption === 'string') {
+      const options = group.options ?? {};
+      if (Object.hasOwn(options, 'caption') && !judgeTextOptionValue('caption', options.caption)) {
+        const caption = textOfValue(options.caption);
         const before = withOptions(group, text, CAPTION_KEY);
         if (closesWithCaption(before, caption)) return `${before}{${caption}}`;
       }

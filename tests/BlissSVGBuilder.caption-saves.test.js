@@ -80,6 +80,11 @@ describe('BlissSVGBuilder caption saves', () => {
         .toBe('B313{a}//B291//B513{c}');
     });
 
+    it('writes a caption a program hands in as a number as its text', () => {
+      const builder = new BlissSVGBuilder({ groups: [wordOf('B313', { caption: 5 })] });
+      expect(bothSaves(builder)).toEqual(['B313{5}', 'B313{5}']);
+    });
+
     it('keeps a line break in the block', () => {
       expect(captioned('B313', { caption: 'a\nb' }).toString()).toBe('B313{a\nb}');
     });

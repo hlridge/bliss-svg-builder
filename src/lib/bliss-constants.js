@@ -967,6 +967,11 @@ export const WARNING_CODES = Object.freeze({
   // OUT_OF_RANGE_OPTION_VALUE because no single value is out of range here;
   // MULTIPLE_GEOMETRY_VALUES is the precedent for a code no one key owns.
   OUT_OF_RANGE_COMPUTED_GEOMETRY: 'OUT_OF_RANGE_COMPUTED_GEOMETRY',
+  // a caption's count of words runs past the last word of the line. The count
+  // is a whole number the option accepts, so no value is refused: it is kept
+  // as written, and the caption covers the words that are there. Reported on
+  // every build, since words added later can bring the count back in range.
+  OUT_OF_RANGE_CAPTION_SPAN: 'OUT_OF_RANGE_CAPTION_SPAN',
   // misplaced: a well-formed token in the wrong position
   MISPLACED_HEAD_MARKER: 'MISPLACED_HEAD_MARKER',
   MISPLACED_CHARACTER_INDICATOR: 'MISPLACED_CHARACTER_INDICATOR',
@@ -1074,9 +1079,13 @@ export const WARNING_CODES = Object.freeze({
   // about an absent layer, and silent for a single element the render does not
   // paint where that is settled before the render (an undrawn background zone).
   MULTIPLE_ATTRIBUTE_VALUES: 'MULTIPLE_ATTRIBUTE_VALUES',
-  // more than one caption written for one word. The option beats a block,
-  // since it is the spelling that can hold any text; among blocks the first
-  // wins. Each caption that lost is named and dropped.
+  // more than one caption for one word. Written on one word, the option beats
+  // a block, since it is the spelling that can hold any text; among blocks the
+  // first wins; each caption that lost is named and dropped. Across words,
+  // nothing is dropped from the composition: a caption counted over several
+  // words that reaches a word with its own is named as the one not drawn, and
+  // of two captioned words with no space between them the later one's is
+  // named as the one a save leaves out.
   MULTIPLE_CAPTIONS: 'MULTIPLE_CAPTIONS',
   DUPLICATE_KEY: 'DUPLICATE_KEY',
   // unrecognized reference

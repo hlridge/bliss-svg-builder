@@ -15,6 +15,9 @@ import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
  *   kept in the saves like any readable value.
  * - `MISPLACED_CAPTION` for either key on a character or a part, and for
  *   `caption-span` on the whole picture: kept, saved, reported on every build.
+ * - The reports that need the whole line: a count that runs past the last
+ *   word, a counted caption that reaches a word with its own, two captioned
+ *   words with no space between them, a caption on a space.
  *
  * Does NOT cover:
  * - The `{...}` block spelling and how the parser reads it, see
@@ -30,6 +33,11 @@ const codes = (builder) => builder.warnings.map((warning) => warning.code);
 const captionReports = (builder) => builder.warnings
   .filter((warning) => warning.code === 'MISPLACED_CAPTION')
   .map((warning) => warning.source);
+const LINE_CODES = ['OUT_OF_RANGE_CAPTION_SPAN', 'MULTIPLE_CAPTIONS'];
+const lineReports = (builder) => builder.warnings
+  .filter((warning) => LINE_CODES.includes(warning.code))
+  .map((warning) => [warning.code, warning.source]);
+const wordOf = (code, options) => ({ options, glyphs: [{ parts: [{ codeName: code }] }] });
 
 describe('BlissSVGBuilder caption storage', () => {
   describe('when a caption is written as a word option', () => {
@@ -172,6 +180,146 @@ describe('BlissSVGBuilder caption storage', () => {
 
     it('reports a bad value in its own words rather than as misplaced', () => {
       expect(codes(new BlissSVGBuilder('[caption]B313'))).toEqual(['INVALID_OPTION_VALUE']);
+    });
+  });
+
+  describe('when a count runs past the last word', () => {
+    it('reports OUT_OF_RANGE_CAPTION_SPAN and keeps the count as written', () => {
+      const builder = new BlissSVGBuilder('[caption-span=5]|B313{a}//B291');
+      expect(lineReports(builder)).toEqual([['OUT_OF_RANGE_CAPTION_SPAN', 'caption-span=5']]);
+      expect(builder.toString()).toBe('[caption-span=5]|B313{a}//B291');
+      expect(builder.toJSON().groups[0].options).toEqual({ captionSpan: '5', caption: 'a' });
+    });
+
+    it('says how many words there are to cover', () => {
+      const report = new BlissSVGBuilder('[caption-span=5]|B313{a}//B291').warnings
+        .find((warning) => warning.code === 'OUT_OF_RANGE_CAPTION_SPAN');
+      expect(report.message).toBe('"caption-span" counts 5 words from the word it is written on, and the line has 2 from there, so the caption covers those 2.');
+    });
+
+    it.each([
+      ['[caption-span=2]|B313{a}//B291'],
+      ['[caption-span=1]|B313{a}'],
+      ['B313//[caption-span=2]|B291{a}//B513'],
+    ])('reports nothing for %s, whose count ends on a written word', (input) => {
+      expect(lineReports(new BlissSVGBuilder(input))).toEqual([]);
+    });
+
+    it('counts from the word the count is written on', () => {
+      expect(lineReports(new BlissSVGBuilder('B313//[caption-span=2]|B291{a}')))
+        .toEqual([['OUT_OF_RANGE_CAPTION_SPAN', 'caption-span=2']]);
+    });
+
+    it('counts a word that draws nothing, and no space', () => {
+      expect(lineReports(new BlissSVGBuilder('[caption-span=2]|B313{a}//ZZZ//B291'))).toEqual([]);
+      expect(lineReports(new BlissSVGBuilder('[caption-span=3]|B313{a}//ZZZ//B291'))).toEqual([]);
+      expect(lineReports(new BlissSVGBuilder('[caption-span=4]|B313{a}//ZZZ//B291')))
+        .toEqual([['OUT_OF_RANGE_CAPTION_SPAN', 'caption-span=4']]);
+    });
+
+    it('reports nothing for a count on a word that has no caption', () => {
+      expect(new BlissSVGBuilder('[caption-span=5]|B313//B291').warnings).toEqual([]);
+    });
+
+    it('leaves a count that is no count to its own report', () => {
+      expect(codes(new BlissSVGBuilder('[caption=a;caption-span=1.5]|B313'))).toEqual(['OUT_OF_RANGE_OPTION_VALUE']);
+    });
+
+    it('reports it again on every build, and once only', () => {
+      const builder = new BlissSVGBuilder('[caption-span=5]|B313{a}//B291');
+      builder.glyph(0).setOptions({ color: 'red' });
+      expect(lineReports(builder)).toEqual([['OUT_OF_RANGE_CAPTION_SPAN', 'caption-span=5']]);
+    });
+
+    it('stops reporting once a program adds the words the count asks for', () => {
+      const builder = new BlissSVGBuilder('[caption-span=3]|B313{a}//B291');
+      builder.addGroup('B513');
+      expect(lineReports(builder)).toEqual([]);
+    });
+  });
+
+  describe('when a counted caption reaches a word that has its own', () => {
+    it('reports MULTIPLE_CAPTIONS for the counted one and keeps both', () => {
+      const builder = new BlissSVGBuilder('[caption-span=2]|B513/B10{a}//B464{b}');
+      expect(lineReports(builder)).toEqual([['MULTIPLE_CAPTIONS', 'caption=a']]);
+      expect(builder.toString()).toBe('[caption-span=2]|B513/B10{a}//B464{b}');
+    });
+
+    it('says which caption is not drawn, and why', () => {
+      const report = new BlissSVGBuilder('[caption-span=2]|B513/B10{a}//B464{b}').warnings
+        .find((warning) => warning.code === 'MULTIPLE_CAPTIONS');
+      expect(report.message).toBe('Caption option (caption=a) kept and not drawn: counted over 2 words, it reaches a word that has a caption of its own, and one word takes one caption.');
+    });
+
+    it('reports nothing where the count stops before the next captioned word', () => {
+      expect(lineReports(new BlissSVGBuilder('[caption-span=2]|B313{a}//B291//B513{c}'))).toEqual([]);
+    });
+
+    it('reports a counted caption once, however many captioned words it reaches', () => {
+      expect(lineReports(new BlissSVGBuilder('[caption-span=3]|B313{a}//B291{b}//B513{c}')))
+        .toEqual([['MULTIPLE_CAPTIONS', 'caption=a']]);
+    });
+
+    it('reports each counted caption that reaches one', () => {
+      expect(lineReports(new BlissSVGBuilder('[caption-span=2]|B313{a}//[caption-span=2]|B291{b}//B513{c}')))
+        .toEqual([['MULTIPLE_CAPTIONS', 'caption=a'], ['MULTIPLE_CAPTIONS', 'caption=b']]);
+    });
+
+    it('reports a count that runs past the last word as well', () => {
+      expect(lineReports(new BlissSVGBuilder('[caption-span=5]|B313{a}//B291{b}')))
+        .toEqual([['OUT_OF_RANGE_CAPTION_SPAN', 'caption-span=5'], ['MULTIPLE_CAPTIONS', 'caption=a']]);
+    });
+
+    it('does not take a caption kept on a word that holds no character for that word\'s own', () => {
+      expect(lineReports(new BlissSVGBuilder('[caption-span=2]|B313{a}//{hi}'))).toEqual([]);
+    });
+  });
+
+  describe('when two captioned words stand with no space between them', () => {
+    it('reports MULTIPLE_CAPTIONS for the later one, which a save leaves out', () => {
+      const builder = new BlissSVGBuilder({ groups: [wordOf('B313', { caption: 'a' }), wordOf('B291', { caption: 'b' })] });
+      expect(lineReports(builder)).toEqual([['MULTIPLE_CAPTIONS', 'caption=b']]);
+      expect(builder.toString()).toBe('B313/B291{a}');
+    });
+
+    it('says what a save does with it', () => {
+      const builder = new BlissSVGBuilder({ groups: [wordOf('B313', { caption: 'a' }), wordOf('B291', { caption: 'b' })] });
+      expect(builder.warnings.find((warning) => warning.code === 'MULTIPLE_CAPTIONS').message)
+        .toBe('One word takes one caption, so a save leaves out "caption=b": its word stands with no space after a word that has a caption, and a save writes the two as one word.');
+    });
+
+    it('reports every later caption of the run', () => {
+      const builder = new BlissSVGBuilder({
+        groups: [wordOf('B313', { caption: 'a' }), wordOf('B291', { caption: 'b' }), wordOf('B513', { caption: 'c' })],
+      });
+      expect(lineReports(builder)).toEqual([['MULTIPLE_CAPTIONS', 'caption=b'], ['MULTIPLE_CAPTIONS', 'caption=c']]);
+    });
+
+    it('reports nothing where only one of them has a caption', () => {
+      const first = new BlissSVGBuilder({ groups: [wordOf('B313', { caption: 'a' }), wordOf('B291')] });
+      const later = new BlissSVGBuilder({ groups: [wordOf('B313'), wordOf('B291', { caption: 'b' })] });
+      expect([first.warnings, later.warnings]).toEqual([[], []]);
+    });
+
+    it('reports nothing where a space stands between them', () => {
+      expect(lineReports(new BlissSVGBuilder('B313{a}//B291{b}'))).toEqual([]);
+    });
+
+    it('starts again after a space', () => {
+      const builder = new BlissSVGBuilder({
+        groups: [wordOf('B313', { caption: 'a' }), wordOf('TSP'), wordOf('B291', { caption: 'b' }), wordOf('B513', { caption: 'c' })],
+      });
+      expect(lineReports(builder)).toEqual([['MULTIPLE_CAPTIONS', 'caption=c']]);
+    });
+  });
+
+  describe('when a caption is set on a space', () => {
+    it('drops it as any option on a space is dropped, and reports it in those words', () => {
+      const builder = new BlissSVGBuilder('B313//B291');
+      builder.element(1).setOptions({ caption: 'x' });
+      expect(builder.warnings.map((warning) => [warning.code, warning.source]))
+        .toEqual([['MISPLACED_SPACE_DECORATION', '[caption=x]']]);
+      expect(builder.toString()).toBe('B313//B291');
     });
   });
 });
