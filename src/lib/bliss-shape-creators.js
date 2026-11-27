@@ -5,7 +5,9 @@
  */
 
 import { alphabetData } from "../external-font-data/liberation-sans-svg-path-data.js";
-import { escapeHtml, TEXT_BOX_TOP, TEXT_BASELINE, LETTER_OUTLINE_LIFT, descendsBelowTextBaseline } from "./bliss-constants.js";
+import { escapeHtml, TEXT_BOX_TOP, TEXT_BASELINE, TEXT_EM_SIZE, TEXT_DESCENT_SHARE, LETTER_OUTLINE_LIFT, descendsBelowTextBaseline } from "./bliss-constants.js";
+import { layoutTextRun } from "./bliss-text-run.js";
+import { transformPath } from "./bliss-path-bounds.js";
 
 /**
  * Checks if a character has hardcoded path data available.
@@ -672,4 +674,55 @@ export function createExternalGlyph(char) {
     // The kerning rules for the glyph
     kerningRules: {...aObj.kerningRules}
   }
+}
+
+/**
+ * The shape of an inline text: the whole run as one shape, at the size of the
+ * built-in letters.
+ *
+ * Its box is its ink: x runs from 0 at the first ink to the last, so a
+ * neighbour stands a character gap from what is seen, not from a side
+ * bearing. Its top is the letters' top. Its bottom is the earthline, or one
+ * descender line for any run with a letter that descends, whichever letter:
+ * the same text then takes the same room whatever draws it.
+ *
+ * Letters are filled in the colour, as X letters are. A box that stands for a
+ * letter nothing can draw is a line like any Bliss line, so it follows the
+ * colour and the line width, and is never filled.
+ *
+ * @param {string} text - The text as written.
+ * @param {object} [env] - What can draw a letter with no built-in shape; see
+ *   layoutTextRun.
+ * @return {object} What a part needs to be drawn: getPath, width, y, height.
+ */
+export function createTextShape(text, env) {
+  const layout = layoutTextRun(text, TEXT_EM_SIZE, env);
+  const round = (num) => parseFloat(num.toFixed(4));
+  const bottom = layout.descends
+    ? Math.round((TEXT_BASELINE + TEXT_DESCENT_SHARE * TEXT_EM_SIZE) * 100) / 100
+    : TEXT_BASELINE;
+  const letters = layout.pieces.filter((piece) => piece.kind === 'path');
+  const boxes = layout.pieces.filter((piece) => piece.kind === 'box');
+
+  return {
+    getPath: (x, y, options = {}) => {
+      const left = x - layout.inkLeft;
+      const baseline = y + TEXT_BASELINE;
+      const boxPath = boxes.map((box) =>
+        `M${round(left + box.x)},${round(baseline - box.height)}h${round(box.width)}v${round(box.height)}h${round(-box.width)}z`
+      ).join('');
+      if (letters.length === 0) return boxPath;
+
+      const letterPath = letters.map((piece) => transformPath(piece.d, 1, left + piece.x, baseline)).join('');
+      const fill = options.color || "#000000";
+      const stroke = options.outline ? `stroke-width="${options.outline}"` : 'stroke="none"';
+      // Closes the path of lines this shape is written into, writes the
+      // letters as a path of their own, and opens a path of lines again for
+      // the boxes and for whatever follows.
+      return `"/><path ${stroke} fill="${fill}" d="${letterPath}"/><path d="${boxPath}`;
+    },
+    width: layout.inkRight - layout.inkLeft,
+    y: TEXT_BOX_TOP,
+    height: bottom - TEXT_BOX_TOP,
+  };
 }

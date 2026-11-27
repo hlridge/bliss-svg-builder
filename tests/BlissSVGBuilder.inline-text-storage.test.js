@@ -128,10 +128,11 @@ describe('BlissSVGBuilder inline text storage', () => {
       expect(new BlissSVGBuilder('XKarl').query((element) => element.isText)).toEqual([]);
     });
 
-    it('draws nothing and takes no width until its letters are drawn', () => {
+    it('takes the width of its ink and draws its letters as a filled path', () => {
       const builder = new BlissSVGBuilder(karlAlone());
-      expect(builder.snapshot().width).toBe(0);
-      expect(builder.svgCode).not.toContain('<path');
+      expect(builder.snapshot().width).toBeCloseTo(9.4816, 3);
+      expect(builder.snapshot().width).toBe(new BlissSVGBuilder('!Karl!').snapshot().width);
+      expect(builder.svgCode).toContain('<path stroke="none" fill="#000000" d="M');
       expect(builder.svgCode).not.toContain('<text');
     });
   });

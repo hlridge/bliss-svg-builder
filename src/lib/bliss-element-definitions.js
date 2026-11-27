@@ -561,9 +561,10 @@ Object.assign(blissElementDefinitions, glyphData);
 const builtInCodes = new Set(Object.keys(blissElementDefinitions));
 
 // The part that holds an inline text. Every reader of a part looks its code
-// up here, so the text part has an entry like any part: a shape that draws
-// nothing and takes no width, standing where its letters will be drawn, and an
-// external glyph as a letter is. It is the library's own and not vocabulary,
+// up here, so the text part has an entry like any part: an external glyph as
+// a letter is. The entry has no picture of its own, since the picture depends
+// on the text the part holds: the element makes that shape from the text and
+// never draws this one. It is the library's own and not vocabulary,
 // so it is not enumerable: nothing that lists the definitions lists it. It is
 // a built-in to everything that asks, so no save spells it out and no call
 // can overwrite or remove it.

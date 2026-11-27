@@ -32,9 +32,13 @@ const lettersOf = (text) => (segmenter
   ? Array.from(segmenter.segment(text), (part) => part.segment)
   : Array.from(text));
 
+// A no-break space takes the room of a space and draws as one: only where a
+// line may break tells the two apart, and a text is drawn on one line.
+const NO_BREAK_SPACE = String.fromCharCode(0xA0);
+
 const builtInShape = (letter) => {
   // The data is keyed by the composed letter, so e + combining acute finds é.
-  const key = `X${letter.normalize('NFC')}`;
+  const key = letter === NO_BREAK_SPACE ? 'X ' : `X${letter.normalize('NFC')}`;
   if (Object.hasOwn(alphabetData, key)) return alphabetData[key];
   if (Object.hasOwn(textOnlyLetterShapes, key)) return textOnlyLetterShapes[key];
   return null;

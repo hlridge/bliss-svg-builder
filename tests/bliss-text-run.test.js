@@ -162,6 +162,13 @@ describe('layoutTextRun', () => {
       expect(run(text)).toEqual(run('a b'));
     });
 
+    it('draws a no-break space as a space, with the shapes at hand', () => {
+      const drawer = vi.fn(() => null);
+      const layout = run(`a${String.fromCharCode(0xA0)}b`, { drawer });
+      expect(layout).toEqual(run('a b'));
+      expect(drawer).not.toHaveBeenCalled();
+    });
+
     it('draws two line feeds as two spaces', () => {
       expect(run('a\n\nb')).toEqual(run('a  b'));
     });

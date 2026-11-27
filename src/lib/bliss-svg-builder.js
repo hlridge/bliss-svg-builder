@@ -8,11 +8,12 @@ import { blissElementDefinitions, builtInCodes, isSpaceGlyph, protectedCodes } f
 import { BlissElement } from "./bliss-element.js";
 import { BlissParser, withContentSetAside, COORD_SUFFIX_PATTERN, X_RUN_BODY, MAX_INPUT_LENGTH, classifyXCode, layoutDefinitionOf, processXCodes, slotCodeOf, extractPositionFromOptions, normalizePositionFields, pullsInWordSpace, resolveKerning, kerningOptionEntries, withoutInputWhitespace } from "./bliss-parser.js";
 import { TEXT_STAND_IN, closesWithCaption, fitsShortForm, judgedCodeString, withoutReservedMarks } from "./bliss-text-scanner.js";
-import { TEXT_PART_CODE, LINE_BREAK_PATTERN, BOOLEAN_OPTION_KEYS, INTERNAL_OPTIONS, KERNING_OPTION_KEYS, PUBLICATION_MAP, KNOWN_OPTION_KEYS, GLOBAL_ONLY_OPTION_KEYS, TRANSIENT_REFUSED_OPTION_KEYS, transientRefusalMessage, isDocumentDefiningAttribute, isLibraryOwnedRootAttribute, isImageAttribute, ANCHOR_ATTRIBUTE_NAMES, BAND_HEIGHT, DEFAULT_STROKE_WIDTH, admitOptions, canonicalOptionKey, optionNameIsAlreadyRefused, layerKeyNameRefusal, reservedAttributeMessage, unsafeAttributeNameMessage, programmaticOptionKey, deleteOptionByName, removeElementOption, optionsWithFirstCaption, GEOMETRY_OPTION_KEYS, SIZE_OPTION_KEYS, COMPUTED_GEOMETRY_INPUTS, ELEMENT_CLASSES, BACKGROUND_AREA_ELEMENTS, CURATED_ATTRIBUTE_SOURCES, CONTAINER_SHADOWED_ATTRIBUTES, targetOfClass, judgeNumericOptionValue, judgeTextOptionValue, judgeKeywordOptionValue, bareElementKeyRefusal, KEYWORD_OPTION_VALUES, textOfValue, escapeHtml, isSafeAttributeName, camelToKebab, isNamedOptionKey, INTERNAL_ONLY_SPELLINGS, isLayerAttributeKey, isElementLayerKey, parseLayerAttributeKey, generateKey, LIB_VERSION, WARNING_CODES, serializeOptionValue, peelCharacterBrackets, WRITTEN_COORDINATE_PATTERN, writtenWidth } from "./bliss-constants.js";
+import { TEXT_PART_CODE, TEXT_EM_SIZE, LINE_BREAK_PATTERN, BOOLEAN_OPTION_KEYS, INTERNAL_OPTIONS, KERNING_OPTION_KEYS, PUBLICATION_MAP, KNOWN_OPTION_KEYS, GLOBAL_ONLY_OPTION_KEYS, TRANSIENT_REFUSED_OPTION_KEYS, transientRefusalMessage, isDocumentDefiningAttribute, isLibraryOwnedRootAttribute, isImageAttribute, ANCHOR_ATTRIBUTE_NAMES, BAND_HEIGHT, DEFAULT_STROKE_WIDTH, admitOptions, canonicalOptionKey, optionNameIsAlreadyRefused, layerKeyNameRefusal, reservedAttributeMessage, unsafeAttributeNameMessage, programmaticOptionKey, deleteOptionByName, removeElementOption, optionsWithFirstCaption, GEOMETRY_OPTION_KEYS, SIZE_OPTION_KEYS, COMPUTED_GEOMETRY_INPUTS, ELEMENT_CLASSES, BACKGROUND_AREA_ELEMENTS, CURATED_ATTRIBUTE_SOURCES, CONTAINER_SHADOWED_ATTRIBUTES, targetOfClass, judgeNumericOptionValue, judgeTextOptionValue, judgeKeywordOptionValue, bareElementKeyRefusal, KEYWORD_OPTION_VALUES, textOfValue, escapeHtml, isSafeAttributeName, camelToKebab, isNamedOptionKey, INTERNAL_ONLY_SPELLINGS, isLayerAttributeKey, isElementLayerKey, parseLayerAttributeKey, generateKey, LIB_VERSION, WARNING_CODES, serializeOptionValue, peelCharacterBrackets, WRITTEN_COORDINATE_PATTERN, writtenWidth } from "./bliss-constants.js";
 import { ElementHandle, assertCodeArg, assertKeyArgs, assertOptsArg } from "./element-handle.js";
 import { filterToIndicators, getBareCode, lookupEffectiveDefinition, mergeWordIndicatorsOntoHead, resolveEffectiveDefinition, resolveWordIndicatorOverlay, SINGLE_CODE_TOKEN, wordIndicatorNode } from "./indicator-utils.js";
 import { resolveHeadIndex, headScanCode } from "./bliss-head-glyph-exclusions.js";
 import { translateFilters, filterReach, numberFilters, fillFilterIds } from "./bliss-filters.js";
+import { layoutTextRun } from "./bliss-text-run.js";
 
 // Pre-parsed error placeholder (REFSQUARE + question mark). Parsed once at module
 // load so BlissElement can clone it without importing BlissParser itself.
@@ -962,7 +963,10 @@ class BlissSVGBuilder {
     if (obj.transientOptions) {
       obj.options = { ...(obj.options ?? {}), ...obj.transientOptions };
     }
-    if (obj.codeName === TEXT_PART_CODE) this.#reportLineBreak(obj.text, '!' + obj.text + '!', 'an inline text');
+    if (obj.codeName === TEXT_PART_CODE) {
+      this.#reportLineBreak(obj.text, '!' + obj.text + '!', 'an inline text');
+      this.#reportMissingLetters(obj.text, '!' + obj.text + '!', 'an inline text');
+    }
     if (obj.options) {
       // Extract key from options (key is element identity, not an SVG option).
       // It names the element by its text: a composition object stores the
@@ -1160,6 +1164,19 @@ class BlissSVGBuilder {
     this.#warnings.push({
       code: WARNING_CODES.UNSUPPORTED_LINE_BREAK,
       message: `A line break in ${kind} is kept as written and drawn as a space: text is drawn on one line.`,
+      source: written,
+    });
+  }
+
+  // A letter that nothing here can draw is drawn as an empty box. Reported
+  // once for the text it is in, each such letter named once.
+  #reportMissingLetters(text, written, kind) {
+    const { missing } = layoutTextRun(text, TEXT_EM_SIZE);
+    if (missing.length === 0) return;
+    const letters = missing.map((letter) => `"${letter}"`).join(', ');
+    this.#warnings.push({
+      code: WARNING_CODES.MISSING_LETTER_SHAPES,
+      message: `No letter shape for ${letters} in ${kind}: each is drawn as an empty box.`,
       source: written,
     });
   }

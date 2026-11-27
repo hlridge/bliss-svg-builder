@@ -6,7 +6,7 @@
 
 import { blissElementDefinitions, builtInCodes, isSpaceGlyph } from "./bliss-element-definitions.js";
 import { TEXT_PART_CODE, INTERNAL_OPTIONS, PUBLICATION_MAP, ANCHOR_ATTRIBUTE_NAMES, BAND_HEIGHT, HIT_MARGIN, PART_HIT_MARGIN, INK_AREA_MARGIN, DEFAULT_STROKE_WIDTH, ELEMENT_CLASSES, BACKGROUND_AREA_ELEMENTS, isDocumentDefiningAttribute, isSafeAttributeName, generateKey, MAX_RECURSION_DEPTH, WARNING_CODES, writtenWidth, cssNumber } from "./bliss-constants.js";
-import { createTextFallbackGlyph } from "./bliss-shape-creators.js";
+import { createTextFallbackGlyph, createTextShape } from "./bliss-shape-creators.js";
 import { basePartCount, classifyIndicatorKind } from "./indicator-utils.js";
 import { resolveHeadIndex, headScanCode } from "./bliss-head-glyph-exclusions.js";
 import { translateFilters, filterReach, splitDeclarations } from "./bliss-filters.js";
@@ -1416,7 +1416,11 @@ export class BlissElement {
         // Part level (level >= 3)
         const elementDefinition = this.#blissObj.codeName?.startsWith('XTXT_')
           ? (() => { const g = createTextFallbackGlyph(this.#blissObj.codeName.slice(5)); g.isShape = true; return g; })()
-          : blissElementDefinitions[this.#blissObj.codeName];
+          // An inline text has no code to look a shape up by: its shape is
+          // made from the text it holds.
+          : this.#blissObj.codeName === TEXT_PART_CODE
+            ? createTextShape(this.#blissObj.text)
+            : blissElementDefinitions[this.#blissObj.codeName];
         const isPredefinedElement = !!elementDefinition && !!elementDefinition.getPath;
         const isCompositeElement = !!this.#blissObj.parts && this.#blissObj.parts.length > 0;
   
