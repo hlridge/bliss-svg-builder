@@ -191,11 +191,11 @@ describe('BlissSVGBuilder inline text storage', () => {
   });
 
   describe('when a method is handed a code that ends in a caption block', () => {
-    it('adds the character without the caption, which has no word to belong to', () => {
+    it('keeps the caption on the text character, and gives the word none', () => {
       const builder = new BlissSVGBuilder('B291');
       builder.group(0).addGlyph('!Karl!{name}');
 
-      expect(builder.toString()).toBe('B291/!Karl!');
+      expect(builder.toString()).toBe('B291/[caption=name]!Karl!');
       expect(builder.toJSON().groups[0].options).toBeUndefined();
     });
 

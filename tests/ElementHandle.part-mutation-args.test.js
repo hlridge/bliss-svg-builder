@@ -517,7 +517,8 @@ describe('ElementHandle part mutation args', () => {
       // regression: the warning named the internal scaffold, "H;B313{x}"
       const b = new BlissSVGBuilder('B291');
       invoke(b, 'B313{x}');
-      expect(b.warnings.map((w) => [w.code, w.source])).toEqual([['UNSUPPORTED_TEXT_BLOCKS', 'B313{x}']]);
+      expect(b.warnings.map((w) => [w.code, w.source]))
+        .toEqual([['MISPLACED_CAPTION', 'caption=x'], ['UNSUPPORTED_TEXT_BLOCKS', 'B313{x}']]);
     });
   });
 });

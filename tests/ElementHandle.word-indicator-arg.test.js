@@ -154,15 +154,17 @@ describe('ElementHandle word indicator arg', () => {
     it('reads a ;; inside a part\'s text block as the block\'s text', () => {
       const b = new BlissSVGBuilder('B291');
       b.group(0).glyph(0).addPart('B313{a;;b}');
-      expect(b.toString()).toBe('B291;B313');
-      expect(b.warnings.map((w) => [w.code, w.source])).toEqual([['UNSUPPORTED_TEXT_BLOCKS', 'B313{a;;b}']]);
+      expect(b.toString()).toBe('B291;[caption="a;;b"]>B313');
+      expect(b.warnings.map((w) => [w.code, w.source]))
+        .toEqual([['MISPLACED_CAPTION', 'caption=a;;b'], ['UNSUPPORTED_TEXT_BLOCKS', 'B313{a;;b}']]);
     });
 
     it('reads a ;; inside a character\'s text block as the block\'s text', () => {
       const b = new BlissSVGBuilder('B291');
       b.group(0).addGlyph('B313{a;;b}');
-      expect(b.toString()).toBe('B291/B313');
-      expect(b.warnings.map((w) => [w.code, w.source])).toEqual([['UNSUPPORTED_TEXT_BLOCKS', 'B313{a;;b}']]);
+      expect(b.toString()).toBe('B291/[caption="a;;b"]B313');
+      expect(b.warnings.map((w) => [w.code, w.source]))
+        .toEqual([['MISPLACED_CAPTION', 'caption=a;;b'], ['UNSUPPORTED_TEXT_BLOCKS', 'B313{a;;b}']]);
     });
   });
 

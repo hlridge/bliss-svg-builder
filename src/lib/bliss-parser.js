@@ -156,7 +156,7 @@ const writesText = (codeString) => judgedCodeString(codeString, { texts: true })
 // One place takes one caption. A caption written as an option beats a block,
 // and the first block beats a later one; each caption that lost is named to
 // `warn` and not kept. Returns the options with the caption that won.
-const keepOneCaption = (options, captions, warn) => {
+export const keepOneCaption = (options, captions, warn) => {
   const kept = { ...options };
   const lost = Object.hasOwn(kept, 'caption') ? captions : captions.slice(1);
   if (!Object.hasOwn(kept, 'caption')) kept.caption = captions[0];

@@ -4,9 +4,9 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { deleteOptionByName, removeElementOption, WARNING_CODES, TEXT_PART_CODE } from "./bliss-constants.js";
+import { deleteOptionByName, removeElementOption, optionsWithFirstCaption, textOfValue, WARNING_CODES, TEXT_PART_CODE } from "./bliss-constants.js";
 import { builtInCodes, blissElementDefinitions } from "./bliss-element-definitions.js";
-import { writesOptionSeparator, writesWordIndicatorList } from "./bliss-parser.js";
+import { keepOneCaption, writesOptionSeparator, writesWordIndicatorList } from "./bliss-parser.js";
 import { resolveIndicatorCodes, classifyIndicatorKind, filterToIndicators, partitionWordIndicators, resolveWordIndicatorOverlay, splitTopLevelSemicolons } from "./indicator-utils.js";
 
 // Shared arg guard for the mutation families: a code arg is a string or omitted.
@@ -74,17 +74,21 @@ const writtenOverlay = ({ codes = [], stripSemantic }) => ';;' + (stripSemantic 
  * to a part inside a part (`part(0).part(0)`) survives and reads as one to a
  * character's own part does. Its level is its depth: 4 for a part of a part.
  */
-// A caption block written on a character or a part handed to a method has no
-// word to belong to: the code names one character or one part, and a caption
-// belongs to a word. The parse reads the block as the caption of the word the
-// code is parsed as. Where no `|` is written only a block can give that word
-// options, so they are left out here; the parse has reported the block.
 // The code a warning names a character by is the code of its first part. An
 // inline text has no code a caller can name, so it is named as it is written.
 const writtenCodeOf = (part) => (part?.codeName === TEXT_PART_CODE ? '!' + part.text + '!' : part?.codeName);
 
-const withoutBlockCaption = (group, code) => {
-  if (!writesOptionSeparator(code)) delete group.options;
+// A code handed to a method names one character or one part, so a caption
+// block written on it is written on that element, as a block on a character
+// inside a word is. The parse reads the block as the caption of the word the
+// code is parsed as; where no `|` is written only a block can give that word
+// options, so they are taken off the word here, and the caption is handed
+// back for the element (undefined where no block was written).
+const takeBlockCaption = (group, code) => {
+  if (writesOptionSeparator(code) || !group.options) return undefined;
+  const { caption } = group.options;
+  delete group.options;
+  return caption;
 };
 
 export class ElementHandle {
@@ -423,7 +427,7 @@ export class ElementHandle {
     if (group.errorCode !== undefined) {
       throw new Error(`Code "${code}" is not a single valid glyph (it fails as a word: ${group.errorCode}). Fix the code, or use addGroup() to work with whole words`);
     }
-    withoutBlockCaption(group, code);
+    const blockCaption = takeBlockCaption(group, code);
     if (group.options) {
       throw new Error(`Code "${code}" carries word-level options ("[opts]|"). Style the glyph itself ("[opts]CODE" or the opts parameter), or use addGroup() for word content`);
     }
@@ -437,7 +441,17 @@ export class ElementHandle {
       throw new Error(`Expected a single glyph, but code "${code}" produced ${glyphs.length} glyphs`);
     }
     this.#forwardParseWarnings(parsed);
+    this.#keepBlockCaption(glyphs[0], blockCaption);
     return glyphs[0];
+  }
+
+  // Keeps a caption block written on a code on the element the code names, as
+  // that element's caption option: readable text is kept where it was written,
+  // and the build reports a caption that stands below a word. A caption the
+  // element's own bracket writes beats the block, and the block is reported.
+  #keepBlockCaption(node, blockCaption) {
+    if (blockCaption === undefined) return;
+    node.options = keepOneCaption(node.options, [blockCaption], (warning) => this.#ctx.addMutationWarning(warning));
   }
 
   // Parse a mutation arg in part context: exactly one part. A word
@@ -471,7 +485,7 @@ export class ElementHandle {
     if (Object.keys(rawParsed.options ?? {}).length > 0) {
       throw new Error(`Code "${code}" carries document-level options ("[opts]||"). Set document options on the builder input, or style the part itself ("[opts]>CODE" or the opts parameter)`);
     }
-    withoutBlockCaption(rawGroup, code);
+    const blockCaption = takeBlockCaption(rawGroup, code);
     if (rawGroup.options) {
       throw new Error(`Code "${code}" carries word-level options ("[opts]|"). Style the part itself ("[opts]>CODE" or the opts parameter), or use addGroup() for word content`);
     }
@@ -512,6 +526,7 @@ export class ElementHandle {
         ...(parsed._parseWarnings ?? []).filter((warning) => !isTextBlockWarning(warning)),
       ],
     });
+    this.#keepBlockCaption(parts[0], blockCaption);
     return parts[0];
   }
 
@@ -1438,10 +1453,15 @@ export class ElementHandle {
     // a marker that stays in the first part is kept.
     for (const g of rightGlyphs) delete g.isHeadGlyph;
 
-    // Build right-half group with copied options
+    // Build right-half group with copied options. A caption is one text for
+    // the word it was written on, not a style both halves share: it stays
+    // with the first half, and the count of words it is written for with it.
     const rightGroup = { glyphs: rightGlyphs };
     if (group.options) {
-      rightGroup.options = { ...group.options };
+      const copied = { ...group.options };
+      deleteOptionByName(copied, 'caption');
+      deleteOptionByName(copied, 'caption-span');
+      if (Object.keys(copied).length > 0 || Object.keys(group.options).length === 0) rightGroup.options = copied;
     }
 
     const spaceGroup = this.#ctx.makeSpaceGroup();
@@ -1459,7 +1479,10 @@ export class ElementHandle {
    * space groups between them. Only valid on group-level handles.
    * No-op if no next word group exists or if this is a space group.
    * The absorbed group's options are discarded; only this group's
-   * options apply to the merged result. Its word-level (`;;`) overlay is
+   * options apply to the merged result. A caption is the exception: where
+   * only the absorbed word has one, the merged word takes it, with the count
+   * written for it; where both have one, this group's stays and the other is
+   * reported with `MULTIPLE_CAPTIONS`. Its word-level (`;;`) overlay is
    * dropped with a `DROPPED_WORD_INDICATOR` warning, and its `^` head marker
    * is dropped silently (the merged word resolves a single head).
    * @returns {this}
@@ -1519,6 +1542,21 @@ export class ElementHandle {
         source: dropped,
       });
     }
+
+    // One word takes one caption. The merged word keeps this group's, and
+    // the absorbed word's is left out, loudly. Where only the absorbed word
+    // has one it becomes the merged word's, with the count written for it.
+    const hasCaption = (word) => Object.hasOwn(word.options ?? {}, 'caption');
+    if (hasCaption(group) && hasCaption(nextGroup)) {
+      const dropped = `caption=${textOfValue(nextGroup.options.caption)}`;
+      this.#ctx.addMutationWarning({
+        code: WARNING_CODES.MULTIPLE_CAPTIONS,
+        message: `mergeWithNext() left out the absorbed word's caption (${dropped}). One word takes one caption, and the merged word keeps the first word's.`,
+        source: dropped,
+      });
+    }
+    const merged = optionsWithFirstCaption(group.options, [nextGroup.options]);
+    if (merged !== group.options) group.options = merged;
 
     // Remove everything from rawIndex+1 through nextWordIndex (spaces + absorbed word)
     groups.splice(rawIndex + 1, nextWordIndex - rawIndex);
