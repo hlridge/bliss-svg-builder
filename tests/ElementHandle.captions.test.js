@@ -116,6 +116,12 @@ describe('ElementHandle captions', () => {
       expect(builder.toString()).toBe('[caption-span=2]|B313//B291');
     });
 
+    it('copies an options bag that holds nothing, as it copies any other', () => {
+      const builder = new BlissSVGBuilder({ groups: [{ options: {}, glyphs: [{ parts: [{ codeName: 'B313' }] }, { parts: [{ codeName: 'B291' }] }] }] });
+      builder.group(0).splitAt(1);
+      expect(wordOptions(builder)).toEqual([{}, undefined, {}]);
+    });
+
     it('reports nothing for the split', () => {
       const builder = new BlissSVGBuilder({ groups: [{ options: { caption: 'hi' }, glyphs: [{ parts: [{ codeName: 'B313' }] }, { parts: [{ codeName: 'B291' }] }] }] });
       builder.group(0).splitAt(1);

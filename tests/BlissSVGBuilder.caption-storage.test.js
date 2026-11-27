@@ -281,6 +281,12 @@ describe('BlissSVGBuilder caption storage', () => {
       expect(codes(new BlissSVGBuilder('[caption=a;caption-span=1.5]|B313'))).toEqual(['OUT_OF_RANGE_OPTION_VALUE']);
     });
 
+    it('leaves a caption that is refused where it is judged to its own report', () => {
+      // pins that a refused caption is none to count from; a mutant that
+      // counted from it survived without this
+      expect(codes(new BlissSVGBuilder('[caption;caption-span=3]|B313//B291'))).toEqual(['INVALID_OPTION_VALUE']);
+    });
+
     it('reports it again on every build, and once only', () => {
       const builder = new BlissSVGBuilder('[caption-span=5]|B313{a}//B291');
       builder.glyph(0).setOptions({ color: 'red' });
@@ -309,6 +315,12 @@ describe('BlissSVGBuilder caption storage', () => {
 
     it('reports nothing where the count stops before the next captioned word', () => {
       expect(lineReports(new BlissSVGBuilder('[caption-span=2]|B313{a}//B291//B513{c}'))).toEqual([]);
+    });
+
+    it('counts from a word that is not the first of the line', () => {
+      // pins the count as a number: read as the text it is stored as, the
+      // reach of a later word ran on to the end of the line
+      expect(lineReports(new BlissSVGBuilder('B513//[caption-span=2]|B313{a}//B291//B464{d}'))).toEqual([]);
     });
 
     it('reports a counted caption once, however many captioned words it reaches', () => {
@@ -355,6 +367,11 @@ describe('BlissSVGBuilder caption storage', () => {
       const first = new BlissSVGBuilder({ groups: [wordOf('B313', { caption: 'a' }), wordOf('B291')] });
       const later = new BlissSVGBuilder({ groups: [wordOf('B313'), wordOf('B291', { caption: 'b' })] });
       expect([first.warnings, later.warnings]).toEqual([[], []]);
+    });
+
+    it('leaves a later caption that is refused where it is judged to its own report', () => {
+      const builder = new BlissSVGBuilder({ groups: [wordOf('B313', { caption: 'a' }), wordOf('B291', { caption: true })] });
+      expect(codes(builder)).toEqual(['INVALID_OPTION_VALUE']);
     });
 
     it('reports nothing where a space stands between them', () => {

@@ -1785,10 +1785,6 @@ export class BlissElement {
     return this.#isExternalGlyph;
   }
 
-  get isText() {
-    return this.#isText;
-  }
-
   get isRoot() {
     return this.#level === 0;
   }
