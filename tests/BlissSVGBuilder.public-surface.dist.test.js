@@ -49,7 +49,7 @@ const distMissing = !existsSync(distEsm);
 
 const STATIC_METHODS = [
   'define', 'isDefined', 'getDefinition', 'listDefinitions',
-  'removeDefinition', 'patchDefinition',
+  'removeDefinition', 'patchDefinition', 'setTextDrawer',
 ];
 
 const INSTANCE_METHODS = [

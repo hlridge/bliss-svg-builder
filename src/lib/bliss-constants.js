@@ -947,6 +947,7 @@ export const transientRefusalMessage = (keys) =>
  *   UNKNOWN_     an unrecognized reference
  *   DROPPED_     something discarded (first-wins / merge)
  *   UNSUPPORTED_ valid, but not implemented yet
+ *   MISSING_     the input is fine; something needed to draw it is absent
  *   NOOP_        a mutation call had no effect
  *   UNSAFE_      refused by a safety gate rather than by the grammar
  *   RESERVED_    refused because the NAME is the library's own
@@ -1118,12 +1119,21 @@ export const WARNING_CODES = Object.freeze({
   UNKNOWN_LAYER: 'UNKNOWN_LAYER',
   // discarded
   DROPPED_WORD_INDICATOR: 'DROPPED_WORD_INDICATOR',
-  // unsupported feature
+  // unsupported feature: a caption is stored and saved, and not drawn.
+  // Reported for as long as captions are not drawn. The code stays in the
+  // vocabulary after that, for the programs that name it, and is no longer
+  // reported.
   UNSUPPORTED_TEXT_BLOCKS: 'UNSUPPORTED_TEXT_BLOCKS',
   // a line break inside an inline text or a caption. The text is kept with its
   // break, so it saves back as written; a text is laid out on one line, so the
   // break does not start a second one.
   UNSUPPORTED_LINE_BREAK: 'UNSUPPORTED_LINE_BREAK',
+  // a run of text holds letters nothing at hand can draw: no shape of their
+  // own is built in, and no other way to draw text has them. Each is drawn as
+  // an empty box, and the run is reported once, naming the letters. Nothing
+  // is wrong with the input: the same text draws in full where the shapes
+  // are at hand.
+  MISSING_LETTER_SHAPES: 'MISSING_LETTER_SHAPES',
   // no-op mutation
   NOOP_INDICATOR_MUTATION: 'NOOP_INDICATOR_MUTATION',
   // an attribute name refused by the safety gate: an `on*` event handler, or

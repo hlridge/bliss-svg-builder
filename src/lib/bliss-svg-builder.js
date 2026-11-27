@@ -6605,6 +6605,28 @@ class BlissSVGBuilder {
     return true;
   }
 
+  // The function an app handed over to draw text with, or null. One at a
+  // time, for every builder, like the definitions.
+  static #textDrawer = null;
+
+  /**
+   * Hand the builder a function that draws text: one that turns a run of text
+   * and a size into a path. One function at a time, for every builder; `null`
+   * takes it away again.
+   *
+   * @param {((text: string, size: number) => ({ path: string, advance: number } | null)) | null} drawer
+   * @throws {TypeError} If `drawer` is neither a function nor `null`
+   */
+  static setTextDrawer(drawer) {
+    if (drawer !== null && typeof drawer !== 'function') {
+      const given = Array.isArray(drawer) ? 'an array'
+        : drawer === undefined ? 'undefined'
+        : `${typeof drawer === 'object' ? 'an' : 'a'} ${typeof drawer}`;
+      throw new TypeError(`setTextDrawer(): the text drawer is a function, or null to take it away, and ${given} is neither.`);
+    }
+    BlissSVGBuilder.#textDrawer = drawer;
+  }
+
   /**
    * Patch one or more properties on an existing custom definition.
    * Only allowed keys for the definition's type are accepted.

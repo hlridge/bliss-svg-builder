@@ -157,6 +157,10 @@ export interface BlissOptions {
   linkPadding?: number;
 
   // Text and metadata
+  /**
+   * Has no effect: it is accepted, saved as written, and drawn nowhere. It is
+   * not a way to write a caption; the option for that is `caption`.
+   */
   text?: string;
   svgDesc?: string;
   svgTitle?: string;
@@ -1095,6 +1099,33 @@ export interface BlissJSON {
   }>;
 }
 
+// --- Drawing text ---
+
+/**
+ * A function that draws a run of text as a path, given to
+ * {@link BlissSVGBuilder.setTextDrawer}.
+ *
+ * - `text` is the run to draw, and `size` its em size in grid units.
+ * - It answers one {@link TextRunDrawing} for the whole run, or `null` for
+ *   "cannot draw this text". It never answers a box or another stand-in of
+ *   its own for a letter it does not have.
+ */
+export type TextDrawer = (text: string, size: number) => TextRunDrawing | null;
+
+/** What a {@link TextDrawer} answers for a run of text it can draw. */
+export interface TextRunDrawing {
+  /**
+   * The run as one SVG path, in grid units at the size asked for: the
+   * baseline at y = 0, y growing downward, and the run starting at x = 0.
+   * Lines and curves in any of the commands M, L, H, V, Q, T, C, S and Z,
+   * absolute or relative. A path that holds an arc (A) is read as "cannot
+   * draw".
+   */
+  path: string;
+  /** How far the run advances, in the same units: a number, 0 or more. */
+  advance: number;
+}
+
 // --- Warnings ---
 
 /**
@@ -1106,6 +1137,10 @@ export interface BlissJSON {
  * code meanings never change within 1.x), so the type also accepts any string
  * while keeping autocomplete for the known codes. When switching on a warning
  * code, always include a default branch for codes added after your build.
+ *
+ * `UNSUPPORTED_TEXT_BLOCKS` is reported for as long as captions are not
+ * drawn. It stays in this union after that, for programs that name it, and is
+ * no longer reported.
  */
 export type WarningCode =
   | 'MALFORMED_GLOBAL_OPTIONS'
@@ -1147,6 +1182,7 @@ export type WarningCode =
   | 'DROPPED_WORD_INDICATOR'
   | 'UNSUPPORTED_TEXT_BLOCKS'
   | 'UNSUPPORTED_LINE_BREAK'
+  | 'MISSING_LETTER_SHAPES'
   | 'NOOP_INDICATOR_MUTATION'
   | 'UNSAFE_ATTRIBUTE_NAME'
   | 'RESERVED_ATTRIBUTE_NAME'
@@ -1631,6 +1667,14 @@ export declare class BlissSVGBuilder {
    *   that starts `codeString` (see {@link GlyphDefinition.defaultOptions}).
    */
   static patchDefinition(code: string, changes: Partial<CodeDefinition>): { patched: true; warnings: Warning[] };
+
+  /**
+   * Hands the builder a function that draws text, see {@link TextDrawer}. One
+   * function at a time, for every builder, like the definitions; `null` takes
+   * it away again.
+   * @throws {TypeError} If `drawer` is neither a function nor `null`.
+   */
+  static setTextDrawer(drawer: TextDrawer | null): void;
 }
 
 /**
