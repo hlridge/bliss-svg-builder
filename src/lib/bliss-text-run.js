@@ -1,0 +1,195 @@
+/**
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
+import { alphabetData, textOnlyLetterShapes, textOnlyKerning } from '../external-font-data/liberation-sans-svg-path-data.js';
+import { pathInkBounds, transformPath } from './bliss-path-bounds.js';
+import {
+  TEXT_EM_SIZE, TEXT_BASELINE, LETTER_OUTLINE_LIFT, LINE_BREAK_PATTERN, descendsBelowTextBaseline,
+} from './bliss-constants.js';
+
+// The room between two letters of a text. The same number as the default of
+// external-glyph-space, and fixed here: that option spaces X letters, and a
+// text must draw the same whatever draws it.
+const LETTER_GAP = 0.8;
+
+// The box drawn for a letter nothing can draw, at the built-in size.
+const BOX_WIDTH = 2;
+const BOX_HEIGHT = 4;
+
+// A text is drawn on one line: a tab or a line break takes the room of a space.
+const DRAWN_AS_SPACE = new RegExp(`\\r\\n|\\t|${LINE_BREAK_PATTERN.source}`, 'g');
+
+const segmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
+  ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+  : null;
+
+// One letter is what a reader takes for one: a base with its combining marks,
+// an emoji joined from several. Without a segmenter, one code point.
+const lettersOf = (text) => (segmenter
+  ? Array.from(segmenter.segment(text), (part) => part.segment)
+  : Array.from(text));
+
+const builtInShape = (letter) => {
+  // The data is keyed by the composed letter, so e + combining acute finds é.
+  const key = `X${letter.normalize('NFC')}`;
+  if (Object.hasOwn(alphabetData, key)) return alphabetData[key];
+  if (Object.hasOwn(textOnlyLetterShapes, key)) return textOnlyLetterShapes[key];
+  return null;
+};
+
+const ownValue = (object, key) => (object !== undefined && Object.hasOwn(object, key) ? object[key] : undefined);
+
+// A pair is kerned by the rule its first letter holds for the second. A
+// letter's rules for the text-only characters are kept in a table apart.
+const pairKerning = (first, second) =>
+  ownValue(first.kerningRules, second.char) ?? ownValue(ownValue(textOnlyKerning, first.char), second.char) ?? 0;
+
+// Measured once for each shape: where its ink lies from the letter's own
+// origin, at the built-in size. Null for the space.
+const shapeInks = new WeakMap();
+const inkOfShape = (shape) => {
+  if (!shapeInks.has(shape)) {
+    const box = pathInkBounds(shape.getPath());
+    shapeInks.set(shape, box && { left: box.minX - shape.leftSideBearing, right: box.maxX - shape.leftSideBearing });
+  }
+  return shapeInks.get(shape);
+};
+
+// A letter's outline from its own origin on the baseline, at a scale. Lifted
+// by the same hair as an X letter, so the two draw alike.
+const shapeOutlines = new WeakMap();
+const outlineOfShape = (shape, scale) => {
+  if (!shapeOutlines.has(shape)) shapeOutlines.set(shape, new Map());
+  const outlines = shapeOutlines.get(shape);
+  if (!outlines.has(scale)) {
+    outlines.set(scale, transformPath(
+      shape.getPath(), scale, -shape.leftSideBearing * scale, -(TEXT_BASELINE + LETTER_OUTLINE_LIFT) * scale,
+    ));
+  }
+  return outlines.get(scale);
+};
+
+// What is laid out: one entry for each letter, with the room it takes from
+// its own origin (`left` to `right`: its ink, or its whole width where it has
+// none) and its advance (`width`).
+const builtInItem = (shape, scale) => {
+  const ink = inkOfShape(shape);
+  const width = shape.width * scale;
+  return ink === null
+    ? { shape, left: 0, right: width, width }
+    : { shape, left: ink.left * scale, right: ink.right * scale, width, piece: { kind: 'path', d: outlineOfShape(shape, scale) } };
+};
+
+const drawnItem = ({ path, advance }) => {
+  const box = pathInkBounds(path);
+  return { left: box ? box.minX : 0, right: box ? box.maxX : advance, width: advance, piece: { kind: 'path', d: path } };
+};
+
+const boxItem = (scale) => ({
+  left: 0,
+  right: BOX_WIDTH * scale,
+  width: BOX_WIDTH * scale,
+  piece: { kind: 'box', width: BOX_WIDTH * scale, height: BOX_HEIGHT * scale },
+});
+
+// Two built-in letters stand as two X letters do: width, gap, less the pair's
+// kerning. Next to a box or a drawer's piece the gap is from ink to ink: a
+// font's advance and this letter spacing cannot be mixed, ink can.
+const place = (items, scale) => {
+  let previous = null;
+  for (const item of items) {
+    if (previous === null) {
+      item.x = 0;
+    } else if (previous.shape && item.shape) {
+      item.x = previous.x + previous.width + (LETTER_GAP - pairKerning(previous.shape, item.shape)) * scale;
+    } else {
+      item.x = previous.x + previous.right + LETTER_GAP * scale - item.left;
+    }
+    previous = item;
+  }
+};
+
+const layoutOf = (items, descends, missing) => ({
+  pieces: items.filter((item) => item.piece).map((item) => ({ ...item.piece, x: item.x })),
+  advance: items.length === 0 ? 0 : items[items.length - 1].x + items[items.length - 1].width,
+  inkLeft: items.length === 0 ? 0 : Math.min(...items.map((item) => item.x + item.left)),
+  inkRight: items.length === 0 ? 0 : Math.max(...items.map((item) => item.x + item.right)),
+  descends,
+  missing,
+});
+
+/**
+ * Lays out one run of text on one line: where each letter is drawn, and with
+ * what. Tried in this order: the built-in letter shapes; the app's text
+ * drawer for the whole run; the device's own font, measured; then letter by
+ * letter, each with its built-in shape, else the drawer's, else an empty box.
+ *
+ * Everything is in grid units at `size`, along the run from x 0, with the
+ * baseline at y 0 and y growing downwards.
+ *
+ * @param {string} text - The run. A tab or a line break is drawn as a space.
+ * @param {number} size - The em size in grid units (`TEXT_EM_SIZE` is the
+ *   size of the built-in letters).
+ * @param {object} [env]
+ * @param {(text: string, size: number) => ({path: string, advance: number} | null)} [env.drawer]
+ *   Draws a text in the app's font, or answers null. Its path follows the
+ *   conventions above.
+ * @param {(text: string, size: number) => number} [env.measurer]
+ *   Measures the length the device's own font gives a text.
+ * @returns {{
+ *   pieces: Array<{kind: 'path', d: string, x: number}
+ *     | {kind: 'box', x: number, width: number, height: number}
+ *     | {kind: 'device', text: string, x: number, length: number}>,
+ *   advance: number, inkLeft: number, inkRight: number,
+ *   descends: boolean, missing: string[]
+ * }} `pieces`: what to draw, each from its own origin at `x`; a box stands on
+ *   the baseline. `inkLeft` and `inkRight`: the edges of what is drawn, a
+ *   space at either end counted by its width. `descends`: whether a letter
+ *   reaches under the baseline, from the built-in data alone (a letter with
+ *   no built-in shape counts as descending), so the answer is the same
+ *   whatever draws the run. `missing`: the letters drawn as boxes, each once.
+ */
+export function layoutTextRun(text, size, env = {}) {
+  const scale = size / TEXT_EM_SIZE;
+  const run = String(text).replace(DRAWN_AS_SPACE, ' ');
+  const letters = lettersOf(run);
+  const shapes = letters.map(builtInShape);
+  const descends = shapes.some((shape) => shape === null || descendsBelowTextBaseline(shape.height));
+
+  // What the drawer answered, kept for the length of this run: a letter that
+  // comes twice is asked for once, and a run of one letter is not asked again.
+  const answers = new Map();
+  const drawerFor = (asked) => {
+    if (!answers.has(asked)) answers.set(asked, env.drawer?.(asked, size) ?? null);
+    return answers.get(asked);
+  };
+
+  if (shapes.includes(null)) {
+    const drawn = drawerFor(run);
+    if (drawn !== null) {
+      const item = { ...drawnItem(drawn), x: 0 };
+      return layoutOf([item], descends, []);
+    }
+    if (env.measurer) {
+      const length = env.measurer(run, size);
+      return {
+        pieces: [{ kind: 'device', text: run, x: 0, length }],
+        advance: length, inkLeft: 0, inkRight: length, descends, missing: [],
+      };
+    }
+  }
+
+  const missing = new Set();
+  const items = letters.map((letter, index) => {
+    if (shapes[index] !== null) return builtInItem(shapes[index], scale);
+    const drawn = drawerFor(letter);
+    if (drawn !== null) return drawnItem(drawn);
+    missing.add(letter);
+    return boxItem(scale);
+  });
+  place(items, scale);
+  return layoutOf(items, descends, [...missing]);
+}

@@ -2193,6 +2193,10 @@ export const TEXT_BOX_TOP = 11;
  */
 export const TEXT_BASELINE = 16;
 
+// A letter's outline is drawn this much above where its data puts it, in an X
+// letter and in a text alike.
+export const LETTER_OUTLINE_LIFT = 0.015;
+
 /**
  * How far below its baseline a run of text with a descending letter reports,
  * as a share of its size: the descent of the built-in letters (g, j, p, q, y).

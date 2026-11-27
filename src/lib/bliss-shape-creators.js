@@ -5,7 +5,7 @@
  */
 
 import { alphabetData } from "../external-font-data/liberation-sans-svg-path-data.js";
-import { escapeHtml, TEXT_BOX_TOP, TEXT_BASELINE, descendsBelowTextBaseline } from "./bliss-constants.js";
+import { escapeHtml, TEXT_BOX_TOP, TEXT_BASELINE, LETTER_OUTLINE_LIFT, descendsBelowTextBaseline } from "./bliss-constants.js";
 
 /**
  * Checks if a character has hardcoded path data available.
@@ -635,7 +635,7 @@ export function createFiber(height) {
 export function createExternalGlyph(char) {
   const aObj = alphabetData[`X${char}`];
   const adjustX = -aObj.leftSideBearing;
-  const adjustY = -0.015; //revisit this
+  const adjustY = -LETTER_OUTLINE_LIFT;
   const closePath = `"/>`;
   const glyphPath = aObj?.getPath() || "";
   const openPath = `<path d="`;

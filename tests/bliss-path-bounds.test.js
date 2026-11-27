@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { pathInkBounds } from '../src/lib/bliss-path-bounds.js';
+import { pathInkBounds, transformPath } from '../src/lib/bliss-path-bounds.js';
 import { alphabetData, textOnlyLetterShapes } from '../src/external-font-data/liberation-sans-svg-path-data.js';
 import { flattenLetterPath, boxOfPoints } from './utils/flatten-path.js';
 
@@ -19,6 +19,8 @@ import { flattenLetterPath, boxOfPoints } from './utils/flatten-path.js';
  * - Refusals: an arc, an unknown command, a command short of numbers, text
  *   that is not path data.
  * - Every built-in letter outline against an independent flattening of it.
+ * - `transformPath`: a path scaled and moved, absolute positions moving and
+ *   relative steps only scaling, written with four decimals.
  *
  * Does NOT cover:
  * - Arcs (refused on purpose).
@@ -233,6 +235,92 @@ describe('pathInkBounds', () => {
       expect(solved.maxX).toBeGreaterThanOrEqual(sampled.maxX - 1e-9);
       expect(solved.minY).toBeLessThanOrEqual(sampled.minY + 1e-9);
       expect(solved.maxY).toBeGreaterThanOrEqual(sampled.maxY - 1e-9);
+    });
+  });
+});
+
+describe('transformPath', () => {
+  describe('when the path is moved', () => {
+    it('moves every absolute position', () => {
+      expect(transformPath('M1,2L5,2Q6,3 7,4T9,9C1,1 2,2 3,3S5,5 6,6Z', 1, 10, 100))
+        .toBe('M11,102L15,102Q16,103,17,104T19,109C11,101,12,102,13,103S15,105,16,106Z');
+    });
+
+    it('moves H in x only and V in y only', () => {
+      expect(transformPath('M0,0H5V7', 1, 10, 100)).toBe('M10,100H15V107');
+    });
+
+    it('leaves every relative step as it is', () => {
+      expect(transformPath('M1,2l4,0h3v-2q1,1 2,0t2,0c1,1 2,2 3,3s1,1 2,2z', 1, 10, 100))
+        .toBe('M11,102l4,0h3v-2q1,1,2,0t2,0c1,1,2,2,3,3s1,1,2,2z');
+    });
+
+    it('reads a relative move that opens the path as an absolute one', () => {
+      expect(transformPath('m1,2l4,0', 1, 10, 100)).toBe('M11,102l4,0');
+      expect(transformPath('m1,2 4,0', 1, 10, 100)).toBe('M11,102l4,0');
+    });
+
+    it('leaves a later relative move relative', () => {
+      expect(transformPath('M1,2l4,0m1,1l2,2', 1, 10, 100)).toBe('M11,102l4,0m1,1l2,2');
+    });
+  });
+
+  describe('when the path is scaled', () => {
+    it('scales absolute positions before moving them', () => {
+      expect(transformPath('M1,2L5,2H4V6', 2, 10, 100)).toBe('M12,104L20,104H18V112');
+    });
+
+    it('scales relative steps without moving them', () => {
+      expect(transformPath('M1,2l4,1h3v-2q1,1 2,0', 0.5, 10, 100)).toBe('M10.5,101l2,0.5h1.5v-1q0.5,0.5,1,0');
+    });
+
+    it('writes four decimals at most', () => {
+      expect(transformPath('M1,2L4,5', 1 / 3, 0, 0)).toBe('M0.3333,0.6667L1.3333,1.6667');
+    });
+
+    it('writes each step from where the written path stands, so rounding does not add up', () => {
+      // a third is written 0.3333; the second step makes up for what the first lost
+      expect(transformPath('M0,0l1,0l1,0l1,0', 1 / 3, 0, 0)).toBe('M0,0l0.3333,0l0.3334,0l0.3333,0');
+      expect(transformPath('M0,0h1h1v1v1', 1 / 3, 0, 0)).toBe('M0,0h0.3333h0.3334v0.3333v0.3334');
+      expect(transformPath('M0,0q1,1 1,0t1,0', 1 / 3, 0, 0)).toBe('M0,0q0.3333,0.3333,0.3333,0t0.3334,0');
+    });
+
+    it('ends a long run of steps where the outline ends', () => {
+      const end = pathInkBounds(transformPath(`M0,0${'l1,1'.repeat(300)}`, 1 / 3, 0, 0));
+      expect(end.maxX).toBeCloseTo(100, 4);
+      expect(end.maxY).toBeCloseTo(100, 4);
+    });
+
+    it('starts again from the start of the outline after it is closed', () => {
+      expect(transformPath('M0,0l1,0l0,1zl1,0', 1 / 3, 0, 0)).toBe('M0,0l0.3333,0l0,0.3333zl0.3333,0');
+      // the last step starts where the second move went, 0.6667 as written
+      expect(transformPath('M0,0l1,0m1,1l1,0zl2,0', 1 / 3, 0, 0)).toBe('M0,0l0.3333,0m0.3334,0.3333l0.3333,0zl0.6666,0');
+    });
+
+    it('writes a step too small to matter as 0', () => {
+      expect(transformPath('M0,0l-0.00001,1', 1, 0, 0)).toBe('M0,0l0,1');
+    });
+  });
+
+  describe('when the path cannot be read', () => {
+    it('refuses what pathInkBounds refuses', () => {
+      expect(() => transformPath('M0,0A4,4 0 0,1 8,0', 1, 0, 0)).toThrow('cannot measure a path with the command "A"');
+    });
+
+    it('answers an empty path for an empty one', () => {
+      expect(transformPath('', 2, 1, 1)).toBe('');
+    });
+  });
+
+  describe('when measuring the built-in letter outlines again', () => {
+    it.each(LETTERS)('moves the box of %j as it moves the outline', (char, d) => {
+      const before = pathInkBounds(d);
+      const after = pathInkBounds(transformPath(d, 0.5, 3, -7));
+      // four written decimals: every point lands within half of the last one
+      expect(Math.abs(after.minX - (before.minX * 0.5 + 3))).toBeLessThan(0.000051);
+      expect(Math.abs(after.maxX - (before.maxX * 0.5 + 3))).toBeLessThan(0.000051);
+      expect(Math.abs(after.minY - (before.minY * 0.5 - 7))).toBeLessThan(0.000051);
+      expect(Math.abs(after.maxY - (before.maxY * 0.5 - 7))).toBeLessThan(0.000051);
     });
   });
 });

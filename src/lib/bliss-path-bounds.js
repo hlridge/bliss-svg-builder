@@ -187,3 +187,53 @@ export function pathInkBounds(d) {
 
   return minX === Infinity ? null : { minX, maxX, minY, maxY };
 }
+
+const writeNumber = (value) => parseFloat(value.toFixed(4));
+
+/**
+ * The same outline scaled, then moved: every number times `scale`, and every
+ * absolute position moved by (dx, dy) after that. A relative step is a
+ * distance, so it is scaled and not moved. Numbers are written with four
+ * decimals, the precision the builder writes its own paths with, and each
+ * step is written from where the written path stands, so every point lands
+ * within half of the last decimal however many steps lead to it.
+ *
+ * @param {string} d - The path data; the commands `pathInkBounds` reads.
+ * @param {number} scale
+ * @param {number} dx
+ * @param {number} dy
+ * @returns {string} The new path data.
+ * @throws {Error} Where `pathInkBounds` throws.
+ */
+export function transformPath(d, scale, dx, dy) {
+  let moved = '';
+  // Where the outline stands, and where the numbers written so far put it.
+  let exact = { x: 0, y: 0 };
+  let written = { x: 0, y: 0 };
+  let exactStart = exact;
+  let writtenStart = written;
+  readCommands(String(d)).forEach(({ letter, numbers }, index) => {
+    // A relative move that opens a path starts from 0,0: an absolute one.
+    const command = index === 0 && letter === 'm' ? 'M' : letter;
+    const kind = command.toUpperCase();
+    const relative = command !== kind;
+    const nextExact = { ...exact };
+    const nextWritten = { ...written };
+    const numbersWritten = numbers.map((value, position) => {
+      const axis = kind === 'V' || (kind !== 'H' && position % 2 === 1) ? 'y' : 'x';
+      const target = relative ? exact[axis] + value * scale : value * scale + (axis === 'y' ? dy : dx);
+      const number = writeNumber(relative ? target - written[axis] : target);
+      nextExact[axis] = target;
+      nextWritten[axis] = relative ? written[axis] + number : number;
+      return number;
+    });
+    moved += command + numbersWritten.join(',');
+    exact = kind === 'Z' ? exactStart : nextExact;
+    written = kind === 'Z' ? writtenStart : nextWritten;
+    if (kind === 'M') {
+      exactStart = exact;
+      writtenStart = written;
+    }
+  });
+  return moved;
+}
