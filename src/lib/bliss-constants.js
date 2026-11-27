@@ -353,13 +353,15 @@ export const GEOMETRY_OPTION_KEYS = new Set([
  * of `GEOMETRY_OPTION_KEYS`, which answers the narrower question of what a
  * hand-written `viewBox` displaces: `svg-height` sizes the root without
  * touching the viewBox, and the three spacings widen the composition the
- * viewBox is measured from. An overflow report names whichever of these was
+ * viewBox is measured from. A caption's offset and size grow the box by the
+ * rows the captions stand on. An overflow report names whichever of these was
  * written, so the author is told which values to reduce.
  */
 export const SIZE_OPTION_KEYS = new Set([
   ...GEOMETRY_OPTION_KEYS,
   'svg-height',
   'char-space', 'word-space', 'external-glyph-space',
+  'caption-offset', 'caption-size',
 ]);
 
 /**
@@ -1120,9 +1122,8 @@ export const WARNING_CODES = Object.freeze({
   // discarded
   DROPPED_WORD_INDICATOR: 'DROPPED_WORD_INDICATOR',
   // unsupported feature: a caption is stored and saved, and not drawn.
-  // Reported for as long as captions are not drawn. The code stays in the
-  // vocabulary after that, for the programs that name it, and is no longer
-  // reported.
+  // Reported while captions were stored and not yet drawn. The code stays in
+  // the vocabulary for the programs that name it, and is no longer reported.
   UNSUPPORTED_TEXT_BLOCKS: 'UNSUPPORTED_TEXT_BLOCKS',
   // a line break inside an inline text or a caption. The text is kept with its
   // break, so it saves back as written; a text is laid out on one line, so the

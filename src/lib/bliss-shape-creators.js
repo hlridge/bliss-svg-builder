@@ -6,8 +6,7 @@
 
 import { alphabetData } from "../external-font-data/liberation-sans-svg-path-data.js";
 import { escapeHtml, TEXT_BOX_TOP, TEXT_BASELINE, TEXT_EM_SIZE, TEXT_DESCENT_SHARE, LETTER_OUTLINE_LIFT, descendsBelowTextBaseline } from "./bliss-constants.js";
-import { layoutTextRun } from "./bliss-text-run.js";
-import { transformPath } from "./bliss-path-bounds.js";
+import { layoutTextRun, textRunPaths } from "./bliss-text-run.js";
 
 /**
  * Checks if a character has hardcoded path data available.
@@ -697,23 +696,15 @@ export function createExternalGlyph(char) {
  */
 export function createTextShape(text, env) {
   const layout = layoutTextRun(text, TEXT_EM_SIZE, env);
-  const round = (num) => parseFloat(num.toFixed(4));
   const bottom = layout.descends
     ? Math.round((TEXT_BASELINE + TEXT_DESCENT_SHARE * TEXT_EM_SIZE) * 100) / 100
     : TEXT_BASELINE;
-  const letters = layout.pieces.filter((piece) => piece.kind === 'path');
-  const boxes = layout.pieces.filter((piece) => piece.kind === 'box');
 
   return {
     getPath: (x, y, options = {}) => {
-      const left = x - layout.inkLeft;
-      const baseline = y + TEXT_BASELINE;
-      const boxPath = boxes.map((box) =>
-        `M${round(left + box.x)},${round(baseline - box.height)}h${round(box.width)}v${round(box.height)}h${round(-box.width)}z`
-      ).join('');
-      if (letters.length === 0) return boxPath;
+      const { letters: letterPath, boxes: boxPath } = textRunPaths(layout, x - layout.inkLeft, y + TEXT_BASELINE);
+      if (letterPath === '') return boxPath;
 
-      const letterPath = letters.map((piece) => transformPath(piece.d, 1, left + piece.x, baseline)).join('');
       const fill = options.color || "#000000";
       const stroke = options.outline ? `stroke-width="${options.outline}"` : 'stroke="none"';
       // Closes the path of lines this shape is written into, writes the

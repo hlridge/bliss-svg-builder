@@ -156,7 +156,7 @@ describe('ElementHandle word indicator arg', () => {
       b.group(0).glyph(0).addPart('B313{a;;b}');
       expect(b.toString()).toBe('B291;[caption="a;;b"]>B313');
       expect(b.warnings.map((w) => [w.code, w.source]))
-        .toEqual([['MISPLACED_CAPTION', 'caption=a;;b'], ['UNSUPPORTED_TEXT_BLOCKS', 'B313{a;;b}']]);
+        .toEqual([['MISPLACED_CAPTION', 'caption=a;;b']]);
     });
 
     it('reads a ;; inside a character\'s text block as the block\'s text', () => {
@@ -164,7 +164,7 @@ describe('ElementHandle word indicator arg', () => {
       b.group(0).addGlyph('B313{a;;b}');
       expect(b.toString()).toBe('B291/[caption="a;;b"]B313');
       expect(b.warnings.map((w) => [w.code, w.source]))
-        .toEqual([['MISPLACED_CAPTION', 'caption=a;;b'], ['UNSUPPORTED_TEXT_BLOCKS', 'B313{a;;b}']]);
+        .toEqual([['MISPLACED_CAPTION', 'caption=a;;b']]);
     });
   });
 
@@ -194,7 +194,7 @@ describe('ElementHandle word indicator arg', () => {
     // writes; found by the 2026-11 Stryker run
     it.each([
       ['B313;[color=red];B86', ['UNKNOWN_CODE']],
-      ['B313;{hi};B86', ['UNSUPPORTED_TEXT_BLOCKS', 'UNKNOWN_CODE']],
+      ['B313;{hi};B86', ['UNKNOWN_CODE']],
     ])('adds the character a string reads for %s, with %j', (code, codes) => {
       const b = new BlissSVGBuilder('B291');
       b.group(0).addGlyph(code);

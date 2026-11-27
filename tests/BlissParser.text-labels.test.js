@@ -3,22 +3,20 @@ import { BlissParser } from '../src/lib/bliss-parser.js';
 import { BlissSVGBuilder } from '../src/index.js';
 
 /**
- * Pins what the parser makes of a `{...}` block while captions are stored and
- * saved but not drawn: the block is the caption of its word, kept in the
- * word's options under `caption`, and EVERY input holding a `{` warns
- * `UNSUPPORTED_TEXT_BLOCKS` (a caption that silently did not draw would
- * violate visible-not-silent). The warning is counted AFTER tokenization, so a
- * literal `{` inside a quoted option value never counts and a block counts
- * once regardless of the braces in its content.
+ * Pins what the parser makes of a `{...}` block: the block is the caption of
+ * its word, kept in the word's options under `caption`, and no input holding
+ * a `{` warns `UNSUPPORTED_TEXT_BLOCKS`. That code was reported for every
+ * block while captions were stored and not drawn; it stays in the vocabulary
+ * and is given by nothing.
  *
  * Covers:
  * - A trailing `{text}`: the word's `caption`, its characters preserved, and
- *   the UNSUPPORTED_TEXT_BLOCKS warning (the visibility witness).
- * - The builder surface: the warning surfaces on `builder.warnings`, the base
- *   still renders, `toString()` keeps the caption.
+ *   no UNSUPPORTED_TEXT_BLOCKS warning.
+ * - The builder surface: no such warning on `builder.warnings`, the base
+ *   renders, `toString()` keeps the caption.
  * - Verbatim content including whitespace, punctuation, empty `{}`, nested
  *   braces and placeholder-ID-shaped content.
- * - A `{` inside a quoted option value never triggers the warning.
+ * - A `{` inside a quoted option value gives no such warning either.
  * - A block on an earlier character of a word, and several blocks in one
  *   input: each is read where it stands.
  *
@@ -26,35 +24,31 @@ import { BlissSVGBuilder } from '../src/index.js';
  * - Where a block opens and closes, see `bliss-text-scanner.rules.test.js`.
  * - Every place a block can stand and what each gives, see
  *   `BlissParser.captions.test.js`.
- * - Drawing a caption (not shipped yet).
+ * - Drawing a caption, see `BlissSVGBuilder.captions.test.js`.
  */
 describe('BlissParser text-label placeholder pre-pass', () => {
   const textWarnings = (r) =>
     (r._parseWarnings ?? []).filter((w) => w.code === 'UNSUPPORTED_TEXT_BLOCKS');
 
   describe('when the input has a single trailing {text} block', () => {
-    it('captures the text as the word\'s caption, preserves all glyphs, and warns UNSUPPORTED_TEXT_BLOCKS', () => {
+    it('captures the text as the word\'s caption, preserves all glyphs, and gives no UNSUPPORTED_TEXT_BLOCKS warning', () => {
       const r = BlissParser.parse('H/B313{a}');
       expect(r.groups[0].glyphs).toHaveLength(2);
       expect(r.groups[0].options).toEqual({ caption: 'a' });
       expect(r.groups[0].text).toBeUndefined();
-      // regression (Phase 2.2): a single block used to parse with zero
-      // warnings while rendering and toString() dropped it silently
-      expect(textWarnings(r)).toHaveLength(1);
-      // the source names the ORIGINAL input, not the tokenized form
-      expect(textWarnings(r)[0].source).toBe('H/B313{a}');
+      expect(textWarnings(r)).toHaveLength(0);
     });
 
     it('preserves arbitrary content verbatim including spaces and punctuation', () => {
       const r = BlissParser.parse('B313{hello world!}');
       expect(r.groups[0].options.caption).toBe('hello world!');
-      expect(textWarnings(r)).toHaveLength(1);
+      expect(textWarnings(r)).toHaveLength(0);
     });
 
     it('captures empty content as the empty string', () => {
       const r = BlissParser.parse('B313{}');
       expect(r.groups[0].options.caption).toBe('');
-      expect(textWarnings(r)).toHaveLength(1);
+      expect(textWarnings(r)).toHaveLength(0);
     });
 
     it('accepts placeholder-ID-shaped content without colliding with internal markers', () => {
@@ -74,9 +68,9 @@ describe('BlissParser text-label placeholder pre-pass', () => {
   });
 
   describe('when the block is observed on the builder surface', () => {
-    it('warns, renders the base, and keeps the caption in toString()', () => {
+    it('gives no UNSUPPORTED_TEXT_BLOCKS warning, renders the base, and keeps the caption in toString()', () => {
       const b = new BlissSVGBuilder('B291{hej}');
-      expect(b.warnings.map((w) => w.code)).toContain('UNSUPPORTED_TEXT_BLOCKS');
+      expect(b.warnings.map((w) => w.code)).not.toContain('UNSUPPORTED_TEXT_BLOCKS');
       expect(b.svgCode).toContain('<path');
       expect(b.toString()).toBe('B291{hej}');
     });
@@ -93,18 +87,18 @@ describe('BlissParser text-label placeholder pre-pass', () => {
 
       // With implicit space groups interleaved as [H, TSP, C8], C8 is at index 2.
       expect(result.groups[2].options.caption).toBe(expectedText);
-      expect(textWarnings(result)).toHaveLength(1);
+      expect(textWarnings(result)).toHaveLength(0);
     });
   });
 
   describe('when the {text} content contains nested braces', () => {
-    it('counts the block once and preserves the nested characters', () => {
+    it('reads the whole span as one block and preserves the nested characters', () => {
       const r = BlissParser.parse('B313{hello {world} and [stuff]}');
-      expect(r.groups[0].options.caption).toBe('hello {world} and [stuff]');
       // note: a `}` closes a block only before `/`, another block or the end
       // of the input, so the inner braces are content and the whole span is
       // ONE block
-      expect(textWarnings(r)).toHaveLength(1);
+      expect(r.groups[0].options.caption).toBe('hello {world} and [stuff]');
+      expect(textWarnings(r)).toHaveLength(0);
     });
   });
 
@@ -121,28 +115,26 @@ describe('BlissParser text-label placeholder pre-pass', () => {
   });
 
   describe('when a single block sits mid-string instead of trailing', () => {
-    it('warns and keeps the block on the character it is written on', () => {
+    it('gives no UNSUPPORTED_TEXT_BLOCKS warning and keeps the block on the character it is written on', () => {
       // the block ends a character that does not end the word, so it stays
       // with that character, where the build reports it as misplaced
       const r = BlissParser.parse('B291{hej}/B313');
-      expect(textWarnings(r)).toHaveLength(1);
+      expect(textWarnings(r)).toHaveLength(0);
       expect(r.groups[0].glyphs.map((glyph) => glyph.options)).toEqual([{ caption: 'hej' }, undefined]);
       expect(r.groups[0].options).toBeUndefined();
     });
   });
 
   describe('when the input has multiple {...} blocks', () => {
-    it('emits one UNSUPPORTED_TEXT_BLOCKS warning and gives each word its own caption when blocks live in different groups', () => {
+    it('gives each word its own caption and no UNSUPPORTED_TEXT_BLOCKS warning when blocks live in different groups', () => {
       const r = BlissParser.parse('B313{first}//B431{second}');
-      expect(textWarnings(r)).toHaveLength(1);
+      expect(textWarnings(r)).toHaveLength(0);
       expect(r.groups.map((group) => group.options?.caption)).toEqual(['first', undefined, 'second']);
     });
 
-    it('emits a UNSUPPORTED_TEXT_BLOCKS warning when multiple blocks live in the same group', () => {
+    it('gives no UNSUPPORTED_TEXT_BLOCKS warning when multiple blocks live in the same group', () => {
       const r = BlissParser.parse('H/B313{a}/B313{b}');
-      const [warning] = textWarnings(r);
-      expect(warning).toBeDefined();
-      expect(warning.message).toMatch(/not supported/i);
+      expect(textWarnings(r)).toHaveLength(0);
       // the block that ends the word is its caption; the earlier one stays on
       // its character
       expect(r.groups[0].options).toEqual({ caption: 'b' });

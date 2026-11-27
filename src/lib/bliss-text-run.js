@@ -22,6 +22,15 @@ const BOX_HEIGHT = 4;
 // A text is drawn on one line: a tab or a line break takes the room of a space.
 const DRAWN_AS_SPACE = new RegExp(`\\r\\n|\\t|${LINE_BREAK_PATTERN.source}`, 'g');
 
+/**
+ * A text as it is drawn where the spaces at its ends do not count: every tab
+ * and line break a space, as in the run, and the spaces at both ends taken
+ * off. A no-break space is kept: it is how a space that counts is written.
+ * Empty for a text that draws nothing.
+ */
+export const withoutEndSpaces = (text) =>
+  String(text).replace(DRAWN_AS_SPACE, ' ').replace(/^ +| +$/g, '');
+
 const segmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
   ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
   : null;
@@ -196,4 +205,21 @@ export function layoutTextRun(text, size, env = {}) {
   });
   place(items, scale);
   return layoutOf(items, descends, [...missing]);
+}
+
+/**
+ * The path data of a laid-out run, with the run's origin at `left` and its
+ * baseline at `baseline`: `letters`, every letter outline, to be filled; and
+ * `boxes`, the box of every letter nothing can draw, to be drawn as lines.
+ * Either is empty where the run has none.
+ */
+export function textRunPaths(layout, left, baseline) {
+  const round = (num) => parseFloat(num.toFixed(4));
+  return {
+    letters: layout.pieces.filter((piece) => piece.kind === 'path')
+      .map((piece) => transformPath(piece.d, 1, left + piece.x, baseline)).join(''),
+    boxes: layout.pieces.filter((piece) => piece.kind === 'box')
+      .map((box) => `M${round(left + box.x)},${round(baseline - box.height)}h${round(box.width)}v${round(box.height)}h${round(-box.width)}z`)
+      .join(''),
+  };
 }

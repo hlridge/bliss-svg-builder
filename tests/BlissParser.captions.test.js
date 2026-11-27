@@ -25,7 +25,7 @@ import { BlissSVGBuilder } from '../src/index.js';
  *
  * Does NOT cover:
  * - Where a block opens and closes, see `bliss-text-scanner.rules.test.js`.
- * - The UNSUPPORTED_TEXT_BLOCKS warning every block input still gives, see
+ * - That no block input gives the UNSUPPORTED_TEXT_BLOCKS warning, see
  *   `BlissParser.text-labels.test.js`.
  * - The value rules and the saves of the `caption` option, see
  *   `BlissSVGBuilder.caption-storage.test.js`; a bare `[caption]`, see
@@ -138,8 +138,8 @@ describe('BlissParser captions', () => {
     });
 
     it('reads nothing but the caption out of the block', () => {
-      expect(BlissParser.fromString('B313{color=red}/B291')._parseWarnings.map((w) => w.code))
-        .toEqual(['UNSUPPORTED_TEXT_BLOCKS']);
+      expect((BlissParser.fromString('B313{color=red}/B291')._parseWarnings ?? []).map((w) => w.code))
+        .toEqual([]);
       expect(groupsOf('B313{color=red}/B291')[0].glyphs[0].options).toEqual({ caption: 'color=red' });
     });
 

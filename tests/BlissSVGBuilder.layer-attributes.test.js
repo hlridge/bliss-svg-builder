@@ -268,7 +268,7 @@ describe('BlissSVGBuilder layer attributes', () => {
       ['word-space', '[word-space=9;viewBox="0 0 10 10"]||B291'],
       ['external-glyph-space', '[external-glyph-space=9;viewBox="0 0 10 10"]||B291'],
     ])('stays silent for %s, which sizes the picture but never shaped the viewBox', (_option, input) => {
-      // These four are the difference between the two sets the report reads
+      // These four are in the difference between the two sets the report reads
       // from: `SIZE_OPTION_KEYS` is every option that can reach one of the six
       // numbers the root carries, and the narrower `GEOMETRY_OPTION_KEYS` is the
       // subset a hand-written viewBox actually displaces. `svg-height` sizes the

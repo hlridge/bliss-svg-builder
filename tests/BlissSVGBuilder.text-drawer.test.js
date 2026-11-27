@@ -101,13 +101,13 @@ describe('BlissSVGBuilder text drawer', () => {
   });
 
   describe('when nothing can draw a letter', () => {
-    it('has a warning code of its own for it, reported by the inline text that holds such a letter', () => {
+    it('has a warning code of its own for it, reported by the inline text and by the caption that hold such a letter', () => {
       // pins the name: the union and the registry are compared with each
       // other elsewhere, so the code could leave both unnoticed
       expect(WARNING_CODES.MISSING_LETTER_SHAPES).toBe('MISSING_LETTER_SHAPES');
       const reporting = TEXT_INPUTS.filter((input) =>
         new BlissSVGBuilder(input).warnings.some((warning) => warning.code === 'MISSING_LETTER_SHAPES'));
-      expect(reporting).toEqual(['!Γεια!']);
+      expect(reporting).toEqual(['!Γεια!', 'B313{Γεια}']);
     });
   });
 });

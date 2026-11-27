@@ -8,12 +8,13 @@ import { blissElementDefinitions, builtInCodes, isSpaceGlyph, protectedCodes } f
 import { BlissElement } from "./bliss-element.js";
 import { BlissParser, withContentSetAside, COORD_SUFFIX_PATTERN, X_RUN_BODY, MAX_INPUT_LENGTH, classifyXCode, layoutDefinitionOf, processXCodes, slotCodeOf, extractPositionFromOptions, normalizePositionFields, pullsInWordSpace, resolveKerning, kerningOptionEntries, withoutInputWhitespace } from "./bliss-parser.js";
 import { TEXT_STAND_IN, closesWithCaption, fitsShortForm, judgedCodeString, withoutReservedMarks } from "./bliss-text-scanner.js";
-import { TEXT_PART_CODE, TEXT_EM_SIZE, LINE_BREAK_PATTERN, BOOLEAN_OPTION_KEYS, INTERNAL_OPTIONS, KERNING_OPTION_KEYS, PUBLICATION_MAP, KNOWN_OPTION_KEYS, GLOBAL_ONLY_OPTION_KEYS, TRANSIENT_REFUSED_OPTION_KEYS, transientRefusalMessage, isDocumentDefiningAttribute, isLibraryOwnedRootAttribute, isImageAttribute, ANCHOR_ATTRIBUTE_NAMES, BAND_HEIGHT, DEFAULT_STROKE_WIDTH, admitOptions, canonicalOptionKey, optionNameIsAlreadyRefused, layerKeyNameRefusal, reservedAttributeMessage, unsafeAttributeNameMessage, programmaticOptionKey, deleteOptionByName, removeElementOption, optionsWithFirstCaption, GEOMETRY_OPTION_KEYS, SIZE_OPTION_KEYS, COMPUTED_GEOMETRY_INPUTS, ELEMENT_CLASSES, BACKGROUND_AREA_ELEMENTS, CURATED_ATTRIBUTE_SOURCES, CONTAINER_SHADOWED_ATTRIBUTES, targetOfClass, judgeNumericOptionValue, judgeTextOptionValue, judgeKeywordOptionValue, bareElementKeyRefusal, KEYWORD_OPTION_VALUES, textOfValue, escapeHtml, isSafeAttributeName, camelToKebab, isNamedOptionKey, INTERNAL_ONLY_SPELLINGS, isLayerAttributeKey, isElementLayerKey, parseLayerAttributeKey, generateKey, LIB_VERSION, WARNING_CODES, serializeOptionValue, peelCharacterBrackets, WRITTEN_COORDINATE_PATTERN, writtenWidth } from "./bliss-constants.js";
+import { TEXT_PART_CODE, TEXT_EM_SIZE, LINE_BREAK_PATTERN, CAPTION_OPTION_KEYS, CAPTION_DEFAULT_SIZE, BOOLEAN_OPTION_KEYS, INTERNAL_OPTIONS, KERNING_OPTION_KEYS, PUBLICATION_MAP, KNOWN_OPTION_KEYS, GLOBAL_ONLY_OPTION_KEYS, TRANSIENT_REFUSED_OPTION_KEYS, transientRefusalMessage, isDocumentDefiningAttribute, isLibraryOwnedRootAttribute, isImageAttribute, ANCHOR_ATTRIBUTE_NAMES, BAND_HEIGHT, DEFAULT_STROKE_WIDTH, admitOptions, canonicalOptionKey, optionNameIsAlreadyRefused, layerKeyNameRefusal, reservedAttributeMessage, unsafeAttributeNameMessage, programmaticOptionKey, deleteOptionByName, removeElementOption, optionsWithFirstCaption, GEOMETRY_OPTION_KEYS, SIZE_OPTION_KEYS, COMPUTED_GEOMETRY_INPUTS, ELEMENT_CLASSES, BACKGROUND_AREA_ELEMENTS, CURATED_ATTRIBUTE_SOURCES, CONTAINER_SHADOWED_ATTRIBUTES, targetOfClass, judgeNumericOptionValue, judgeTextOptionValue, judgeKeywordOptionValue, bareElementKeyRefusal, KEYWORD_OPTION_VALUES, textOfValue, escapeHtml, isSafeAttributeName, camelToKebab, isNamedOptionKey, INTERNAL_ONLY_SPELLINGS, isLayerAttributeKey, isElementLayerKey, parseLayerAttributeKey, generateKey, LIB_VERSION, WARNING_CODES, serializeOptionValue, peelCharacterBrackets, WRITTEN_COORDINATE_PATTERN, writtenWidth } from "./bliss-constants.js";
 import { ElementHandle, assertCodeArg, assertKeyArgs, assertOptsArg } from "./element-handle.js";
 import { filterToIndicators, getBareCode, lookupEffectiveDefinition, mergeWordIndicatorsOntoHead, resolveEffectiveDefinition, resolveWordIndicatorOverlay, SINGLE_CODE_TOKEN, wordIndicatorNode } from "./indicator-utils.js";
 import { resolveHeadIndex, headScanCode } from "./bliss-head-glyph-exclusions.js";
 import { translateFilters, filterReach, numberFilters, fillFilterIds } from "./bliss-filters.js";
-import { layoutTextRun } from "./bliss-text-run.js";
+import { layoutTextRun, textRunPaths, withoutEndSpaces } from "./bliss-text-run.js";
+import { placeCaptions } from "./bliss-caption-layout.js";
 
 // Pre-parsed error placeholder (REFSQUARE + question mark). Parsed once at module
 // load so BlissElement can clone it without importing BlissParser itself.
@@ -444,6 +445,10 @@ class BlissSVGBuilder {
   // lifetime, since the lost data leaves no trace in the rebuilt tree.
   #mutationWarnings = [];
   #generation = 0;
+  // The captions this build draws (#resolveCaptions), null where it draws
+  // none, and where its words stand in the element tree (#wordStretches).
+  #captions = null;
+  #wordStretchCache = null;
 
   // One options bag with every refused text value reported and removed. The bag
   // is copied rather than edited, and only when something was actually refused,
@@ -965,7 +970,7 @@ class BlissSVGBuilder {
     }
     if (obj.codeName === TEXT_PART_CODE) {
       this.#reportLineBreak(obj.text, '!' + obj.text + '!', 'an inline text');
-      this.#reportMissingLetters(obj.text, '!' + obj.text + '!', 'an inline text');
+      this.#reportMissingLetters(layoutTextRun(obj.text, TEXT_EM_SIZE).missing, '!' + obj.text + '!', 'an inline text');
     }
     if (obj.options) {
       // Extract key from options (key is element identity, not an SVG option).
@@ -1026,6 +1031,15 @@ class BlissSVGBuilder {
         }
       }
       this.#reportCaptionKeys(obj, level);
+      // The options are replaced by the computed ones just below, and those
+      // hold no caption key. So what this element writes for a caption, a
+      // transient value included, is kept here for whoever lays the captions
+      // out, at the two levels a caption is at home.
+      if (level === 'global' || level === 'group') {
+        const captionOptions = Object.fromEntries(
+          CAPTION_OPTION_KEYS.filter((key) => Object.hasOwn(obj.options, key)).map((key) => [key, obj.options[key]]));
+        if (Object.keys(captionOptions).length > 0) obj.captionOptions = captionOptions;
+      }
       const { processed, authored } = this.#processOptions(obj.options, isTopLevel);
       obj.options = processed;
       // Below the global bracket, where the split loop does not reach, an
@@ -1093,45 +1107,54 @@ class BlissSVGBuilder {
   // The caption a word carries as a text, written the way a report names an
   // option, or undefined: for a word with no caption, and for a caption whose
   // value is refused where it is judged.
-  static #writtenCaption(group) {
-    const options = group.options ?? {};
+  static #writtenCaption(options = {}) {
     if (!Object.hasOwn(options, 'caption') || judgeTextOptionValue('caption', options.caption)) return undefined;
     return `caption=${textOfValue(options.caption)}`;
   }
 
+  // One caption value as an element wrote it, as text, or undefined: where it
+  // wrote none, and where the one it wrote is refused where it is judged, so
+  // that the value next in line stands.
+  static #captionValue(options = {}, key) {
+    if (!Object.hasOwn(options, key)) return undefined;
+    const value = options[key];
+    if (judgeNumericOptionValue(key, value) ?? judgeTextOptionValue(key, value) ?? judgeKeywordOptionValue(key, value)) return undefined;
+    return textOfValue(value);
+  }
+
   // The count of words a word's caption is written for, 1 where none is
   // written or the one written is refused where it is judged.
-  static #captionCount(group) {
-    const count = group.options?.['caption-span'];
+  static #captionCount(options = {}) {
+    const count = options['caption-span'];
     return count === undefined || judgeNumericOptionValue('caption-span', count) ? 1 : Number(count);
   }
 
   // What the captions of a line say that no word can say alone, reported once
-  // per build from the stored words, after each element's own reports. Nothing
-  // here changes the composition: every caption and count stays where it was
-  // written, and each save writes it back.
+  // per build, after each element's own reports. Nothing here changes the
+  // composition: every caption and count stays where it was written, and each
+  // save writes it back. What is drawn is read from the words as they are
+  // drawn (`line`, where a transient caption value has joined the stored
+  // ones); what a save writes, from the stored words.
   //
   // A count counts words as group(i) does: a space is none, and a word that
   // draws nothing is one. A caption that is drawn nowhere for a reason of its
   // own (on a word that holds no character) is neither counted from nor a
   // caption a count can reach.
-  #reportLineCaptions() {
-    const groups = this.#rawBlissObj.groups ?? [];
-    const drawnCaption = (word) => (word.glyphs?.length > 0 ? BlissSVGBuilder.#writtenCaption(word) : undefined);
-    const words = groups.filter((group) => !BlissSVGBuilder.#isRawSpaceGroup(group));
+  #reportLineCaptions(line) {
+    const words = BlissSVGBuilder.#wordsOf(line);
     words.forEach((word, index) => {
-      const written = drawnCaption(word);
-      const count = BlissSVGBuilder.#captionCount(word);
+      const written = BlissSVGBuilder.#captionOf(word);
+      const count = BlissSVGBuilder.#captionCount(word.captionOptions);
       if (written === undefined || count === 1) return;
       const reach = words.slice(index, index + count);
       if (reach.length < count) {
         this.#warnings.push({
           code: WARNING_CODES.OUT_OF_RANGE_CAPTION_SPAN,
           message: `"caption-span" counts ${count} words from the word it is written on, and the line has ${reach.length} from there, so the caption covers those ${reach.length}.`,
-          source: `caption-span=${textOfValue(word.options['caption-span'])}`,
+          source: `caption-span=${textOfValue(word.captionOptions['caption-span'])}`,
         });
       }
-      if (reach.slice(1).some((later) => drawnCaption(later) !== undefined)) {
+      if (BlissSVGBuilder.#reachesACaption(words, index)) {
         this.#warnings.push({
           code: WARNING_CODES.MULTIPLE_CAPTIONS,
           message: `Caption option (${written}) kept and not drawn: counted over ${count} words, it reaches a word that has a caption of its own, and one word takes one caption.`,
@@ -1142,10 +1165,10 @@ class BlissSVGBuilder {
     // Words with no space between them are one word to a save, which writes
     // the caption of the first of them that has one (toString, joinedWord).
     let captioned = false;
-    for (const group of groups) {
+    for (const group of this.#rawBlissObj.groups ?? []) {
       if (BlissSVGBuilder.#isRawSpaceGroup(group)) { captioned = false; continue; }
       if (!Object.hasOwn(group.options ?? {}, 'caption')) continue;
-      const written = BlissSVGBuilder.#writtenCaption(group);
+      const written = BlissSVGBuilder.#writtenCaption(group.options);
       if (captioned && written !== undefined) {
         this.#warnings.push({
           code: WARNING_CODES.MULTIPLE_CAPTIONS,
@@ -1155,6 +1178,144 @@ class BlissSVGBuilder {
       }
       captioned = true;
     }
+  }
+
+  // The words of a line as it is drawn, in order: every group but a space.
+  static #wordsOf(line) {
+    return (line.groups ?? []).filter((group) => !BlissSVGBuilder.#isRawSpaceGroup(group));
+  }
+
+  // The caption a drawn word wrote (#writtenCaption), or undefined: a word
+  // that holds no character draws no caption.
+  static #captionOf(word) {
+    return word.glyphs?.length > 0 ? BlissSVGBuilder.#writtenCaption(word.captionOptions) : undefined;
+  }
+
+  // Whether the caption of the word at `index` is counted over a later word
+  // that has a caption of its own. One word takes one caption, so it is then
+  // reported and not drawn.
+  static #reachesACaption(words, index) {
+    const count = BlissSVGBuilder.#captionCount(words[index].captionOptions);
+    return words.slice(index + 1, index + count).some((later) => BlissSVGBuilder.#captionOf(later) !== undefined);
+  }
+
+  // Which captions this build draws, and with what: decided once per build
+  // from what each word and the picture wrote. Where they stand waits for the
+  // element tree and the band the crop keeps (#placedCaptions). Null where
+  // nothing is drawn.
+  //
+  // A caption is drawn where its value is accepted and holds more than spaces,
+  // on a word that holds a character, unless it is counted over a later word
+  // that has a caption of its own. The caption of the whole line needs no
+  // word. Each value is the word's own, else the picture's, else the built-in
+  // one, and a refused value counts as not written. The spaces at the ends of
+  // a caption are neither drawn nor counted.
+  //
+  // `measured` is false for the pass that follows a picture too large to
+  // carry: every size and offset then counts as not written, as the options
+  // that size the picture do, and nothing is reported a second time. `unfit`
+  // says a caption's letters cannot be written at its size at all.
+  #resolveCaptions(line, measured = true) {
+    const valueOf = BlissSVGBuilder.#captionValue;
+    const picture = line.captionOptions;
+    const numberOf = (options, key) => {
+      const value = measured ? valueOf(options, key) : undefined;
+      return value === undefined ? undefined : Number(value);
+    };
+    const pictureSize = numberOf(picture, 'caption-size') ?? CAPTION_DEFAULT_SIZE;
+    const colorOf = (options, own) => {
+      const written = valueOf(options, 'caption-color') ?? valueOf(picture, 'caption-color');
+      return written === undefined ? (own ?? line.options?.color ?? '#000000') : escapeHtml(written);
+    };
+    const drawn = (options, size, color) => {
+      const written = BlissSVGBuilder.#writtenCaption(options);
+      const text = written === undefined ? '' : withoutEndSpaces(textOfValue(options.caption));
+      if (text === '') return null;
+      const layout = layoutTextRun(text, size);
+      if (measured) this.#reportMissingLetters(layout.missing, written, 'a caption');
+      // Path data holds an N or an I only where a number ran past what a
+      // double carries (NaN, Infinity).
+      const unfit = !Number.isFinite(layout.inkRight - layout.inkLeft)
+        || layout.pieces.some((piece) => piece.kind === 'path' && /[NI]/.test(piece.d));
+      return { layout, size, color, unfit };
+    };
+
+    const words = BlissSVGBuilder.#wordsOf(line).map((word, index, all) => {
+      const options = word.captionOptions;
+      if (BlissSVGBuilder.#captionOf(word) === undefined || BlissSVGBuilder.#reachesACaption(all, index)) return null;
+      const size = numberOf(options, 'caption-size');
+      const caption = drawn(options, size ?? pictureSize, colorOf(options, word.options?.color));
+      // What the word wrote for where its caption stands; the rest is the
+      // picture's. An offset or a backup of its own places the caption alone.
+      return caption && {
+        ...caption,
+        placing: {
+          span: BlissSVGBuilder.#captionCount(options),
+          size,
+          position: valueOf(options, 'caption-position'),
+          offset: numberOf(options, 'caption-offset'),
+          fallback: valueOf(options, 'caption-fallback'),
+        },
+      };
+    });
+    const whole = drawn(picture, pictureSize, colorOf(undefined));
+    if (whole === null && words.every((word) => word === null)) return null;
+    return {
+      words,
+      line: whole,
+      unfit: [...words, whole].some((caption) => caption?.unfit === true),
+      picture: {
+        position: valueOf(picture, 'caption-position') ?? 'bottom',
+        offset: numberOf(picture, 'caption-offset') ?? 0,
+        fallback: valueOf(picture, 'caption-fallback') ?? 'push',
+        size: pictureSize,
+      },
+    };
+  }
+
+  // Where each word of the line stands in the element tree, in order: the
+  // stretch a caption is centred on, and the box of each of its parts. Read
+  // once per build.
+  #wordStretches() {
+    this.#wordStretchCache ??= this.composition.snapshot().children
+      .filter((group) => !group.isSpaceGroup)
+      .map((group) => ({
+        left: group.x,
+        right: group.x + group.baseWidth,
+        boxes: group.children.flatMap((glyph) => glyph.children).map((part) => part.bounds).filter(Boolean),
+      }));
+    return this.#wordStretchCache;
+  }
+
+  // Where this build's captions stand for the band a crop keeps: each one
+  // drawn with its centre and baseline, how far the rows reach above and
+  // below (null on a side that has none), and how far the ink reaches left
+  // and right. Null where no caption is drawn.
+  #placedCaptions(band) {
+    if (this.#captions === null) return null;
+    const { words, line, picture } = this.#captions;
+    const stretches = this.#wordStretches();
+    const placed = placeCaptions({
+      band,
+      ...picture,
+      words: stretches.map((stretch, index) => (words[index] ? { ...stretch, caption: words[index].placing } : stretch)),
+      line: stretches.length === 0
+        ? { left: 0, right: this.composition.width }
+        : { left: stretches[0].left, right: stretches[stretches.length - 1].right },
+      lineCaption: line !== null,
+    });
+    const drawn = [
+      ...words.map((caption, index) => caption && { ...caption, ...placed.words[index] }).filter(Boolean),
+      ...(line ? [{ ...line, ...placed.line }] : []),
+    ];
+    const halfInk = ({ layout }) => (layout.inkRight - layout.inkLeft) / 2;
+    return {
+      drawn,
+      top: placed.top,
+      bottom: placed.bottom,
+      left: Math.min(...drawn.map((caption) => caption.centre - halfInk(caption))),
+      right: Math.max(...drawn.map((caption) => caption.centre + halfInk(caption))),
+    };
   }
 
   // Text is drawn on one line. A line break written in one is kept as written,
@@ -1170,8 +1331,7 @@ class BlissSVGBuilder {
 
   // A letter that nothing here can draw is drawn as an empty box. Reported
   // once for the text it is in, each such letter named once.
-  #reportMissingLetters(text, written, kind) {
-    const { missing } = layoutTextRun(text, TEXT_EM_SIZE);
+  #reportMissingLetters(missing, written, kind) {
     if (missing.length === 0) return;
     const letters = missing.map((letter) => `"${letter}"`).join(', ');
     this.#warnings.push({
@@ -2247,7 +2407,8 @@ class BlissSVGBuilder {
     const writtenOptions = new Set(writtenKeys);
 
     this.#processAllOptions(blissObj, 'global');
-    this.#reportLineCaptions();
+    this.#reportLineCaptions(blissObj);
+    this.#captions = this.#resolveCaptions(blissObj);
 
     const { charSpace, wordSpace, externalGlyphSpace, errorPlaceholder, ...remainingOptions } = blissObj.options ?? {};
     this.#sharedOptions = {
@@ -2591,6 +2752,7 @@ class BlissSVGBuilder {
     }
 
     this.composition = new BlissElement(blissObj, { sharedOptions: this.#sharedOptions });
+    this.#wordStretchCache = null;
 
     // The element backgrounds' displacements, now that the tree says which it
     // draws and which keys reach each. One is drawn only where a `background`
@@ -2613,7 +2775,12 @@ class BlissSVGBuilder {
       geometry.viewBoxX, geometry.viewBoxY, geometry.viewBoxWidth, geometry.viewBoxHeight,
       geometry.svgWidth, geometry.svgHeight,
     ];
-    if (!carriedNumbers(this.#computeGeometry()).every((value) => Number.isFinite(value))) {
+    // A caption's letters are judged with them: where the root is sized by
+    // hand, a caption size no letter can be written at leaves every one of
+    // those numbers finite, and the picture could still not be written.
+    const carried = () => carriedNumbers(this.#computeGeometry()).every((value) => Number.isFinite(value))
+      && this.#captions?.unfit !== true;
+    if (!carried()) {
       // Removing them IS the fallback: the getter's own `?? 0.75` and `?? 0`
       // then supply the defaults, so the picture comes out sized exactly as it
       // would have been had none of them been written, and `#computeGeometry`
@@ -2621,6 +2788,9 @@ class BlissSVGBuilder {
       // because it is baked into the composition long before the geometry can
       // be judged; the report is the whole remedy there.
       for (const key of COMPUTED_GEOMETRY_INPUTS) delete this.#processedOptions[key];
+      // A caption's size and offset size the picture as those do, and fall
+      // back with them: every caption is laid out as if neither was written.
+      if (this.#captions !== null) this.#captions = this.#resolveCaptions(blissObj, false);
       // Whether the drop WORKED is a different question from whether a size
       // option was written, and only the first is any use to the author: a
       // spacing is in `writtenSizeOptions` because it is a value to reduce,
@@ -2628,7 +2798,7 @@ class BlissSVGBuilder {
       // the arithmetic is the only honest test. It costs one pure pass on a
       // path that has already failed, and it stays right if the set of causes
       // the fallback cannot answer ever changes.
-      const repaired = carriedNumbers(this.#computeGeometry()).every((value) => Number.isFinite(value));
+      const repaired = carried();
       // Three outcomes, and the one that names nothing leads. A glyph position or a
       // kerning value written as an OPTION (`[x=1e308]>B291`) gates on finite
       // alone, so it widens the composition from ELEMENT scope, where this
@@ -2643,15 +2813,20 @@ class BlissSVGBuilder {
       // states the outcome, offers the names as somewhere to look, and names
       // the other cause as well, which is the remedy the empty arm gives and
       // which is otherwise unreachable the moment any size option is written.
-      const names = `"${writtenSizeOptions.join('", "')}"`;
+      // A word writes a size or an offset for its own caption, where the
+      // picture's written keys do not show it.
+      const wordCaptionMeasures = ['caption-offset', 'caption-size'].filter((key) =>
+        (blissObj.groups ?? []).some((group) => Object.hasOwn(group.captionOptions ?? {}, key)));
+      const sizeOptions = [...new Set([...writtenSizeOptions, ...wordCaptionMeasures])];
+      const names = `"${sizeOptions.join('", "')}"`;
       this.#warnings.push({
         code: WARNING_CODES.OUT_OF_RANGE_COMPUTED_GEOMETRY,
-        message: writtenSizeOptions.length === 0
+        message: sizeOptions.length === 0
           ? `The content works out to a picture size the SVG format cannot carry, and no option that sizes the picture was written to drop. Reduce the positions or kerning that spread it until the width, height and viewBox come out finite.`
           : repaired
             ? `${names} works out to a picture size the SVG format cannot carry, so every option that sizes the picture was dropped. Reduce the values until the width, height and viewBox come out finite.`
             : `The picture works out to a size the SVG format cannot carry, and dropping the options that size it did not undo that, so the picture still carries that size. Reduce ${names}, or the positions and kerning that spread the composition, until the width, height and viewBox come out finite.`,
-        source: writtenSizeOptions.join(', '),
+        source: sizeOptions.join(', '),
       });
     }
   }
@@ -6891,8 +7066,17 @@ class BlissSVGBuilder {
 
     const cropTop = rawCropTop === 'auto' ? bounds.minY : rawCropTop;
     const cropBottom = rawCropBottom === 'auto' ? (height - bounds.maxY) : rawCropBottom;
-    let cropLeft = rawCropLeft === 'auto' ? bounds.minX : rawCropLeft;
-    let cropRight = rawCropRight === 'auto' ? (width - bounds.maxX) : rawCropRight;
+
+    // The captions stand on rows outside the band the crop kept, which the
+    // symbols alone decide: a caption moves no crop at the top or the bottom.
+    // The box grows by what the rows reach beyond that band. At the sides an
+    // automatic crop keeps every caption whole, and one given as a number cuts
+    // where it says.
+    const captions = this.#placedCaptions({ top: cropTop, bottom: height - cropBottom });
+    const rowsAbove = Math.max(0, cropTop - (captions?.top ?? Infinity));
+    const rowsBelow = Math.max(0, (captions?.bottom ?? -Infinity) - (height - cropBottom));
+    let cropLeft = rawCropLeft === 'auto' ? Math.min(bounds.minX, captions?.left ?? Infinity) : rawCropLeft;
+    let cropRight = rawCropRight === 'auto' ? (width - Math.max(bounds.maxX, captions?.right ?? -Infinity)) : rawCropRight;
 
     // Ensure min-width is respected after auto horizontal cropping.
     // Numeric crops are deliberate, so only limit auto-computed crops.
@@ -6913,7 +7097,7 @@ class BlissSVGBuilder {
     }
 
     let viewBoxX = -marginLeft + cropLeft;
-    const viewBoxY = -marginTop + cropTop;
+    const viewBoxY = -marginTop + cropTop - rowsAbove;
     let gridOffsetX = 0;
 
     if (this.#processedOptions.center === true && width > this.composition.width) {
@@ -6931,7 +7115,7 @@ class BlissSVGBuilder {
     // negative, which is invalid SVG. Flooring at 0 keeps the crop monotonic
     // (a wider crop shrinks the box toward 0 and stays there) and valid.
     const viewBoxWidth = Math.max(0, width + marginLeft + marginRight - cropLeft - cropRight);
-    const viewBoxHeight = Math.max(0, height + marginTop + marginBottom - cropTop - cropBottom);
+    const viewBoxHeight = Math.max(0, height + marginTop + marginBottom - cropTop - cropBottom) + rowsAbove + rowsBelow;
     const svgAttributeMultiplier = 6;
 
     // Calculate SVG element dimensions (maintaining aspect ratio)
@@ -6949,7 +7133,7 @@ class BlissSVGBuilder {
 
     return {
       width, height, cropTop, cropBottom, cropLeft, cropRight, gridOffsetX,
-      viewBoxX, viewBoxY, viewBoxWidth, viewBoxHeight, svgWidth, svgHeight,
+      viewBoxX, viewBoxY, viewBoxWidth, viewBoxHeight, svgWidth, svgHeight, captions,
     };
   }
 
@@ -7011,7 +7195,7 @@ class BlissSVGBuilder {
   #pictureMarkup({ geometry, viewBox, filters, content }) {
     const {
       width, height, cropTop, cropBottom, cropLeft, cropRight, gridOffsetX,
-      viewBoxX, viewBoxY, viewBoxWidth, viewBoxHeight, svgWidth, svgHeight,
+      viewBoxX, viewBoxY, viewBoxWidth, viewBoxHeight, svgWidth, svgHeight, captions,
     } = geometry;
 
     // User-provided options with defaults
@@ -7046,14 +7230,30 @@ class BlissSVGBuilder {
     let title = svgTitle ? `  <title>${svgTitle}</title>` : "";
     let desc = svgDesc ? `  <desc>${svgDesc}</desc>` : "";
     let gridPath = "";
-    // Never assigned yet, and deliberately kept: two coming features emit a
-    // <text> layer here (a caption for the whole SVG, and a gloss under one
-    // word). This layer sits outside the content group, so it inherits none of
-    // the paint defaults, and it WOULD inherit a paint written as `root--fill`
-    // or `root--stroke`, which the root's entry in CONTAINER_SHADOWED_ATTRIBUTES
-    // reports as never showing. Whichever lands first must set every paint name
-    // in that entry itself.
+    // The captions, after every symbol and outside every word's own group, so
+    // nothing a word carries (its link, its attributes, its background)
+    // reaches its caption. This layer sits outside the content group and
+    // inherits none of its paint defaults, so it sets every paint name of the
+    // root's entry in CONTAINER_SHADOWED_ATTRIBUTES itself: a paint written as
+    // `root--fill` or `root--stroke` is reported as never showing, and must
+    // not show here either. Each caption is one group that fills its letters;
+    // the box of a letter with no shape is a line, as thin for the caption's
+    // size as the box in an inline text is for its own.
     let svgText = "";
+    if (captions) {
+      const rows = captions.drawn.map(({ layout, size, color, centre, baseline }) => {
+        const { letters, boxes } = textRunPaths(layout, centre - (layout.inkLeft + layout.inkRight) / 2, baseline);
+        const filled = letters === '' ? '' : `<path d="${letters}"/>`;
+        const lined = boxes === '' ? ''
+          : `<path stroke="${color}" stroke-width="${round(strokeWidth * size / TEXT_EM_SIZE)}" fill="none" d="${boxes}"/>`;
+        return `    <g fill="${color}">${filled}${lined}</g>`;
+      });
+      svgText = [
+        `  <g class="bliss-captions" fill="none" stroke="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="${strokeWidth}">`,
+        ...rows,
+        '  </g>',
+      ].join('\n');
+    }
 
     // The rects that paint the background, each with the box it covers: the
     // zones, or one paper over the whole viewBox.

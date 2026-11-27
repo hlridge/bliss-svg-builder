@@ -57,8 +57,7 @@ describe('BlissSVGBuilder caption storage', () => {
 
     it('never writes it into the picture as an attribute', () => {
       const svg = new BlissSVGBuilder('[caption=hi;caption-span=2]|B313//B291').svgCode;
-      expect(svg).not.toContain('caption');
-      expect(svg).toBe(new BlissSVGBuilder('B313//B291').svgCode);
+      expect(svg).not.toMatch(/caption[\w-]*=/i);
     });
   });
 
@@ -129,7 +128,7 @@ describe('BlissSVGBuilder caption storage', () => {
       expect(builder.toJSON().options).toEqual({ caption: 'Hello, world' });
       expect(builder.toString()).toBe('[caption=Hello, world]||B313//B291');
       expect(builder.warnings).toEqual([]);
-      expect(builder.svgCode).not.toContain('caption');
+      expect(builder.svgCode).not.toMatch(/caption[\w-]*=/i);
     });
 
     it('does not hand it down to the words', () => {

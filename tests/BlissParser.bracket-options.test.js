@@ -330,10 +330,10 @@ describe('BlissParser bracket options', () => {
 
       // note: a `}` followed by `|` closes no caption, so the braces are
       // ordinary characters and lose their whitespace as any code does; the
-      // stray `{` still fires the UNSUPPORTED_TEXT_BLOCKS witness
+      // stray `{` gives no UNSUPPORTED_TEXT_BLOCKS warning
       expect(r._parseWarnings).toContainEqual(invalidGroupOptionsWarning('bad{withspace}'));
       expect(r._parseWarnings.map((w) => w.code))
-        .toEqual(['UNSUPPORTED_TEXT_BLOCKS', 'MALFORMED_GROUP_OPTIONS']);
+        .toEqual(['MALFORMED_GROUP_OPTIONS']);
       expect(r.groups[0].glyphs[0].parts[0].codeName).toBe('H');
     });
 
@@ -399,10 +399,10 @@ describe('BlissParser bracket options', () => {
 
       // note: a `}` followed by `|` closes no caption, so the braces are
       // ordinary characters and lose their whitespace as any code does; the
-      // stray `{` still fires the UNSUPPORTED_TEXT_BLOCKS witness
+      // stray `{` gives no UNSUPPORTED_TEXT_BLOCKS warning
       expect(r._parseWarnings).toContainEqual(invalidGlobalOptionsWarning('bad{withspace}'));
       expect(r._parseWarnings.map((w) => w.code))
-        .toEqual(['UNSUPPORTED_TEXT_BLOCKS', 'MALFORMED_GLOBAL_OPTIONS']);
+        .toEqual(['MALFORMED_GLOBAL_OPTIONS']);
       expect(r.groups[0].glyphs[0].glyphCode).toBe('B313');
     });
 

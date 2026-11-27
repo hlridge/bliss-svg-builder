@@ -513,12 +513,11 @@ describe('ElementHandle part mutation args', () => {
       expect(b.warnings.some((w) => w.code === 'MISPLACED_GLOBAL_OPTION')).toBe(false);
     });
 
-    it.each(EACH_SURFACE)('%s names the code as written in a text block\'s warning', (label, { invoke }) => {
-      // regression: the warning named the internal scaffold, "H;B313{x}"
+    it.each(EACH_SURFACE)('%s reports a text block in the code as a misplaced caption and nothing else', (label, { invoke }) => {
       const b = new BlissSVGBuilder('B291');
       invoke(b, 'B313{x}');
       expect(b.warnings.map((w) => [w.code, w.source]))
-        .toEqual([['MISPLACED_CAPTION', 'caption=x'], ['UNSUPPORTED_TEXT_BLOCKS', 'B313{x}']]);
+        .toEqual([['MISPLACED_CAPTION', 'caption=x']]);
     });
   });
 });

@@ -1042,7 +1042,6 @@ export class BlissParser {
     // token that stands in its place. A bracket and a caption block keep their
     // marks around the token; an inline text becomes a token no code can be
     // mistaken for (see TEXT_TOKEN).
-    const originalInput = inputString;
     const setAside = (region) => {
       const number = placeholderCount++;
       const [openBracket, closeBracket] = REGION_MARKS[region.kind];
@@ -1056,20 +1055,6 @@ export class BlissParser {
     const textOf = (number) => placeholderMap[`PLACEHOLDER_${number}`].content;
     // The caption a block token stands for, by the token's name.
     const captionOf = (token) => placeholderMap[token].content;
-
-    // A caption is stored and saved but does not render yet, so every block
-    // warns: a silent block would violate visible-not-silent. Counting `{`
-    // AFTER tokenization means a `{` inside an option value or an inline text
-    // never counts, a whole block counts once regardless of the braces in its
-    // content, and a stray unmatched `{` still counts as a failed block
-    // attempt.
-    if ((inputString.match(/\{/g) || []).length > 0) {
-      parseWarnings.push({
-        code: WARNING_CODES.UNSUPPORTED_TEXT_BLOCKS,
-        message: 'Text blocks ({...}) are not supported yet: the text does not render and is dropped from toString() output. Multiple {...} blocks in one input have undefined parse behavior until text-block tokenization ships. Use a single trailing {text} per group.',
-        source: originalInput,
-      });
-    }
 
     // Remove all spaces in input string (but not in preserved content)
     inputString = inputString.replace(/\s/g, '');

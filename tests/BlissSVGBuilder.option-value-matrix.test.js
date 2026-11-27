@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
 import {
-  NUMERIC_OPTION_POLICY, KNOWN_OPTION_KEYS, GLOBAL_ONLY_OPTION_KEYS,
+  NUMERIC_OPTION_POLICY, KNOWN_OPTION_KEYS, GLOBAL_ONLY_OPTION_KEYS, CAPTION_OPTION_KEYS,
 } from '../src/lib/bliss-constants.js';
 import { SVG_ATTRIBUTE_NAMES, normalizeAttributeName } from '../src/lib/bliss-svg-attribute-names.js';
 
@@ -94,6 +94,12 @@ const CARRIER = {
   'grid-shift': { code: 'B291', dsl: 'grid;', js: { grid: true } },
   'background-padding': { code: 'B291;[background=yellow]>B81' },
   'link-padding': { code: 'B291;[href=#a]>B81' },
+  // A caption's offset and size need a caption to move: the caption of the
+  // whole line, so the carrier's code holds no block for a character surface
+  // to misread. B447 ends above the middle of the band, so an offset toward
+  // the symbols finds nothing in the way and stays where it is written.
+  'caption-offset': { code: 'B447', dsl: 'caption=hi;', js: { caption: 'hi' } },
+  'caption-size': { code: 'B447', dsl: 'caption=hi;', js: { caption: 'hi' } },
 };
 
 const carrierFor = (key) => ({ code: 'B291', dsl: '', js: {}, ...CARRIER[key] });
@@ -108,17 +114,14 @@ const ELEMENT_SCOPE_KEYS = GATED_KEYS.filter((key) => !GLOBAL_ONLY_OPTION_KEYS.h
 // by itself; its own boundary is pinned in
 // `BlissSVGBuilder.caption-storage.test.js`.
 //
-// A caption's offset and size measure a caption, and no caption is drawn yet,
-// so neither moves anything in the picture and the rows that need a key to
-// draw cannot be written on them. They are refused by the same gate, so the
-// refusal rows sweep them, and their own boundaries are pinned in
-// `BlissSVGBuilder.caption-options.test.js`. The last of the legal-value rows
-// fails the day either starts to draw, which is the day it joins the measured
-// rows.
-const NOT_DRAWN_YET = ['caption-offset', 'caption-size'];
-const isMeasure = (key) => NUMERIC_OPTION_POLICY.get(key).kind !== 'count' && !NOT_DRAWN_YET.includes(key);
+//
+// A caption's offset and size are at home on a word and on the whole picture:
+// written on a character they are kept and reported as misplaced, so the
+// character-scope rows leave them out. Where each is honoured and where not
+// is pinned in `BlissSVGBuilder.caption-options.test.js`.
+const isMeasure = (key) => NUMERIC_OPTION_POLICY.get(key).kind !== 'count';
 const MEASURE_KEYS = GATED_KEYS.filter(isMeasure);
-const ELEMENT_SCOPE_MEASURE_KEYS = ELEMENT_SCOPE_KEYS.filter(isMeasure);
+const ELEMENT_SCOPE_MEASURE_KEYS = ELEMENT_SCOPE_KEYS.filter((key) => isMeasure(key) && !CAPTION_OPTION_KEYS.includes(key));
 
 // `written` is the text the report quotes back after the key; `null` is the
 // bare form, which has no value to quote.
@@ -236,7 +239,7 @@ const distinctPictures = (surfaces, key, value) => [...new Set(
   Object.values(surfaces).map((surface) => surface.write(carrierFor(key), key, value).svgCode)
 )];
 
-const LEGAL_PAIR = { length: [0.4, 1.7], offset: [1, 4] };
+const LEGAL_PAIR = { length: [0.4, 1.7], offset: [1, 4], size: [2, 5] };
 // B291 is already wider than any small number, so min-width only bites above
 // the natural width. Measured, not guessed: 0.4 and 1.7 render identically.
 const LEGAL_PAIR_OVERRIDE = { 'min-width': [12, 30] };
@@ -292,7 +295,11 @@ describe('BlissSVGBuilder option value matrix', () => {
   });
 
   describe('when zero is written on a gated key', () => {
-    it.each(MEASURE_KEYS)('%s accepts it, because the refusal is below zero and not at it', (key) => {
+    // A size has no zero to accept: its own boundary is pinned in
+    // `BlissSVGBuilder.caption-options.test.js`.
+    const zeroable = MEASURE_KEYS.filter((key) => NUMERIC_OPTION_POLICY.get(key).kind !== 'size');
+
+    it.each(zeroable)('%s accepts it, because the refusal is below zero and not at it', (key) => {
       // pins the boundary itself: the length arm reads `written < 0`, and
       // nothing else in this file writes a zero, so `<= 0` would otherwise
       // pass every row here (hand-applied 2026-09-18).
@@ -340,12 +347,6 @@ describe('BlissSVGBuilder option value matrix', () => {
       expect(at(low).svgCode).not.toBe(at(high).svgCode);
     });
 
-    it.each(NOT_DRAWN_YET)('%s moves nothing in a captioned picture, because no caption is drawn yet', (key) => {
-      // note: meant to fail the day a caption draws. The key then leaves
-      // NOT_DRAWN_YET and gets a carrier, so the measured rows cover it.
-      const at = (value) => new BlissSVGBuilder('B313{hi}', { [key]: value }).svgCode;
-      expect(at(2)).toBe(at(5));
-    });
   });
 
   describe('when the curated vocabulary is compared with the names a standard owns', () => {

@@ -507,10 +507,8 @@ export class ElementHandle {
       throw new Error(`Code "${code}" carries a head marker ("^"). A head marker belongs on a character: pass it to the glyph methods ("CODE^"), or use addGroup() for word content`);
     }
     // Single glyph: helper-glyph embedding for proper part-level expansion.
-    // Forward only THIS parse's warnings (the raw parse above ran the same
-    // gates; forwarding both would double-warn), except a text block's: its
-    // source is the whole input, which here holds the helper, so that one
-    // comes from the raw parse, which read the code as written.
+    // Forward only THIS parse's warnings: the raw parse above ran the same
+    // gates, so forwarding both would double-warn.
     const parsed = this.#ctx.parse(`H;${code}`);
     const glyph = parsed.groups?.[0]?.glyphs?.[0];
     const parts = glyph?.parts?.length >= 2
@@ -519,13 +517,7 @@ export class ElementHandle {
     if (parts.length !== 1) {
       throw new Error(`Expected a single part, but code "${code}" produced ${parts.length} parts`);
     }
-    const isTextBlockWarning = (warning) => warning.code === WARNING_CODES.UNSUPPORTED_TEXT_BLOCKS;
-    this.#forwardParseWarnings({
-      _parseWarnings: [
-        ...(rawParsed._parseWarnings ?? []).filter(isTextBlockWarning),
-        ...(parsed._parseWarnings ?? []).filter((warning) => !isTextBlockWarning(warning)),
-      ],
-    });
+    this.#forwardParseWarnings(parsed);
     this.#keepBlockCaption(parts[0], blockCaption);
     return parts[0];
   }

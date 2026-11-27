@@ -1138,9 +1138,9 @@ export interface TextRunDrawing {
  * while keeping autocomplete for the known codes. When switching on a warning
  * code, always include a default branch for codes added after your build.
  *
- * `UNSUPPORTED_TEXT_BLOCKS` is reported for as long as captions are not
- * drawn. It stays in this union after that, for programs that name it, and is
- * no longer reported.
+ * `UNSUPPORTED_TEXT_BLOCKS` was reported while captions were stored and not
+ * yet drawn. It stays in this union for programs that name it, and is no
+ * longer reported.
  */
 export type WarningCode =
   | 'MALFORMED_GLOBAL_OPTIONS'
