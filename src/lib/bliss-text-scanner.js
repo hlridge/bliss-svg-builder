@@ -125,3 +125,41 @@ export function fitsShortForm(kind, content) {
   const written = kind === 'caption' ? `B313{${content}}` : `!${content}!`;
   return scanRegions(written)[0]?.content === content;
 }
+
+// A code string rewritten around its protected regions (the option brackets,
+// inline texts and caption blocks the scanner finds): each region becomes what
+// `ofRegion` makes of it, and each stretch of code between them what `ofCode`
+// makes of it. Every reader that has to tell code from content reads through
+// this, so they agree with the parser on where a region stands.
+export const aroundRegions = (codeString, ofRegion, ofCode) => {
+  let read = '';
+  let at = 0;
+  for (const region of scanRegions(codeString)) {
+    read += ofCode(codeString.slice(at, region.start)) + ofRegion(region);
+    at = region.end;
+  }
+  return read + ofCode(codeString.slice(at));
+};
+
+// What stands in for an inline text where a code string is read for its code
+// only. No code string holds this character once the kept ones are replaced,
+// so it names no code.
+export const TEXT_STAND_IN = String.fromCharCode(0xFDD0);
+
+// A definition's code string with the content that is not code taken out, as
+// `define()` and the readers that only judge a code string read it (a word or
+// one character, the codes it names). A caption block is content wherever it
+// stands, and is removed. With `texts`, an inline text is content too, which
+// it is where the definition is read as a word or as one character, and the
+// stand-in is left where it stood, so what is written on it (a position, a
+// head marker) is still judged. A code string that writes neither mark holds
+// neither, and is returned as written.
+export function judgedCodeString(codeString, { texts = false } = {}) {
+  if (!/[!{]/.test(codeString)) return codeString;
+  const read = withoutReservedMarks(codeString);
+  return aroundRegions(read, (region) => {
+    if (region.kind === 'caption') return '';
+    if (region.kind === 'text' && texts) return TEXT_STAND_IN;
+    return read.slice(region.start, region.end);
+  }, (code) => code);
+}

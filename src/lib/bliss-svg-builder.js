@@ -6,8 +6,8 @@
 
 import { blissElementDefinitions, builtInCodes, isSpaceGlyph, protectedCodes } from "./bliss-element-definitions.js";
 import { BlissElement } from "./bliss-element.js";
-import { BlissParser, COORD_SUFFIX_PATTERN, X_RUN_BODY, MAX_INPUT_LENGTH, classifyXCode, layoutDefinitionOf, processXCodes, slotCodeOf, extractPositionFromOptions, normalizePositionFields, pullsInWordSpace, resolveKerning, kerningOptionEntries, withoutInputWhitespace } from "./bliss-parser.js";
-import { fitsShortForm, withoutReservedMarks } from "./bliss-text-scanner.js";
+import { BlissParser, withContentSetAside, COORD_SUFFIX_PATTERN, X_RUN_BODY, MAX_INPUT_LENGTH, classifyXCode, layoutDefinitionOf, processXCodes, slotCodeOf, extractPositionFromOptions, normalizePositionFields, pullsInWordSpace, resolveKerning, kerningOptionEntries, withoutInputWhitespace } from "./bliss-parser.js";
+import { TEXT_STAND_IN, fitsShortForm, judgedCodeString, withoutReservedMarks } from "./bliss-text-scanner.js";
 import { TEXT_PART_CODE, BOOLEAN_OPTION_KEYS, INTERNAL_OPTIONS, KERNING_OPTION_KEYS, PUBLICATION_MAP, KNOWN_OPTION_KEYS, GLOBAL_ONLY_OPTION_KEYS, TRANSIENT_REFUSED_OPTION_KEYS, transientRefusalMessage, isDocumentDefiningAttribute, isLibraryOwnedRootAttribute, isImageAttribute, ANCHOR_ATTRIBUTE_NAMES, BAND_HEIGHT, DEFAULT_STROKE_WIDTH, admitOptions, canonicalOptionKey, optionNameIsAlreadyRefused, layerKeyNameRefusal, reservedAttributeMessage, unsafeAttributeNameMessage, programmaticOptionKey, deleteOptionByName, removeElementOption, GEOMETRY_OPTION_KEYS, SIZE_OPTION_KEYS, COMPUTED_GEOMETRY_INPUTS, ELEMENT_CLASSES, BACKGROUND_AREA_ELEMENTS, CURATED_ATTRIBUTE_SOURCES, CONTAINER_SHADOWED_ATTRIBUTES, targetOfClass, judgeNumericOptionValue, judgeTextOptionValue, judgeKeywordOptionValue, bareElementKeyRefusal, KEYWORD_OPTION_VALUES, textOfValue, escapeHtml, isSafeAttributeName, camelToKebab, isNamedOptionKey, INTERNAL_ONLY_SPELLINGS, isLayerAttributeKey, isElementLayerKey, parseLayerAttributeKey, generateKey, LIB_VERSION, WARNING_CODES, serializeOptionValue, peelCharacterBrackets, WRITTEN_COORDINATE_PATTERN, writtenWidth } from "./bliss-constants.js";
 import { ElementHandle, assertCodeArg, assertKeyArgs, assertOptsArg } from "./element-handle.js";
 import { filterToIndicators, getBareCode, lookupEffectiveDefinition, mergeWordIndicatorsOntoHead, resolveEffectiveDefinition, resolveWordIndicatorOverlay, SINGLE_CODE_TOKEN, wordIndicatorNode } from "./indicator-utils.js";
@@ -3559,7 +3559,8 @@ class BlissSVGBuilder {
     const result = [];
     for (const part of parts) {
       const def = blissElementDefinitions[part.codeName];
-      if (def?.codeString?.includes('/')) {
+      // A `/` in a caption block is content, and makes no word.
+      if (def?.codeString && judgedCodeString(def.codeString).includes('/')) {
         part.error = `"${part.codeName}" is a word and cannot be composed with ;`;
         part.errorCode = 'WORD_AS_PART';
         result.push(part);
@@ -4551,7 +4552,8 @@ class BlissSVGBuilder {
   // `Xab;C8` keeps its run whole and so carries no `/`, yet the base is still a
   // word and the definition would fail WORD_AS_PART at every use. Composing a
   // part onto a run does not turn the run into one character.
-  static #expandedRunWord(codeString) {
+  static #expandedRunWord(written) {
+    const codeString = judgedCodeString(written);
     const expanded = processXCodes(codeString);
     if (expanded.includes('/')) return expanded;
     const base = codeString.split(';')[0];
@@ -4612,12 +4614,20 @@ class BlissSVGBuilder {
   // ── Define validation helpers ───────────────────────────────────
 
   // Extract referenced codes from a codeString (strips positions, options, etc.)
-  static #extractReferencedCodes(codeString) {
+  // Content names no code: a caption block is content in every definition,
+  // and an inline text is content where it is read as one (`texts`), which is
+  // in the code string of a bare alias.
+  static #extractReferencedCodes(codeString, { texts = false } = {}) {
     if (!codeString) return [];
-    return codeString
+    return judgedCodeString(codeString, { texts })
       .split(/[;/]+/)
       .map(part => part.replace(/\[.*?\]>?/g, '').split(':')[0].replace(/\^$/, ''))
-      .filter(code => code.length > 0);
+      .filter(code => code.length > 0 && code !== TEXT_STAND_IN);
+  }
+
+  // How the code string of a stored definition is read for the codes it names.
+  static #referenceReadingOf(def) {
+    return { texts: BlissSVGBuilder.#detectType(def) === 'bare' };
   }
 
   // Resolve a custom glyph code to its underlying built-in code (for toJSON).
@@ -5626,17 +5636,18 @@ class BlissSVGBuilder {
   // The code a definition's code string renames, read behind the character
   // brackets leading it: such a bracket is the definition's own options, as its
   // defaultOptions are, so it does not turn a rename into a composition. The
-  // same reading the alias resolution and the parser make.
+  // same reading the alias resolution and the parser make. A caption block
+  // is the definition's own caption, and no more part of the code.
   static #renamedCode(codeString) {
-    return peelCharacterBrackets(codeString).body;
+    return peelCharacterBrackets(judgedCodeString(codeString)).body;
   }
 
   // Check if a codeString references only allowed types. Each code is judged
   // as a part slot reads it (slotCodeOf): a letter without an outline, in any
   // spelling, draws as a text-fallback glyph and is an external glyph, as an
   // outlined letter is, though no definition is registered under it.
-  static #validateReferences(code, codeString, allowedTypes) {
-    const refs = BlissSVGBuilder.#extractReferencedCodes(codeString);
+  static #validateReferences(code, codeString, allowedTypes, reading) {
+    const refs = BlissSVGBuilder.#extractReferencedCodes(codeString, reading);
     for (const ref of refs) {
       if (ref === code) {
         return `"${code}": circular reference (references itself)`;
@@ -5653,7 +5664,7 @@ class BlissSVGBuilder {
   }
 
   // Detect circular references via depth-first traversal
-  static #hasCircularReference(code, codeString) {
+  static #hasCircularReference(code, codeString, reading) {
     const visited = new Set();
     const walk = (refs) => {
       for (const ref of refs) {
@@ -5662,13 +5673,13 @@ class BlissSVGBuilder {
         visited.add(ref);
         const def = blissElementDefinitions[ref];
         if (def?.codeString) {
-          const subRefs = BlissSVGBuilder.#extractReferencedCodes(def.codeString);
+          const subRefs = BlissSVGBuilder.#extractReferencedCodes(def.codeString, BlissSVGBuilder.#referenceReadingOf(def));
           if (walk(subRefs)) return true;
         }
       }
       return false;
     };
-    return walk(BlissSVGBuilder.#extractReferencedCodes(codeString));
+    return walk(BlissSVGBuilder.#extractReferencedCodes(codeString, reading));
   }
 
   // Deferred validation of forward references: define() accepts
@@ -5722,8 +5733,11 @@ class BlissSVGBuilder {
   // codeStrings are left untouched: definition ingestion is quote-unaware
   // today (post-1.0.0 family), and a naive split could cut inside a quoted
   // option value.
-  static #normalizeSpaceSegments(codeString) {
-    if (!codeString.includes('/') || /["']/.test(codeString)) return codeString;
+  static #normalizeSpaceSegments(written) {
+    // The content of a text or a caption block is not code: an `/SP/` in it
+    // stays as written, and a quote in it is no option value.
+    const { code: codeString, restore } = withContentSetAside(written);
+    if (!codeString.includes('/') || /["']/.test(codeString)) return written;
     const segments = codeString.split('/');
     const normalized = [];
     for (let i = 0; i < segments.length; i++) {
@@ -5738,7 +5752,7 @@ class BlissSVGBuilder {
         normalized.push(segments[i]);
       }
     }
-    return normalized.join('/');
+    return restore(normalized.join('/'));
   }
 
   // ── Private define helpers ──────────────────────────────────────
@@ -5772,13 +5786,13 @@ class BlissSVGBuilder {
       // A shape is a single character; `/` and `//` are word separators, so a
       // `/`-bearing codeString is a word, not a shape. Define a word as a bare
       // alias (omit type:"shape"). (Strict Indicator Separation.)
-      if (codeString.includes('/')) {
+      if (judgedCodeString(codeString).includes('/')) {
         throw new Error(`define("${code}"): a shape definition cannot be a multi-character word (its codeString contains "/"). Define a word as a bare alias (omit type:"shape").`);
       }
 
       // `;;` is a word-level indicator (a word property); a shape is a single
       // character, so it cannot carry one. (Strict Indicator Separation.)
-      if (codeString.includes(';;')) {
+      if (judgedCodeString(codeString).includes(';;')) {
         throw new Error(`define("${code}"): a shape definition cannot contain a word-level indicator (";;"); a shape is a single character.`);
       }
 
@@ -5951,13 +5965,13 @@ class BlissSVGBuilder {
     // A glyph is a single character; `/` and `//` are word separators, so a
     // `/`-bearing codeString is a word, not a glyph. Define a word as a bare
     // alias (omit type:"glyph"). (Strict Indicator Separation.)
-    if (codeString.includes('/')) {
+    if (judgedCodeString(codeString).includes('/')) {
       throw new Error(`define("${code}"): a glyph definition cannot be a multi-character word (its codeString contains "/"). Define a word as a bare alias (omit type:"glyph").`);
     }
 
     // `;;` is a word-level indicator (a word property); a glyph is a single
     // character, so it cannot carry one. (Strict Indicator Separation.)
-    if (codeString.includes(';;')) {
+    if (judgedCodeString(codeString).includes(';;')) {
       throw new Error(`define("${code}"): a glyph definition cannot contain a word-level indicator (";;"); a glyph is a single character. Apply a word indicator at the use site (WORD;;INDICATOR).`);
     }
 
@@ -6081,7 +6095,7 @@ class BlissSVGBuilder {
   // resolves the marker in its own word-string scope (rules 2 and 4).
   // Inlining them would silently rebind the marker to a different scope.
   static #resolveBareAliases(codeString) {
-    let resolved = codeString;
+    let resolved = judgedCodeString(codeString, { texts: true });
     for (let depth = 0; depth < 50; depth++) {
       let changed = false;
       // \w+ (not letter-first): define() accepts digit-leading names (the
@@ -6093,10 +6107,11 @@ class BlissSVGBuilder {
         /(?<=^|[/;])(\w+)(?=$|[/;:])/g,
         (match, token) => {
           const def = blissElementDefinitions[token];
-          if (def && def.codeString && !def.codeString.includes('^')
+          const code = def?.codeString && judgedCodeString(def.codeString, { texts: true });
+          if (code && !code.includes('^')
               && !def.isBlissGlyph && !def.isShape && !def.isExternalGlyph && !def.glyphCode) {
             changed = true;
-            return def.codeString;
+            return code;
           }
           return match;
         }
@@ -6224,7 +6239,7 @@ class BlissSVGBuilder {
     // a further use-site `;;` on such a definition would nest word-indicators, yet
     // a word carries only one. Reject ANY `;;`, whether or not the code after it
     // is itself an indicator. (Strict Indicator Separation.)
-    if (codeString.includes(';;')) {
+    if (judgedCodeString(codeString, { texts: true }).includes(';;')) {
       throw new Error(`define("${code}"): a definition cannot contain a word-level indicator (";;"); apply a word indicator at the use site (WORD;;INDICATOR).`);
     }
 
@@ -6233,7 +6248,7 @@ class BlissSVGBuilder {
     // no cycle guard: a cycle (CA -> CB -> CA, or a direct self-reference) was
     // stored and then crashed at render with "Maximum recursion depth". Rejecting
     // one side here leaves the chain terminating at an unregistered code instead.
-    if (BlissSVGBuilder.#hasCircularReference(code, codeString)) {
+    if (BlissSVGBuilder.#hasCircularReference(code, codeString, { texts: true })) {
       throw new Error(`define("${code}"): circular reference detected`);
     }
 
@@ -6531,10 +6546,12 @@ class BlissSVGBuilder {
       // word). Mirror the #defineGlyph/#defineShape/#defineBare guards so
       // patchDefinition cannot construct a state define() forbids. (Strict
       // Indicator Separation.)
-      if (newCodeString.includes(';;')) {
+      const reading = { texts: type === 'bare' };
+      const judged = judgedCodeString(newCodeString, reading);
+      if (judged.includes(';;')) {
         throw new Error(`patchDefinition("${code}"): a definition cannot contain a word-level indicator (";;"); apply a word indicator at the use site (WORD;;INDICATOR).`);
       }
-      if ((type === 'glyph' || type === 'shape') && newCodeString.includes('/')) {
+      if ((type === 'glyph' || type === 'shape') && judged.includes('/')) {
         throw new Error(`patchDefinition("${code}"): a ${type} definition cannot be a multi-character word (its codeString contains "/"). Define a word as a bare alias (omit type:"${type}").`);
       }
       const patchRunWord = (type === 'glyph' || type === 'shape')
@@ -6545,9 +6562,9 @@ class BlissSVGBuilder {
       const allowedRefTypes = type === 'glyph' ? ['glyph', 'shape', 'externalGlyph']
         : type === 'shape' ? ['shape']
         : ['glyph', 'shape', 'bare', 'externalGlyph'];
-      const refError = BlissSVGBuilder.#validateReferences(code, newCodeString, allowedRefTypes);
+      const refError = BlissSVGBuilder.#validateReferences(code, newCodeString, allowedRefTypes, reading);
       if (refError) throw new Error(`patchDefinition(${refError})`);
-      if (BlissSVGBuilder.#hasCircularReference(code, newCodeString)) {
+      if (BlissSVGBuilder.#hasCircularReference(code, newCodeString, reading)) {
         throw new Error(`patchDefinition("${code}"): circular reference detected`);
       }
       // Part-merge operand rule, mirroring #defineBare so both definition

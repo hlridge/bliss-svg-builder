@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { BlissParser } from '../src/lib/bliss-parser.js';
 import { TEXT_PART_CODE } from '../src/lib/bliss-constants.js';
 import { BlissSVGBuilder } from '../src/index.js';
@@ -19,6 +19,8 @@ import { BlissSVGBuilder } from '../src/index.js';
  *   reported by the build.
  * - A `}` that closes no block, a block on a space, and a line break in a
  *   caption.
+ * - A block in a definition's code string: the caption of the character it
+ *   ends, never of a word, kept and reported as a caption written there is.
  *
  * Does NOT cover:
  * - Where a block opens and closes, see `bliss-text-scanner.rules.test.js`.
@@ -27,7 +29,8 @@ import { BlissSVGBuilder } from '../src/index.js';
  * - The value rules and the saves of the `caption` option, see
  *   `BlissSVGBuilder.caption-storage.test.js`; a bare `[caption]`, see
  *   `BlissSVGBuilder.bare-text-option.test.js`.
- * - A block inside a definition's code string (not read yet).
+ * - What `define()` accepts and refuses in a code string that holds a block,
+ *   see `BlissSVGBuilder.definition-regions.test.js`.
  * - Drawing a caption (not shipped yet).
  */
 describe('BlissParser captions', () => {
@@ -230,6 +233,128 @@ describe('BlissParser captions', () => {
 
     it('gives no line-break report for a caption on one line', () => {
       expect(reportsOf('[caption=a b]|B313')).toEqual([]);
+    });
+  });
+  describe("when a definition's code string holds a block", () => {
+    const definitions = {
+      CAPTIONED: { codeString: 'B291{a/b}' },
+      CAPTIONEDWORD: { codeString: 'B313{a}/B291' },
+      CAPTIONEDEND: { codeString: 'B313/B291{a}' },
+      CAPTIONEDSTYLED: { codeString: '[color=red]B313{a}/B291' },
+      CAPTIONEDTWICE: { codeString: '[caption=x]B313{a}/B291' },
+      CAPTIONEDOWN: { codeString: '[caption=x]B291{a}' },
+      CAPTIONEDBLOCKS: { codeString: 'B291{a}{b}' },
+      CAPTIONEDTEXT: { codeString: 'B513/!Karl!{a}/B313' },
+      CAPTIONALONE: { codeString: '{hi}/B313' },
+      CAPTIONONLY: { codeString: '{hi}' },
+      CAPTIONSALONE: { codeString: '{hi}{ho}/B313' },
+      CAPTIONEDGLYPH: { type: 'glyph', codeString: 'B291;B313{a}' },
+      CAPTIONEDSINGLE: { type: 'glyph', codeString: 'B291{a}' },
+      CAPTIONEDSLASH: { type: 'glyph', codeString: 'B291{a/b}' },
+      CAPTIONEDINDICATOR: { codeString: 'B86{a}' },
+      CAPTIONEDLETTER: { codeString: 'Xa{c/d}' },
+    };
+    const partsOf = (input) => groupsOf(input)[0].glyphs[0].parts;
+    const allWarningsOf = (input) =>
+      (BlissParser.fromString(input)._parseWarnings ?? []).map((w) => [w.code, w.source]);
+    beforeAll(() => { BlissSVGBuilder.define(definitions); });
+    afterAll(() => Object.keys(definitions).forEach((name) => BlissSVGBuilder.removeDefinition(name)));
+
+    it('reads a block in a code string of one character as the own caption of the definition', () => {
+      const [word] = groupsOf('CAPTIONED');
+
+      // note: a definition is the part it draws, so its own options stand on that part
+      expect(word.options).toBeUndefined();
+      expect(word.glyphs).toHaveLength(1);
+      expect(word.glyphs[0].options).toBeUndefined();
+      expect(word.glyphs[0].parts.map((part) => [part.codeName, part.options]))
+        .toEqual([['B291', { caption: 'a/b' }]]);
+      expect(allWarningsOf('CAPTIONED')).toEqual([]);
+    });
+
+    it('reports that caption by the build, as a caption written there in a bracket', () => {
+      expect(reportsOf('CAPTIONED')).toEqual([['MISPLACED_CAPTION', 'caption=a/b']]);
+    });
+
+    it('writes the caption with the code in a save, and the name in a save that keeps names', () => {
+      const builder = new BlissSVGBuilder('CAPTIONED');
+
+      expect([builder.toString(), builder.toString({ preserve: true })]).toEqual(['[caption=a/b]>B291', 'CAPTIONED']);
+    });
+
+    it('publishes the code a typed glyph draws, whatever its block holds', () => {
+      expect(new BlissSVGBuilder('CAPTIONEDSINGLE').toJSON().groups[0].glyphs[0].codeName).toBe('B291');
+    });
+
+    it('draws a typed glyph whose block holds a slash as the one character it is', () => {
+      const builder = new BlissSVGBuilder('CAPTIONEDSLASH');
+
+      expect(builder.toJSON().groups[0].glyphs[0].parts).toEqual([{ codeName: 'B291', options: { caption: 'a/b' } }]);
+      expect(builder.toString()).toBe('[caption=a/b]>B291');
+    });
+
+    it('reads a name of an indicator as the indicator, whatever its block holds', () => {
+      expect(partsOf('B313;CAPTIONEDINDICATOR')[1].isIndicator).toBe(true);
+    });
+
+    it('reads the name in a ; slot as the one character it is', () => {
+      const [, part] = partsOf('B313;CAPTIONED');
+
+      expect([part.codeName, part.options, part.error]).toEqual(['B291', { caption: 'a/b' }, undefined]);
+    });
+
+    it('reads a block in a typed glyph as the own caption of the glyph', () => {
+      expect(reportsOf('CAPTIONEDGLYPH').map(([code]) => code)).toEqual(['MISPLACED_CAPTION']);
+    });
+
+    it('lends the layout of the letter a name stands for, whatever its block holds', () => {
+      const character = groupsOf('[color=red]>CAPTIONEDLETTER')[0].glyphs[0];
+
+      expect([character.char, character.isExternalGlyph]).toEqual(['a', true]);
+    });
+
+    it('reads a block in a word as the caption of the character it ends', () => {
+      expect(groupsOf('CAPTIONEDWORD')).toEqual(groupsOf('[caption=a]B313/B291'));
+      expect(groupsOf('CAPTIONEDWORD')[0].glyphs.map((glyph) => glyph.options)).toEqual([{ caption: 'a' }, undefined]);
+      expect(reportsOf('CAPTIONEDWORD')).toEqual([['MISPLACED_CAPTION', 'caption=a']]);
+    });
+
+    it('never reads a block as the caption of a word, also where it ends the code string', () => {
+      const [word] = groupsOf('CAPTIONEDEND');
+
+      expect(word.options).toBeUndefined();
+      expect(word.glyphs.map((glyph) => glyph.options)).toEqual([undefined, { caption: 'a' }]);
+    });
+
+    it('keeps the block with the options of the bracket on its character', () => {
+      expect(groupsOf('CAPTIONEDSTYLED')[0].glyphs[0].options).toEqual({ color: 'red', caption: 'a' });
+    });
+
+    it('reads a block on a text character of the definition', () => {
+      const [, text] = groupsOf('CAPTIONEDTEXT')[0].glyphs;
+
+      expect(text.options).toEqual({ caption: 'a' });
+      expect(text.parts).toEqual([{ codeName: TEXT_PART_CODE, text: 'Karl' }]);
+    });
+
+    it.each([
+      ['CAPTIONEDTWICE', '{a}', (word) => word.glyphs[0].options, { caption: 'x' }],
+      ['CAPTIONEDOWN', '{a}', (word) => word.glyphs[0].parts[0].options, { caption: 'x' }],
+      ['CAPTIONEDBLOCKS', '{b}', (word) => word.glyphs[0].parts[0].options, { caption: 'a' }],
+    ])('keeps one caption in %s and names %s as ignored', (input, ignored, optionsOf, kept) => {
+      expect(optionsOf(groupsOf(input)[0])).toEqual(kept);
+      expect(allWarningsOf(input)).toEqual([['MULTIPLE_CAPTIONS', ignored]]);
+    });
+
+    it.each(['CAPTIONALONE', 'CAPTIONONLY'])('drops and names a block of %s that no character stands before', (input) => {
+      const characters = groupsOf(input).flatMap((word) => word.glyphs);
+
+      expect(characters.map((glyph) => glyph.options)).toEqual(input === 'CAPTIONALONE' ? [undefined] : []);
+      expect(allWarningsOf(input)).toEqual([['MISPLACED_CAPTION', '{hi}']]);
+    });
+
+    it('names every block of a slot that writes no character in one report, as written', () => {
+      expect(allWarningsOf('CAPTIONSALONE')).toEqual([['MISPLACED_CAPTION', '{hi}{ho}']]);
     });
   });
 });

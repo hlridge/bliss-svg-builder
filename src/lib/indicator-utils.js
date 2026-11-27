@@ -6,6 +6,7 @@
 
 import { OPTION_BRACKET_CONTENT, SEMANTIC_INDICATOR_ROOTS, peelCharacterBrackets } from './bliss-constants.js';
 import { builtInCodes } from './bliss-element-definitions.js';
+import { judgedCodeString } from './bliss-text-scanner.js';
 
 // Quote-aware option-prefix matchers: overlay codes arrive RESTORED, so a
 // quoted value may carry ']'/';'/':' and a lazy `\[.*?\]` would cut inside
@@ -26,6 +27,10 @@ const CHAR_OPTION_STRIP = new RegExp(String.raw`^(\[` + OPTION_BRACKET_CONTENT +
 // Blissary-ID pattern, e.g. '1219'), and an alias to one must resolve like
 // any other single-code rename.
 export const SINGLE_CODE_TOKEN = /^[^/;:|^[\]>{}\s]+$/;
+
+// The code a definition's code string names where it is a rename: what is
+// written behind its own option brackets, without its own caption blocks.
+const renamedCodeOf = (codeString) => peelCharacterBrackets(judgedCodeString(codeString)).body;
 
 /**
  * Resolve a definition to its EFFECTIVE definition by following pure-rename
@@ -63,7 +68,7 @@ export function resolveEffectiveDefinition(definition, definitions) {
     !current.glyphCode && typeof current.getPath !== 'function' &&
     typeof current.codeString === 'string'
   ) {
-    const target = peelCharacterBrackets(current.codeString).body;
+    const target = renamedCodeOf(current.codeString);
     if (!SINGLE_CODE_TOKEN.test(target) || seen.has(target)
         || !Object.prototype.hasOwnProperty.call(definitions, target)) break;
     seen.add(target);
@@ -92,7 +97,7 @@ function codeNameStandsFor(name, definitions) {
     seen.add(code);
     const { codeString } = definitions[code];
     if (typeof codeString !== 'string') return code;
-    const target = peelCharacterBrackets(codeString).body;
+    const target = renamedCodeOf(codeString);
     if (!SINGLE_CODE_TOKEN.test(target)) return code;
     code = target;
   }

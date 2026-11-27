@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { scanRegions, fitsShortForm, withoutReservedMarks } from '../src/lib/bliss-text-scanner.js';
+import { scanRegions, fitsShortForm, withoutReservedMarks, judgedCodeString, TEXT_STAND_IN } from '../src/lib/bliss-text-scanner.js';
 import { blissElementDefinitions } from '../src/lib/bliss-element-definitions.js';
 import { customTests, shapeTests, curatedTests } from './BlissSVGBuilder.visual-regression.e2e.cases.js';
 import { optionBracketsOf, isComparable } from './utils/option-bracket-oracle.js';
@@ -22,6 +22,7 @@ import { optionBracketsOf, isComparable } from './utils/option-bracket-oracle.js
  * - Option brackets equal to the brackets the parser's former pattern found,
  *   on every input of the picture suite.
  * - The two reserved characters replaced before anything is read.
+ * - `judgedCodeString`: a code string without the content that is not code.
  *
  * Does NOT cover:
  * - The same bracket comparison and the `fitsShortForm` laws over generated
@@ -278,6 +279,32 @@ describe('bliss-text-scanner rules', () => {
     ])('agrees with the former pattern on %j', (input, brackets) => {
       expect(optionBracketsOf(input)).toEqual(brackets);
       expect(scannedBrackets(input)).toEqual(brackets.map((bracket) => ['options', ...bracket]));
+    });
+  });
+
+  describe('when a code string is read for its code only', () => {
+    it('removes a caption block and keeps the code around it', () => {
+      expect(judgedCodeString('B313{a/b}/B291{c;;d}')).toBe('B313/B291');
+    });
+
+    it('keeps a text as written where texts are not content', () => {
+      expect(judgedCodeString('B513/!a/b!{c}')).toBe('B513/!a/b!');
+    });
+
+    it('leaves a stand-in for a text where texts are content', () => {
+      expect(judgedCodeString('B513/!a/b!:2,0{c}', { texts: true })).toBe('B513/' + TEXT_STAND_IN + ':2,0');
+    });
+
+    it('keeps an option bracket as written, whatever it holds', () => {
+      expect(judgedCodeString('[x={a}]B313/!b!', { texts: true })).toBe('[x={a}]B313/' + TEXT_STAND_IN);
+    });
+
+    it('replaces a reserved character before it reads, so none passes for a text', () => {
+      expect(judgedCodeString(TEXT_STAND_IN + '/!a!', { texts: true })).toBe('\uFFFD/' + TEXT_STAND_IN);
+    });
+
+    it('returns a code string that writes neither mark as written', () => {
+      expect(judgedCodeString('[color=red]B313/B291;B81:2,0')).toBe('[color=red]B313/B291;B81:2,0');
     });
   });
 });

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import {
   BlissParser, writesOptionSeparator, writesWordIndicatorList, withoutInputWhitespace,
 } from '../src/lib/bliss-parser.js';
@@ -21,12 +21,15 @@ import { BlissSVGBuilder } from '../src/index.js';
  * - Warnings that quote a word holding a text, and input that writes the
  *   library's reserved marks itself.
  * - The three exported readers of a code string on input that holds a text.
+ * - A text in a definition's code string: read where the definition stands
+ *   for a character or a word, left unread in a typed glyph.
  *
  * Does NOT cover:
  * - Where a text opens and closes, see `bliss-text-scanner.rules.test.js`.
  * - Saves, JSON, snapshots and handles of a text character, see
  *   `BlissSVGBuilder.inline-text-storage.test.js`.
- * - A text inside a definition's code string (not read yet).
+ * - What `define()` accepts and refuses in a code string that holds a text,
+ *   see `BlissSVGBuilder.definition-regions.test.js`.
  * - Drawing a text (not shipped yet).
  */
 describe('BlissParser inline text', () => {
@@ -147,6 +150,120 @@ describe('BlissParser inline text', () => {
 
       expect(parts[1]).toEqual([{ error: 'Invalid format: \uFFFD0\uFFFD', errorSource: '\uFFFD0\uFFFD' }]);
       expect(parts[2]).toEqual([textPart('Karl')]);
+    });
+  });
+
+  describe("when a definition's code string holds a text", () => {
+    const definitions = {
+      TEXTWORD: { codeString: 'B513/!a;b!' },
+      TEXTNAME: { codeString: '!Karl!' },
+      TEXTSTYLED: { codeString: '!Karl!;B81', defaultOptions: { color: 'red' } },
+      TEXTCHAIN: { codeString: 'TEXTNAME' },
+      PLAINNAME: { codeString: 'B313' },
+      TEXTGLYPH: { type: 'glyph', codeString: '!Karl!' },
+      TEXTMARKED: { codeString: 'B313/﷐0﷑' },
+      BRACKETWORD: { codeString: '[color=red]B313/B291' },
+      BRACKETPARTS: { codeString: 'B291;[color=red;stroke-width=1]>B81' },
+    };
+    beforeAll(() => { BlissSVGBuilder.define(definitions); });
+    afterAll(() => Object.keys(definitions).forEach((name) => BlissSVGBuilder.removeDefinition(name)));
+
+    it('reads the name as the characters its code string writes, the text whole', () => {
+      const groups = groupsOf('TEXTWORD');
+
+      expect(groups).toHaveLength(1);
+      expect(groups[0].glyphs).toHaveLength(2);
+      expect(groups[0].glyphs[1]).toEqual({ parts: [textPart('a;b')], isExternalGlyph: true });
+      expect(warningsOf('TEXTWORD')).toEqual([]);
+    });
+
+    it('reads each use of the name as the word written out', () => {
+      expect(groupsOf('TEXTWORD//TEXTWORD')).toEqual(groupsOf('B513/!a;b!//B513/!a;b!'));
+    });
+
+    it('drops a part written on the name, names it and keeps the word', () => {
+      expect(groupsOf('TEXTWORD;B81')).toEqual(groupsOf('TEXTWORD'));
+      expect(warningsOf('TEXTWORD;B81').map((w) => [w.code, w.source]))
+        .toEqual([['MISPLACED_CHARACTER_INDICATOR', 'TEXTWORD']]);
+    });
+
+    it('keeps the texts of the input and of the definition apart', () => {
+      // pins the one counter of a parse: a definition's text never takes the number of an input's
+      const texts = groupsOf('!x!/TEXTWORD/!y!/TEXTNAME')[0].glyphs.map((glyph) => glyph.parts[0].text);
+
+      expect(texts).toEqual(['x', undefined, 'a;b', 'y', 'Karl']);
+    });
+
+    it('reads a name that is one text as that text character', () => {
+      expect(firstCharacterOf('TEXTNAME')).toEqual({ parts: [textPart('Karl')], isExternalGlyph: true });
+    });
+
+    it('reads a position written on the name onto the text', () => {
+      expect(firstCharacterOf('TEXTNAME:2,0').parts).toEqual([textPart('Karl', { x: 2, y: 0 })]);
+    });
+
+    it('keeps a character bracket written on the name on the text character', () => {
+      expect(firstCharacterOf('[color=red]TEXTNAME').options).toEqual({ color: 'red' });
+    });
+
+    it("gives the definition's own options to the text character, not to its parts", () => {
+      // note: a text is a character, so nothing can be written on it as on a part
+      const character = firstCharacterOf('TEXTSTYLED');
+
+      expect(character.options).toEqual({ color: 'red' });
+      expect(character.parts.map((part) => part.options)).toEqual([undefined, undefined]);
+    });
+
+    it('lets a character bracket where the name is used win over the options of the definition', () => {
+      expect(firstCharacterOf('[color=blue]TEXTSTYLED').options).toEqual({ color: 'blue' });
+    });
+
+    it('reads a position written on a name of that name onto the text', () => {
+      expect(firstCharacterOf('TEXTCHAIN:,3').parts).toEqual([textPart('Karl', { y: 3 })]);
+    });
+
+    it('reads a position on a name that stands for no text as a part slot does', () => {
+      // pins that only a name of a text character is expanded with its position
+      expect(firstCharacterOf('PLAINNAME:2,0')).toEqual({
+        parts: [{ codeName: 'B313', x: 2, y: 0, _aliasCodeName: 'PLAINNAME', parts: [{ codeName: 'H', x: 0, y: 8 }] }],
+      });
+    });
+
+    it('reads no text in a typed glyph', () => {
+      const builder = new BlissSVGBuilder('TEXTGLYPH');
+
+      expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['UNKNOWN_CODE', '!Karl!']]);
+    });
+
+    it('reads no text in a typed glyph where a position is written on its name', () => {
+      // pins that only a bare alias of a text character is expanded with its position
+      const builder = new BlissSVGBuilder('TEXTGLYPH:2,0');
+
+      expect(builder.toJSON().groups[0].glyphs).toEqual([{ parts: [{ codeName: '!Karl!', x: 2, y: 0 }] }]);
+      expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['UNKNOWN_CODE', '!Karl!']]);
+    });
+
+    it('sets nothing aside in a code string that holds no text and no block', () => {
+      // note: pins the reading of today, a known defect: a part bracket of several options in a
+      // code string is split at its ";". A code string holding a text or a block is set aside
+      // whole and reads the bracket; this one is read as before until that defect is fixed.
+      const builder = new BlissSVGBuilder('BRACKETPARTS');
+
+      expect(builder.warnings.map((w) => [w.code, w.source]))
+        .toEqual([['UNKNOWN_CODE', '[color=red'], ['UNKNOWN_CODE', 'stroke-width=1]>B81']]);
+    });
+
+    it('reads the reserved marks in a code string as the replacement character, never as a text of the input', () => {
+      const parts = groupsOf('!x!/TEXTMARKED')[0].glyphs.map((glyph) => glyph.parts);
+
+      expect(parts[0]).toEqual([textPart('x')]);
+      expect(parts[2]).toEqual([{ error: 'Invalid format: �0�', errorSource: '�0�' }]);
+    });
+
+    it('reads a code string that holds neither a text nor a block as it did before texts were read', () => {
+      expect(groupsOf('BRACKETWORD')).toEqual(groupsOf('[color=red]B313/B291'));
+      expect(groupsOf('BRACKETWORD')[0].glyphs.map((glyph) => glyph.options)).toEqual([{ color: 'red' }, undefined]);
+      expect(warningsOf('BRACKETWORD')).toEqual([]);
     });
   });
 

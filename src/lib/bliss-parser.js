@@ -10,7 +10,7 @@ import {
   resolveHeadIndex, headScanCode
 } from "./bliss-head-glyph-exclusions.js";
 import { basePartCount, resolveEffectiveDefinition, resolveWordIndicatorOverlay, SINGLE_CODE_TOKEN } from "./indicator-utils.js";
-import { scanRegions, withoutReservedMarks } from "./bliss-text-scanner.js";
+import { TEXT_STAND_IN, aroundRegions, judgedCodeString, withoutReservedMarks } from "./bliss-text-scanner.js";
 import { TEXT_PART_CODE, KERNING_OPTION_KEYS, MAX_RECURSION_DEPTH, NUMBER_TEXT, OPTION_BRACKET_CONTENT, QUOTED_SPAN, WARNING_CODES, WRITTEN_COORDINATE_PATTERN, admitOptions, isScopeRefusal, peelCharacterBrackets, serializeOptionValue, textOfValue, withoutEmptyRegion, writtenNumber } from "./bliss-constants.js";
 
 // The coordinate-suffix grammar parsePartString accepts: ':' with EACH axis
@@ -103,21 +103,6 @@ export const MAX_INPUT_LENGTH = 10_000;
 
 const withoutWhitespace = (code) => code.replace(/\s/g, '');
 
-// A code string rewritten around its protected regions (the option brackets,
-// inline texts and caption blocks the scanner finds): each region becomes what
-// `ofRegion` makes of it, and each stretch of code between them what `ofCode`
-// makes of it. Every reader that has to tell code from content reads through
-// this, so they agree with the parser on where a region stands.
-const aroundRegions = (codeString, ofRegion, ofCode) => {
-  let read = '';
-  let at = 0;
-  for (const region of scanRegions(codeString)) {
-    read += ofCode(codeString.slice(at, region.start)) + ofRegion(region);
-    at = region.end;
-  }
-  return read + ofCode(codeString.slice(at));
-};
-
 // An inline text as the tokenized input holds it: its number between the two
 // characters no input can hold (the scanner replaces them before anything is
 // read), so no code can be mistaken for one.
@@ -134,6 +119,68 @@ const axisValue = (text) => (Number.isFinite(Number(text)) ? Number(text) : text
 // region is written between.
 const CAPTION_TOKENS_AT_END = /(?:\{PLACEHOLDER_\d+\})+$/;
 const REGION_MARKS = { options: ['[', ']'], caption: ['{', '}'], text: ['!', '!'] };
+
+// The caption blocks written in a code string, in the order written, and the
+// code string without them.
+const captionBlocksOf = (codeString) => {
+  const blocks = [];
+  const code = aroundRegions(codeString, (region) => {
+    if (region.kind !== 'caption') return codeString.slice(region.start, region.end);
+    blocks.push(region.content);
+    return '';
+  }, (written) => written);
+  return { code, blocks };
+};
+
+// A code string with its inline texts and caption blocks set aside, for a
+// rewrite of its code that has to leave their content as written, and the
+// function that puts them back into the rewritten code. A code string that
+// already holds one of the kept characters is handed back untouched: nothing
+// in it could be told from a text set aside.
+export function withContentSetAside(codeString) {
+  const asWritten = { code: codeString, restore: (rewritten) => rewritten };
+  if (!/[!{]/.test(codeString) || withoutReservedMarks(codeString) !== codeString) return asWritten;
+  const kept = [];
+  const code = aroundRegions(codeString, (region) => {
+    const written = codeString.slice(region.start, region.end);
+    if (region.kind === 'options') return written;
+    kept.push(written);
+    return TEXT_STAND_IN + (kept.length - 1) + String.fromCharCode(0xFDD1);
+  }, (between) => between);
+  return { code, restore: (rewritten) => rewritten.replace(new RegExp(TEXT_TOKEN, 'g'), (token, number) => kept[number]) };
+}
+
+// Whether a code string writes an inline text.
+const writesText = (codeString) => judgedCodeString(codeString, { texts: true }).includes(TEXT_STAND_IN);
+
+// One place takes one caption. A caption written as an option beats a block,
+// and the first block beats a later one; each caption that lost is named to
+// `warn` and not kept. Returns the options with the caption that won.
+const keepOneCaption = (options, captions, warn) => {
+  const kept = { ...options };
+  const lost = Object.hasOwn(kept, 'caption') ? captions : captions.slice(1);
+  if (!Object.hasOwn(kept, 'caption')) kept.caption = captions[0];
+  for (const caption of lost) {
+    const written = '{' + caption + '}';
+    warn?.({
+      code: WARNING_CODES.MULTIPLE_CAPTIONS,
+      message: 'One place takes one caption, so "' + written + '" is ignored. A caption written as an option beats a {...} block, and the first block written wins.',
+      source: written,
+    });
+  }
+  return kept;
+};
+
+// What is reported for caption blocks standing where no character is written:
+// they have nothing to be the caption of, and are dropped.
+const characterlessCaptionReport = (captions) => {
+  const written = captions.map((caption) => '{' + caption + '}').join('');
+  return {
+    code: WARNING_CODES.MISPLACED_CAPTION,
+    message: 'Caption "' + written + '" ignored: it is written where a character belongs and no character is written there. A caption goes at the end of its word.',
+    source: written,
+  };
+};
 
 // Whether a code string writes a `|` outside its option brackets and text
 // blocks, read with the parser's own tokenizer: the separator that ends the
@@ -574,7 +621,7 @@ const withoutHeadMarker = (codeString) => codeString.replace(HEAD_MARKER_PATTERN
 // character bracket is a definition's own options, see ownBracketOf) and
 // without its head marker.
 function slotBodyOf(codeString) {
-  let rest = withoutHeadMarker(peelCharacterBrackets(codeString).body);
+  let rest = withoutHeadMarker(peelCharacterBrackets(judgedCodeString(codeString)).body);
   let bracket;
   while ((bracket = rest.match(LEADING_PART_BRACKET_PATTERN)) !== null) rest = rest.slice(bracket[0].length);
   return rest;
@@ -644,7 +691,7 @@ export function layoutDefinitionOf(code, definitions, depth = 0) {
   if (typeof definition?.codeString !== 'string' || builtInCodes.has(code) || depth >= MAX_RECURSION_DEPTH) {
     return definition;
   }
-  if (definition.codeString.includes('/')) return definition;
+  if (judgedCodeString(definition.codeString).includes('/')) return definition;
   if (basePartCountOf(definition.codeString, definitions) > 1) return definition;
   const inner = layoutDefinitionOf(slotCodeOf(firstBaseCode(definition.codeString)), definitions, depth + 1);
   if (!inner) return definition;
@@ -666,20 +713,22 @@ function finalCodeStringOf(code, definitions, visited = new Set()) {
   visited.add(code);
   const def = definitions[code];
   if (!def?.codeString) return null;
-  if (!definitions[def.codeString]) {
-    const core = stripReferenceDecoration(def.codeString);
-    if (core !== def.codeString && definitions[core]) {
-      return finalCodeStringOf(core, definitions, visited) ?? def.codeString;
+  const codeString = judgedCodeString(def.codeString);
+  if (!definitions[codeString]) {
+    const core = stripReferenceDecoration(codeString);
+    if (core !== codeString && definitions[core]) {
+      return finalCodeStringOf(core, definitions, visited) ?? codeString;
     }
-    return def.codeString;
+    return codeString;
   }
-  return finalCodeStringOf(def.codeString, definitions, visited);
+  return finalCodeStringOf(codeString, definitions, visited);
 }
 
 // Whether a code string draws one character: no word break written, and none
-// made by a letter run or by an alias its first code stands for.
+// made by a letter run or by an alias its first code stands for. A `/` in a
+// caption block is content and breaks nothing.
 function drawsOneCharacter(codeString, definitions) {
-  if (processXCodes(codeString).includes('/')) return false;
+  if (processXCodes(judgedCodeString(codeString)).includes('/')) return false;
   const base = firstBaseCode(codeString);
   return !processXCodes(finalCodeStringOf(base, definitions) ?? base).includes('/');
 }
@@ -854,21 +903,41 @@ export class BlissParser {
   // code string with nothing before it is an empty option region, so the code
   // behind it is what the definition draws (`>B291` draws `B291`) wherever the
   // definition is read, as the DSL reads one.
+  //
+  // This is the one place a definition's code string is scanned. The two
+  // characters kept for the tokenizer's marks are replaced first, as in an
+  // input, so a code string can hold no token. Where the code string draws one
+  // character, the caption blocks that end it are the definition's own
+  // `caption`, as one written in that bracket is: a definition has no word to
+  // caption, so the caption stays on the part it draws and the build reports
+  // it. A block with no character before it has nothing to stay on, and is
+  // reported here and dropped.
   static #readDefinition(code, definition, warn) {
-    const { codeString, defaultOptions } = definition;
-    const own = typeof codeString === 'string' ? ownBracketOf(codeString, blissElementDefinitions) : null;
-    if (!own) {
-      return { codeString: typeof codeString === 'string' ? withoutEmptyRegion(codeString) : codeString, options: defaultOptions };
+    const { defaultOptions } = definition;
+    if (typeof definition.codeString !== 'string') return { codeString: definition.codeString, options: defaultOptions };
+    const written = withoutReservedMarks(definition.codeString);
+    const { code: codeString, blocks } = written.includes('{') && drawsOneCharacter(written, blissElementDefinitions)
+      ? captionBlocksOf(written)
+      : { code: written, blocks: [] };
+    const own = ownBracketOf(codeString, blissElementDefinitions);
+    const drawn = own ? own.body : withoutEmptyRegion(codeString);
+    let options = defaultOptions;
+    if (own) {
+      for (const extra of own.extras) {
+        warn?.({
+          code: WARNING_CODES.MULTIPLE_OPTION_BRACKETS,
+          message: `Multiple option brackets lead the code string of "${code}": "${extra}" is ignored. Only the first is applied; combine options in one bracket, e.g. [a;b].`,
+          source: extra,
+        });
+      }
+      options = { ...defaultOptions, ...BlissParser.#parseOptions(own.bracket, warn, { level: 'part', notation: 'bracket' }) };
+      if (Object.keys(options).length === 0) options = undefined;
     }
-    for (const extra of own.extras) {
-      warn?.({
-        code: WARNING_CODES.MULTIPLE_OPTION_BRACKETS,
-        message: `Multiple option brackets lead the code string of "${code}": "${extra}" is ignored. Only the first is applied; combine options in one bracket, e.g. [a;b].`,
-        source: extra,
-      });
+    if (blocks.length > 0) {
+      if (drawn === '') warn?.(characterlessCaptionReport(blocks));
+      else options = keepOneCaption(options, blocks, warn);
     }
-    const options = { ...defaultOptions, ...BlissParser.#parseOptions(own.bracket, warn, { level: 'part', notation: 'bracket' }) };
-    return { codeString: own.body, options: Object.keys(options).length > 0 ? options : undefined };
+    return { codeString: drawn, options };
   }
 
   // A definition read where its code string is a part's: as #readDefinition
@@ -1025,19 +1094,42 @@ export class BlissParser {
     // One place takes one caption. A caption written as an option beats a
     // block, and the first block beats a later one; each caption that lost is
     // named and not kept. Returns the options with the caption that won.
-    const takeCaption = (options, blocks) => {
-      const kept = { ...options };
-      const lost = Object.hasOwn(kept, 'caption') ? blocks : blocks.slice(1);
-      if (!Object.hasOwn(kept, 'caption')) kept.caption = captionOf(blocks[0]);
-      for (const block of lost) {
-        const written = '{' + captionOf(block) + '}';
-        parseWarnings.push({
-          code: WARNING_CODES.MULTIPLE_CAPTIONS,
-          message: 'One place takes one caption, so "' + written + '" is ignored. A caption written as an option beats a {...} block, and the first block written wins.',
-          source: written,
-        });
+    const takeCaption = (options, blocks) => keepOneCaption(options, blocks.map(captionOf), warn);
+
+    // Caption blocks kept with the character whose slot they end, as a
+    // caption written in its option bracket would be: they ride on its
+    // character bracket, or on a token standing where one would be. Returns
+    // the slot's code with that token leading it.
+    const withCaptionBlocks = (code, blocks) => {
+      const bracket = code.match(/^\[(PLACEHOLDER_\d+)\](?!>)/)?.[1];
+      if (bracket) {
+        placeholderMap[bracket].captions = blocks;
+        return code;
       }
-      return kept;
+      const token = 'PLACEHOLDER_' + placeholderCount++;
+      placeholderMap[token] = { content: captionOf(blocks[0]), openBracket: '{', closeBracket: '}', captions: blocks, isCaptionOnly: true };
+      return '[' + token + ']' + code;
+    };
+
+    // A definition's code string, read as the input is: what the scanner finds
+    // in it is set aside under tokens of this parse, so their numbers never
+    // meet the input's, and the same two readers put them back. A definition
+    // has no word of its own to caption, so the blocks that end a character
+    // slot are that character's, the last slot's as any other's, and blocks in
+    // a slot that writes no character are dropped and named. A code string
+    // that writes neither mark holds no text and no block, and is read as
+    // written.
+    const setAsideInDefinition = (codeString) => {
+      if (!/[!{]/.test(codeString)) return codeString;
+      return aroundRegions(codeString, setAside, (code) => code).split('/').map((slot) => {
+        const blocks = slot.match(CAPTION_TOKENS_AT_END)?.[0] ?? '';
+        if (blocks === '') return slot;
+        const code = slot.slice(0, slot.length - blocks.length);
+        const tokens = blocks.match(/PLACEHOLDER_\d+/g);
+        if (code !== '') return withCaptionBlocks(code, tokens);
+        warn(characterlessCaptionReport(tokens.map(captionOf)));
+        return code;
+      }).join('/');
     };
 
     // The caption blocks of one word, read off its character slots. A block
@@ -1065,22 +1157,10 @@ export class BlissParser {
         if (slot === last || slot.blocks.length === 0) continue;
         if (slot.code === '') {
           if (last === undefined) continue;
-          const written = slot.blocks.map((block) => '{' + captionOf(block) + '}').join('');
-          parseWarnings.push({
-            code: WARNING_CODES.MISPLACED_CAPTION,
-            message: 'Caption "' + written + '" ignored: it is written where a character belongs and no character is written there. A caption goes at the end of its word.',
-            source: written,
-          });
+          warn(characterlessCaptionReport(slot.blocks.map(captionOf)));
           continue;
         }
-        const bracket = slot.code.match(/^\[(PLACEHOLDER_\d+)\](?!>)/)?.[1];
-        if (bracket) {
-          placeholderMap[bracket].captions = slot.blocks;
-        } else {
-          const token = 'PLACEHOLDER_' + placeholderCount++;
-          placeholderMap[token] = { content: captionOf(slot.blocks[0]), openBracket: '{', closeBracket: '}', captions: slot.blocks, isCaptionOnly: true };
-          slot.code = '[' + token + ']' + slot.code;
-        }
+        slot.code = withCaptionBlocks(slot.code, slot.blocks);
       }
       return {
         wordString: read.map((slot) => slot.before + slot.code).filter((slot) => slot !== '').join('/'),
@@ -1819,10 +1899,19 @@ export class BlissParser {
           // dumb append nor misplaced.
           const isEmptyStrip = rawIndicators.length > 0 && filteredIndicators.length === 0;
 
+          // A bare alias that stands for a text character is expanded here
+          // also where a position is written on it. A text is a character,
+          // which no part slot reads, so the position goes to the text as it
+          // goes to the first character of a word. A text opens only where a
+          // character starts, so a code string of one character that writes
+          // a text starts with it.
+          const namesTextCharacter = baseIsBareAlias && resolvedCodeString != null && writesText(resolvedCodeString);
+
           // Use base code lookup for words, a misplaced char indicator (both
-          // render the base definition; the misplaced part is dropped), and an
-          // inert empty `;` (preserve the base definition's metadata).
-          const useBaseCodeLookup = isWordDefinition || misplacedCharIndicator || isEmptyStrip;
+          // render the base definition; the misplaced part is dropped), an
+          // inert empty `;` (preserve the base definition's metadata), and a
+          // name of a text character.
+          const useBaseCodeLookup = isWordDefinition || misplacedCharIndicator || isEmptyStrip || namesTextCharacter;
           const definition = useBaseCodeLookup
             ? (definitions[potentialBaseCode] || {})
             : codeForLookup.startsWith('XTXT_')
@@ -1852,7 +1941,7 @@ export class BlissParser {
             // before that point have nothing held.
             const heldReports = [];
             const { codeString: drawnCodeString, options: ownOptions } = BlissParser.#readDefinition(potentialBaseCode, definition, (report) => heldReports.push(report));
-            const codeStringToExpand = processXCodes(drawnCodeString);
+            const codeStringToExpand = processXCodes(setAsideInDefinition(drawnCodeString));
             const isBareAlias = BlissParser.#isBareAlias(definition);
 
             // Built-in single-character codes: skip expansion, let parseParts handle it.
@@ -2366,8 +2455,14 @@ export class BlissParser {
         // so the reports keep the order they were written in: the parts are
         // read here and their warnings held back until the kerning is done.
         const partWarnings = [];
+        // A text is a character and takes nothing a part does, so the options
+        // of the alias a text character was expanded from are the character's,
+        // under a bracket written on it where the alias is used.
+        const leadsWithText = TEXT_TOKEN_AT_START.test(glyphCodeString);
+        if (leadsWithText && partOptions) glyphObj.options = { ...partOptions, ...glyphObj.options };
         glyphObj.parts = BlissParser.#parseParts(glyphCodeString, {
-          warn: (warning) => partWarnings.push(warning), restore: restorePlaceholders, partOptions, textOf });
+          warn: (warning) => partWarnings.push(warning), restore: restorePlaceholders,
+          partOptions: leadsWithText ? undefined : partOptions, textOf });
         // A character whose first part is an inline text is a run of letters:
         // an external glyph, as each letter is.
         if (glyphObj.parts[0]?.codeName === TEXT_PART_CODE) glyphObj.isExternalGlyph = true;
