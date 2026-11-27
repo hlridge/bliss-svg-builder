@@ -441,14 +441,26 @@ describe('BlissSVGBuilder external glyphs', () => {
 
     it('keeps the kern table on the anonymous wrapper, not just the external flag', () => {
       // `Xm` has no kern pairs, so every other test here would still pass if
-      // the kept set shrank to the flag alone. `XV` after `Xa` kerns hard, and
-      // the pair is read off the CURRENT glyph's own table.
+      // the kept set shrank to the flag alone. The wrapper keeps the 56 rules
+      // of `XV`; they are the rules of `V` for the letter that FOLLOWS it, so
+      // they say nothing about this pair, and `Xa` holds no rule for a `V`:
+      // the gap is the plain letter gap.
       const direct = new BlissSVGBuilder('Xa/[color=red]>XV');
       expect(glyphGap(direct)).toBeCloseTo(glyphGap(new BlissSVGBuilder('Xa/XV')), 6);
-      expect(glyphGap(direct)).not.toBeCloseTo(0.8, 6);
+      expect(glyphGap(direct)).toBeCloseTo(0.8, 6);
       expect(new BlissSVGBuilder(direct.toJSON()).svgCode).toBe(direct.svgCode);
       const json = direct.toJSON().groups[0].glyphs[1];
       expect(Object.keys(json.kerningRules)).toHaveLength(56);
+    });
+
+    it('kerns the letter after an anonymous wrapper by the table the wrapper kept', () => {
+      // `XV` before `Xa` kerns hard, and the pair is read off the FIRST
+      // glyph's table, here the wrapper's: with the flag alone kept the gap
+      // would be the plain 0.8.
+      const direct = new BlissSVGBuilder('[color=red]>XV/Xa');
+      expect(glyphGap(direct)).toBeCloseTo(glyphGap(new BlissSVGBuilder('XV/Xa')), 6);
+      expect(glyphGap(direct)).not.toBeCloseTo(0.8, 6);
+      expect(new BlissSVGBuilder(direct.toJSON()).svgCode).toBe(direct.svgCode);
     });
 
     it('keeps external metadata on a flattened word-indicator head', () => {

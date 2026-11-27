@@ -97,7 +97,6 @@ export class BlissElement {
   #relativeToParentY
   #codeName
   #char
-  #externalGlyphSpacing
   #isSpaceGroup
   #holdsOnlySpaces
   #isEmptyGlyph
@@ -1035,7 +1034,6 @@ export class BlissElement {
     this.#relativeToParentX = 0;
     this.#relativeToParentY = 0;
     this.#children = [];
-    this.#externalGlyphSpacing = this.#sharedOptions.externalGlyphSpace - (this.kerningRules?.[previousElement?.char] ?? 0);
     this.#childStartOffset = 0;
 
     if (this.#level === 0) {
@@ -1334,7 +1332,12 @@ export class BlissElement {
           // applies these identity-based adjustments. The RK/AK option blocks
           // below stay ungated — their serialized markers re-apply on reparse.
           if (this.isExternalGlyph && this.#previousElement.isExternalGlyph && !this.#isEmptyGlyph) {
-            this.#previousElement.#advanceX = this.#previousElement.width + this.#externalGlyphSpacing;
+            // A pair of letters is kerned in reading order: by the rule the
+            // first letter holds for the one that follows it. Own-key test for
+            // the reason given below.
+            const letterRules = this.#previousElement.kerningRules;
+            const pairKerning = Object.hasOwn(letterRules, this.#char) ? letterRules[this.#char] : 0;
+            this.#previousElement.#advanceX = this.#previousElement.width + this.#sharedOptions.externalGlyphSpace - pairKerning;
           }
 
           const kerningKey = this.#kerningKeyAfter(this.#previousElement.kerningRules);
