@@ -161,7 +161,7 @@ describe('BlissParser inline text', () => {
       TEXTCHAIN: { codeString: 'TEXTNAME' },
       PLAINNAME: { codeString: 'B313' },
       TEXTGLYPH: { type: 'glyph', codeString: '!Karl!' },
-      TEXTMARKED: { codeString: 'B313/﷐0﷑' },
+      TEXTMARKED: { codeString: 'B313/' + String.fromCharCode(0xFDD0) + '0' + String.fromCharCode(0xFDD1) },
       BRACKETWORD: { codeString: '[color=red]B313/B291' },
       BRACKETPARTS: { codeString: 'B291;[color=red;stroke-width=1]>B81' },
     };
@@ -257,7 +257,7 @@ describe('BlissParser inline text', () => {
       const parts = groupsOf('!x!/TEXTMARKED')[0].glyphs.map((glyph) => glyph.parts);
 
       expect(parts[0]).toEqual([textPart('x')]);
-      expect(parts[2]).toEqual([{ error: 'Invalid format: �0�', errorSource: '�0�' }]);
+      expect(parts[2]).toEqual([{ error: 'Invalid format: \uFFFD0\uFFFD', errorSource: '\uFFFD0\uFFFD' }]);
     });
 
     it('reads a code string that holds neither a text nor a block as it did before texts were read', () => {
