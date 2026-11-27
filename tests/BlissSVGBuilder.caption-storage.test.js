@@ -237,6 +237,10 @@ describe('BlissSVGBuilder caption storage', () => {
     it('reports a bad value in its own words rather than as misplaced', () => {
       expect(codes(new BlissSVGBuilder('[caption]B313'))).toEqual(['INVALID_OPTION_VALUE']);
     });
+
+    it('reports a bad value on a part in its own words too', () => {
+      expect(codes(new BlissSVGBuilder('B291;[caption]>B81'))).toEqual(['INVALID_OPTION_VALUE']);
+    });
   });
 
   describe('when a count runs past the last word', () => {

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
+import { WARNING_CODES } from '../src/lib/bliss-constants.js';
 
 /**
  * Pins the call that hands the builder a function to draw text with
@@ -12,6 +13,8 @@ import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
  *   leaves the function given before in place.
  * - A picture with text in it is the same with and without a function given,
  *   and the function is not called.
+ * - The warning code for letters nothing can draw exists and is reported by
+ *   no build yet.
  *
  * Does NOT cover:
  * - Drawing text with the function given: nothing asks it yet.
@@ -94,6 +97,17 @@ describe('BlissSVGBuilder text drawer', () => {
       for (const input of TEXT_INPUTS) new BlissSVGBuilder(input).svgCode;
       BlissSVGBuilder.setTextDrawer(null);
       expect(drawer).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when nothing can draw a letter', () => {
+    it('has a warning code of its own for it, which no build reports yet', () => {
+      // pins the name: the union and the registry are compared with each
+      // other elsewhere, so the code could leave both unnoticed
+      expect(WARNING_CODES.MISSING_LETTER_SHAPES).toBe('MISSING_LETTER_SHAPES');
+      for (const input of TEXT_INPUTS) {
+        expect(new BlissSVGBuilder(input).warnings.map((warning) => warning.code)).not.toContain('MISSING_LETTER_SHAPES');
+      }
     });
   });
 });

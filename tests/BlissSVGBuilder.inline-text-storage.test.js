@@ -16,7 +16,10 @@ import { TEXT_PART_CODE } from '../src/lib/bliss-constants.js';
  * - The reserved code name absent from every save, the picture and the
  *   snapshot, also after `splitAt`, `mergeWithNext` and `replaceGlyph`.
  * - A text with no spelling (`!...!` has no second form) handed over in an
- *   object: its character is left out and reported.
+ *   object, and a text that is not the first part of its character: the
+ *   character is left out and reported.
+ * - The reserved code name is no definition: `isDefined`, `getDefinition`
+ *   and `listDefinitions` do not know it.
  *
  * Does NOT cover:
  * - Where a text opens and closes in a string, see
@@ -142,6 +145,12 @@ describe('BlissSVGBuilder inline text storage', () => {
       expect(everythingShown(build())).not.toContain('\uFDD0');
     });
 
+    it('is no definition a program can ask about', () => {
+      expect(BlissSVGBuilder.isDefined(TEXT_PART_CODE)).toBe(false);
+      expect(BlissSVGBuilder.getDefinition(TEXT_PART_CODE)).toBeNull();
+      expect(BlissSVGBuilder.listDefinitions()).not.toContain(TEXT_PART_CODE);
+    });
+
     it('holds the mark that keeps it from being typed', () => {
       // pins the premise of the rows above: without the mark they could not fail
       expect(TEXT_PART_CODE).toContain('\uFDD0');
@@ -225,6 +234,16 @@ describe('BlissSVGBuilder inline text storage', () => {
     it('says what the text needs', () => {
       const [warning] = new BlissSVGBuilder({ groups: [{ glyphs: [textCharacter('')] }] }).warnings;
       expect(warning.message).toBe('groups[0].glyphs[0].parts[0] holds a text that cannot be written between "!" marks (an empty one, one that is not a string, or one where a "!" is followed by "/", ";", "^", ":" or "{"), so its character is left out.');
+    });
+
+    it.each([
+      ['as a second part', { parts: [{ codeName: 'B291' }, { text: 'a' }] }, 'groups[0].glyphs[0].parts[1]'],
+      ['inside a part', { parts: [{ codeName: 'B291', parts: [{ text: 'a' }] }] }, 'groups[0].glyphs[0].parts[0].parts[0]'],
+    ])('leaves the character out for a text %s and reports it', (_label, character, source) => {
+      const builder = new BlissSVGBuilder({ groups: [{ glyphs: [character] }] });
+      expect(builder.warnings.map((warning) => [warning.code, warning.source])).toEqual([['MALFORMED_ELEMENT', source]]);
+      expect(builder.warnings[0].message).toBe(`${source} holds a text and is not the first part of its character, the one place a text can be written, so its character is left out.`);
+      expect(builder.toString()).toBe('');
     });
 
     it('leaves a part that has a code name of its own as it is read today', () => {
