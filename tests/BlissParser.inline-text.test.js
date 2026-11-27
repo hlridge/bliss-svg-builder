@@ -143,9 +143,9 @@ describe('BlissParser inline text', () => {
 
   describe('when the input writes the reserved marks itself', () => {
     it('reads them as the replacement character, never as a text', () => {
-      const parts = groupsOf('B313/﷐0﷑/!Karl!')[0].glyphs.map((glyph) => glyph.parts);
+      const parts = groupsOf('B313/\uFDD00\uFDD1/!Karl!')[0].glyphs.map((glyph) => glyph.parts);
 
-      expect(parts[1]).toEqual([{ error: 'Invalid format: �0�', errorSource: '�0�' }]);
+      expect(parts[1]).toEqual([{ error: 'Invalid format: \uFFFD0\uFFFD', errorSource: '\uFFFD0\uFFFD' }]);
       expect(parts[2]).toEqual([textPart('Karl')]);
     });
   });

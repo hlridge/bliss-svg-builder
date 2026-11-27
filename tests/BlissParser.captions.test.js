@@ -119,6 +119,20 @@ describe('BlissParser captions', () => {
       expect(groupsOf('[color=red]B313{a}/B291')[0].glyphs[0].options).toEqual({ color: 'red', caption: 'a' });
     });
 
+    it('keeps the caption on the character when the character starts with a part bracket', () => {
+      const [character] = groupsOf('[color=red]>B313{a}/B291')[0].glyphs;
+
+      // note: `[...]>` styles the part, so the block has no character bracket to ride on
+      expect(character.options).toEqual({ caption: 'a' });
+      expect(character.parts[0].options).toEqual({ color: 'red' });
+    });
+
+    it('reads nothing but the caption out of the block', () => {
+      expect(BlissParser.fromString('B313{color=red}/B291')._parseWarnings.map((w) => w.code))
+        .toEqual(['UNSUPPORTED_TEXT_BLOCKS']);
+      expect(groupsOf('B313{color=red}/B291')[0].glyphs[0].options).toEqual({ caption: 'color=red' });
+    });
+
     it('is reported by the build as a misplaced caption', () => {
       expect(reportsOf('[caption=a]B313/B291')).toEqual([['MISPLACED_CAPTION', 'caption=a']]);
       expect(reportsOf('B313{a}/B291')).toContainEqual(['MISPLACED_CAPTION', 'caption=a']);
@@ -143,6 +157,15 @@ describe('BlissParser captions', () => {
         message: 'Caption "{hi}" ignored: it is written where a character belongs and no character is written there. A caption goes at the end of its word.',
         source: '{hi}',
       }]);
+    });
+
+    it('reads a block between two characters as if it were not written', () => {
+      expect(groupsOf('B313/{hi}/B291')).toEqual(groupsOf('B313/B291'));
+      expect(sourcesOf('B313/{a}/{b}/B291', 'MISPLACED_CAPTION')).toEqual(['{a}', '{b}']);
+    });
+
+    it('leaves no empty place behind in a later warning that quotes the word', () => {
+      expect(sourcesOf('{hi}/B313^/B291^', 'MULTIPLE_HEAD_MARKERS')).toEqual(['B313^/B291^']);
     });
 
     it('keeps the word options written before the dropped block', () => {
