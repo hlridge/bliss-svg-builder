@@ -10,6 +10,8 @@ import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
  * - `caption` and `caption-span` as word options: stored under their names,
  *   saved under them, never emitted as attributes.
  * - `caption` as the whole picture's option.
+ * - A word's `text` field in a composition object, the place an earlier
+ *   shape of the object kept a caption: read as the word's caption.
  * - The values `caption-span` takes (a whole number, 1 or more) and the bare
  *   `[caption]`, each refused in the words a bad value of its kind gets and
  *   kept in the saves like any readable value.
@@ -133,6 +135,60 @@ describe('BlissSVGBuilder caption storage', () => {
     it('does not hand it down to the words', () => {
       const builder = new BlissSVGBuilder('[caption=Hello]||B313//B291');
       expect(builder.toJSON().groups.every((group) => group.options === undefined)).toBe(true);
+    });
+  });
+
+  describe('when a word of a composition object holds a text field', () => {
+    const builderOf = (word) => new BlissSVGBuilder({ groups: [{ glyphs: [{ parts: [{ codeName: 'B313' }] }], ...word }] });
+    const reports = (builder) => builder.warnings.map((warning) => [warning.code, warning.source]);
+
+    it('reads it as the word\'s caption and writes no text field back', () => {
+      const builder = builderOf({ text: 'hi' });
+      expect(builder.toJSON().groups[0]).toEqual({ options: { caption: 'hi' }, glyphs: [{ parts: [{ codeName: 'B313' }] }] });
+      expect(builder.toString()).toBe('B313{hi}');
+      expect(builder.warnings).toEqual([]);
+    });
+
+    it('adds it to the options the word has', () => {
+      expect(builderOf({ text: 'hi', options: { color: 'red' } }).toJSON().groups[0].options)
+        .toEqual({ color: 'red', caption: 'hi' });
+    });
+
+    it('reads an empty text as an empty caption', () => {
+      expect(builderOf({ text: '' }).toString()).toBe('B313{}');
+    });
+
+    it('keeps the caption the options hold and reports the text as a second one', () => {
+      const builder = builderOf({ text: 'old', options: { caption: 'new' } });
+      expect(builder.toJSON().groups[0].options).toEqual({ caption: 'new' });
+      expect(JSON.stringify(builder.toJSON())).not.toContain('old');
+      expect(reports(builder)).toEqual([['MULTIPLE_CAPTIONS', 'groups[0].text']]);
+      expect(builder.warnings[0].message)
+        .toBe('groups[0].text ("old") is left out: the word\'s options hold a caption, and one word takes one caption.');
+    });
+
+    it('keeps a caption the options hold bare over the text', () => {
+      const builder = builderOf({ text: 'old', options: { caption: true } });
+      expect(builder.toJSON().groups[0].options).toEqual({ caption: true });
+      expect(reports(builder)).toContainEqual(['MULTIPLE_CAPTIONS', 'groups[0].text']);
+    });
+
+    it.each([[5], [true], [['hi']], [{ caption: 'hi' }]])('leaves out a text that is no string (%j) and reports it', (text) => {
+      const builder = builderOf({ text });
+      expect(builder.toJSON().groups[0]).toEqual({ glyphs: [{ parts: [{ codeName: 'B313' }] }] });
+      expect(reports(builder)).toEqual([['MALFORMED_ELEMENT', 'groups[0].text']]);
+      expect(builder.warnings[0].message).toBe('groups[0].text is not a string, so it is left out.');
+    });
+
+    it.each([[null], [undefined]])('reads a text of %s as none written', (text) => {
+      const builder = builderOf({ text });
+      expect(builder.toJSON().groups[0]).toEqual({ glyphs: [{ parts: [{ codeName: 'B313' }] }] });
+      expect(builder.warnings).toEqual([]);
+    });
+
+    it('reads its own JSON back to the same JSON', () => {
+      const json = builderOf({ text: 'hi' }).toJSON();
+      expect(new BlissSVGBuilder(json).toJSON()).toEqual(json);
     });
   });
 

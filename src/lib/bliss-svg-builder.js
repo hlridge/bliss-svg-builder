@@ -371,6 +371,30 @@ const readComposition = (input, warn) => {
     for (const field of ['codeName', 'glyphCode']) {
       if (typeof copy[field] === 'string') copy[field] = withoutReservedMarks(copy[field]);
     }
+    // A word's `text` is where an earlier shape of this object kept the
+    // word's caption. It is read as the caption option, the one place a
+    // caption is kept now, so no save writes the field back. The option wins
+    // where both are written, as it does over a block in a string.
+    if (level === 'group' && Object.hasOwn(copy, 'text')) {
+      const { text } = copy;
+      delete copy.text;
+      const textPath = `${path}.text`;
+      const options = isRecord(copy.options) ? copy.options : {};
+      if (text === null || text === undefined) {
+        // read as missing, like a list that is null
+      } else if (typeof text !== 'string') {
+        refuse(textPath, 'is not a string, so it is left out');
+      } else if (Object.hasOwn(options, 'caption')) {
+        warn({
+          code: WARNING_CODES.MULTIPLE_CAPTIONS,
+          message: `${textPath} ("${text}") is left out: the word's options hold a caption, and one word takes one caption.`,
+          source: textPath,
+        });
+      } else {
+        putOwn(options, 'caption', text);
+        copy.options = options;
+      }
+    }
     // A part that holds a text and names no code is an inline text. Its text
     // must be one a string can write between its marks, where a string can
     // write one: that is the only spelling an inline text has, so every save

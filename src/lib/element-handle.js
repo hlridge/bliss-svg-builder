@@ -346,6 +346,7 @@ export class ElementHandle {
   get isShape() { return this.#findSnapshot().isShape; }
   get isBlissGlyph() { return this.#findSnapshot().isBlissGlyph; }
   get isExternalGlyph() { return this.#findSnapshot().isExternalGlyph; }
+  get isText() { return this.#findSnapshot().isText; }
   get isHeadGlyph() { return this.#findSnapshot().isHeadGlyph; }
   get isSpaceGroup() { return this.#findSnapshot().isSpaceGroup; }
 

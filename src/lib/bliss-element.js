@@ -84,6 +84,7 @@ export class BlissElement {
   #isShape
   #isBlissGlyph
   #isExternalGlyph
+  #isText = false;
   #leafX
   #leafY
   #leafWidth
@@ -1228,6 +1229,9 @@ export class BlissElement {
         if (!this.#blissObj.parts) {
           this.#blissObj = { parts: [this.#blissObj] };
         }
+        // An inline text is the first part of its character, the one place
+        // one can be written.
+        this.#isText = this.#blissObj.parts[0]?.codeName === TEXT_PART_CODE;
 
         // A glyph whose parts array is empty (mutation-emptied, or a DSL
         // options-only token like `[color=red]`) is invisible to layout:
@@ -1781,6 +1785,10 @@ export class BlissElement {
     return this.#isExternalGlyph;
   }
 
+  get isText() {
+    return this.#isText;
+  }
+
   get isRoot() {
     return this.#level === 0;
   }
@@ -1872,6 +1880,7 @@ export class BlissElement {
       isShape: !!this.#isShape,
       isBlissGlyph: !!this.#isBlissGlyph,
       isExternalGlyph: !!this.#isExternalGlyph,
+      isText: this.#isText,
       isHeadGlyph: !!this.#blissObj.isHeadGlyph,
       isSpaceGroup: !!this.#isSpaceGroup,
       index,

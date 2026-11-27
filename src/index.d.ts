@@ -296,6 +296,12 @@ export interface ElementSnapshot {
   readonly isShape: boolean;
   readonly isBlissGlyph: boolean;
   readonly isExternalGlyph: boolean;
+  /**
+   * Whether this character is an inline text (`!Karl!`): true on the
+   * character, false on its parts and on every other element. Such a
+   * character has no code, so `codeName` and `char` are empty strings.
+   */
+  readonly isText: boolean;
   readonly isHeadGlyph: boolean;
   /**
    * Whether this group is a space separator (TSP/QSP). A content-empty group
@@ -385,6 +391,9 @@ export declare class ElementHandle {
 
   /** Whether this glyph is an external font character. */
   readonly isExternalGlyph: boolean;
+
+  /** Whether this glyph is an inline text (`!Karl!`). False on every other element, its own parts included. */
+  readonly isText: boolean;
 
   /** Whether this glyph is the head of its word group. */
   readonly isHeadGlyph: boolean;
@@ -990,6 +999,12 @@ export interface BlissJSON {
   x?: number;
   y?: number;
   groups: Array<{
+    /**
+     * The word's options. Its caption is here, as `caption`, with the count
+     * of words the caption is written for as `captionSpan`. On input a word's
+     * `text` field, where an earlier shape of this object kept the caption,
+     * is still read as `options.caption`; it is never written back.
+     */
     options?: Record<string, string | number | boolean>;
     transientOptions?: Record<string, string | number | boolean>;
     /** The word's own position (the `[x=N]|` scope). */
@@ -1021,7 +1036,15 @@ export interface BlissJSON {
       shrinksPrecedingWordSpace?: boolean;
       isIndicator?: boolean;
       parts?: Array<{
-        codeName: string;
+        /** The part's code. Absent on an inline text, which has `text` instead. */
+        codeName?: string;
+        /**
+         * The text of an inline text (`!Karl!` is `{ text: 'Karl' }`). Only
+         * the first part of a character can be one, and it names no code. The
+         * text must be one the string form can write between its `!` marks:
+         * not empty, and with no `!` followed by `/`, `;`, `^`, `:` or `{`.
+         */
+        text?: string;
         options?: Record<string, string | number | boolean>;
         transientOptions?: Record<string, string | number | boolean>;
         /** Present (true) only on an indicator part. */

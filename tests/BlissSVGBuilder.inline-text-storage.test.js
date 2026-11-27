@@ -11,7 +11,8 @@ import { TEXT_PART_CODE } from '../src/lib/bliss-constants.js';
  *   `!text!` in both saves and as `{ text }` in `toJSON()`.
  * - The same text written in a string: one stored form for both routes.
  * - What an element reports for a text part: empty `codeName` and `char`, an
- *   external glyph, no width yet.
+ *   external glyph, `isText` on the character and on no other element, no
+ *   width yet.
  * - The reserved code name absent from every save, the picture and the
  *   snapshot, also after `splitAt`, `mergeWithNext` and `replaceGlyph`.
  * - A text with no spelling (`!...!` has no second form) handed over in an
@@ -97,6 +98,31 @@ describe('BlissSVGBuilder inline text storage', () => {
       const [character] = builder.query((element) => element.isGlyph && element.index === 1);
       expect(character.isExternalGlyph).toBe(true);
       expect(builder.glyph(1).isExternalGlyph).toBe(true);
+    });
+
+    it('reports isText on the character, in the snapshot and on the handle', () => {
+      const builder = new BlissSVGBuilder(manNamedKarl());
+      const [character] = builder.query((element) => element.isGlyph && element.index === 1);
+      expect(character.isText).toBe(true);
+      expect(builder.glyph(1).isText).toBe(true);
+    });
+
+    it('reports isText false on every element that is not a text character', () => {
+      const builder = new BlissSVGBuilder(manNamedKarl());
+      const others = builder.query((element) => !(element.isGlyph && element.index === 1));
+      expect(new Set(others.map((element) => element.isText))).toEqual(new Set([false]));
+      expect([builder.group(0).isText, builder.glyph(0).isText, builder.glyph(0).part(0).isText, builder.glyph(1).part(0).isText])
+        .toEqual([false, false, false, false]);
+    });
+
+    it('keeps isText on a text character that carries an indicator', () => {
+      const builder = new BlissSVGBuilder('B513/!Karl!;B81');
+      expect(builder.glyph(1).isText).toBe(true);
+      expect(builder.glyph(1).part(1).isText).toBe(false);
+    });
+
+    it('reports isText false for letters typed as codes', () => {
+      expect(new BlissSVGBuilder('XKarl').query((element) => element.isText)).toEqual([]);
     });
 
     it('draws nothing and takes no width until its letters are drawn', () => {
