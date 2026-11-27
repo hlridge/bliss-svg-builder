@@ -4,7 +4,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { deleteOptionByName, removeElementOption, optionsWithFirstCaption, textOfValue, WARNING_CODES, TEXT_PART_CODE } from "./bliss-constants.js";
+import { deleteOptionByName, removeElementOption, optionsWithFirstCaption, textOfValue, WARNING_CODES, TEXT_PART_CODE, CAPTION_OPTION_KEYS } from "./bliss-constants.js";
 import { builtInCodes, blissElementDefinitions } from "./bliss-element-definitions.js";
 import { keepOneCaption, writesOptionSeparator, writesWordIndicatorList } from "./bliss-parser.js";
 import { resolveIndicatorCodes, classifyIndicatorKind, filterToIndicators, partitionWordIndicators, resolveWordIndicatorOverlay, splitTopLevelSemicolons } from "./indicator-utils.js";
@@ -1455,12 +1455,12 @@ export class ElementHandle {
 
     // Build right-half group with copied options. A caption is one text for
     // the word it was written on, not a style both halves share: it stays
-    // with the first half, and the count of words it is written for with it.
+    // with the first half, and everything written for it (the count of words
+    // it spans, its place, its size and its color) with it.
     const rightGroup = { glyphs: rightGlyphs };
     if (group.options) {
       const copied = { ...group.options };
-      deleteOptionByName(copied, 'caption');
-      deleteOptionByName(copied, 'caption-span');
+      for (const key of CAPTION_OPTION_KEYS) deleteOptionByName(copied, key);
       if (Object.keys(copied).length > 0 || Object.keys(group.options).length === 0) rightGroup.options = copied;
     }
 

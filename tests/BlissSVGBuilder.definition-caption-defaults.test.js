@@ -1,6 +1,7 @@
 /**
- * Pins that a definition's `defaultOptions` cannot hold a caption or the count
- * of words a caption is written for. A definition says what a character is,
+ * Pins that a definition's `defaultOptions` cannot hold a caption, the count
+ * of words a caption is written for, or any of the five options that place and
+ * style a caption. A definition says what a character is,
  * and a caption belongs to a word, so as a default it would stand on every use
  * of the definition where nothing draws it. `define()` reports one in `errors`
  * and registers nothing; `patchDefinition()` throws and changes nothing.
@@ -9,6 +10,9 @@
  * - `caption`, `captionSpan` and `caption-span` on each define path (glyph,
  *   shape, external glyph, bare alias, word alias) and through
  *   `patchDefinition()`, named as typed.
+ * - The five that place and style a caption (`captionPosition`,
+ *   `captionOffset`, `captionFallback`, `captionSize`, `captionColor`), in
+ *   both spellings, on each define path and through `patchDefinition()`.
  * - A whitespace-padded spelling, which is the same key at the next boundary.
  * - What the refusal says, word for word.
  * - What must not change: a caption written in a definition's code string, as
@@ -29,6 +33,16 @@ import { BlissSVGBuilder } from '../src/index.js';
 
 const CAPTION_KEYS = ['caption', 'captionSpan', 'caption-span'];
 
+// The five that place and style a caption, in both spellings, each with a
+// value the key takes, so nothing but its place can be what is refused.
+const PLACEMENT_DEFAULTS = [
+  ['captionPosition', 'top'], ['caption-position', 'top'],
+  ['captionOffset', -2], ['caption-offset', -2],
+  ['captionFallback', 'stay'], ['caption-fallback', 'stay'],
+  ['captionSize', 4], ['caption-size', 4],
+  ['captionColor', 'red'], ['caption-color', 'red'],
+];
+
 const DEFINE_PATHS = [
   ['glyph', { type: 'glyph', codeString: 'B291' }],
   ['shape', { type: 'shape', codeString: 'HL8;VL8' }],
@@ -41,6 +55,9 @@ const DEFINE_PATHS = [
 // read `skipped` instead of its own result.
 const REFUSAL_MATRIX = DEFINE_PATHS.flatMap(([path, definition], p) =>
   CAPTION_KEYS.map((key, k) => [key, path, definition, `DCD${p}${k}`]));
+
+const PLACEMENT_MATRIX = DEFINE_PATHS.flatMap(([path, definition], p) =>
+  PLACEMENT_DEFAULTS.map(([key, value], k) => [key, path, definition, value, `DCDV${p}${k}`]));
 
 const registered = [];
 const defineKept = (definitions) => {
@@ -88,6 +105,41 @@ describe('BlissSVGBuilder definition caption defaults', () => {
       const result = BlissSVGBuilder.define({ DCDMIX: { codeString: 'B291', defaultOptions: { color: 'red', caption: 'hi' } } });
       expect(result.errors).toHaveLength(1);
       expect(BlissSVGBuilder.isDefined('DCDMIX')).toBe(false);
+    });
+  });
+
+  describe('when a definition declares an option that places or styles a caption in defaultOptions', () => {
+    it.each(PLACEMENT_MATRIX)('refuses %s on the %s path, naming it as typed', (key, _path, definition, value, code) => {
+      const result = BlissSVGBuilder.define({ [code]: { ...definition, defaultOptions: { [key]: value } } });
+      expect(result.errors).toHaveLength(1);
+      expect(result.errors[0]).toContain(`the caption option "${key}"`);
+      expect(result.defined).toEqual([]);
+      expect(BlissSVGBuilder.isDefined(code)).toBe(false);
+    });
+
+    it.each(PLACEMENT_DEFAULTS.map(([key, value], k) => [key, value, `DCDVP${k}`]))(
+      'refuses %s through patchDefinition(), changing nothing',
+      (key, value, code) => {
+        defineKept({ [code]: { type: 'glyph', codeString: 'B291', defaultOptions: { color: 'red' } } });
+        expect(() => BlissSVGBuilder.patchDefinition(code, { defaultOptions: { [key]: value } }))
+          .toThrow(`the caption option "${key}"`);
+        expect(BlissSVGBuilder.getDefinition(code).defaultOptions).toEqual({ color: 'red' });
+      },
+    );
+
+    it('sends the key to the word in its bracket spelling', () => {
+      const { errors } = BlissSVGBuilder.define({ DCDVMSG: { type: 'glyph', codeString: 'B291', defaultOptions: { captionSize: 4 } } });
+      expect(errors).toEqual([
+        '"DCDVMSG": define("DCDVMSG"): defaultOptions cannot include the caption option "captionSize"; a caption belongs to a word, not to a character, so no use of the definition would act on it. Set it on the word where the code is used instead ([caption-size=...]|).',
+      ]);
+    });
+
+    it('still registers a definition whose code string writes one, and reports it where it is used', () => {
+      const result = defineKept({ DCDVCS: { codeString: '[caption-size=4]B291' } });
+      expect(result.errors).toEqual([]);
+      const builder = new BlissSVGBuilder('DCDVCS');
+      expect(builder.toString()).toBe('[caption-size=4]>B291');
+      expect(builder.warnings.map((warning) => [warning.code, warning.source])).toEqual([['MISPLACED_CAPTION', 'caption-size=4']]);
     });
   });
 

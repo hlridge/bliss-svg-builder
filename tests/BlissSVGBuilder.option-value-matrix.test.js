@@ -107,7 +107,16 @@ const ELEMENT_SCOPE_KEYS = GATED_KEYS.filter((key) => !GLOBAL_ONLY_OPTION_KEYS.h
 // with the rest, but it has no zero to accept and moves nothing in the picture
 // by itself; its own boundary is pinned in
 // `BlissSVGBuilder.caption-storage.test.js`.
-const isMeasure = (key) => NUMERIC_OPTION_POLICY.get(key).kind !== 'count';
+//
+// A caption's offset and size measure a caption, and no caption is drawn yet,
+// so neither moves anything in the picture and the rows that need a key to
+// draw cannot be written on them. They are refused by the same gate, so the
+// refusal rows sweep them, and their own boundaries are pinned in
+// `BlissSVGBuilder.caption-options.test.js`. The last of the legal-value rows
+// fails the day either starts to draw, which is the day it joins the measured
+// rows.
+const NOT_DRAWN_YET = ['caption-offset', 'caption-size'];
+const isMeasure = (key) => NUMERIC_OPTION_POLICY.get(key).kind !== 'count' && !NOT_DRAWN_YET.includes(key);
 const MEASURE_KEYS = GATED_KEYS.filter(isMeasure);
 const ELEMENT_SCOPE_MEASURE_KEYS = ELEMENT_SCOPE_KEYS.filter(isMeasure);
 
@@ -263,7 +272,7 @@ describe('BlissSVGBuilder option value matrix', () => {
   // the source turns both sets red at once (hand-applied 2026-09-17).
   describe('when a negative value is written on a gated key', () => {
     const lengths = GATED_KEYS.filter((key) => NUMERIC_OPTION_POLICY.get(key).kind === 'length');
-    const offsets = GATED_KEYS.filter((key) => NUMERIC_OPTION_POLICY.get(key).kind === 'offset');
+    const offsets = MEASURE_KEYS.filter((key) => NUMERIC_OPTION_POLICY.get(key).kind === 'offset');
 
     it.each(lengths)('%s refuses it on every surface, because a length cannot be negative', (key) => {
       expect(across(COMPOSITION_SURFACES, key, NEGATIVE)).toEqual(
@@ -329,6 +338,13 @@ describe('BlissSVGBuilder option value matrix', () => {
       const at = (value) => new BlissSVGBuilder(carrier.code, { ...carrier.js, [key]: value });
       expect(at(low).warnings).toEqual([]);
       expect(at(low).svgCode).not.toBe(at(high).svgCode);
+    });
+
+    it.each(NOT_DRAWN_YET)('%s moves nothing in a captioned picture, because no caption is drawn yet', (key) => {
+      // note: meant to fail the day a caption draws. The key then leaves
+      // NOT_DRAWN_YET and gets a carrier, so the measured rows cover it.
+      const at = (value) => new BlissSVGBuilder('B313{hi}', { [key]: value }).svgCode;
+      expect(at(2)).toBe(at(5));
     });
   });
 

@@ -9,9 +9,11 @@ import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
  * Covers:
  * - `setOptions`, `removeOptions` and `clearOptions` with a caption on a word,
  *   and a caption set on a character or a part (kept and reported).
- * - `splitAt`: the caption and its count stay with the first half.
+ * - `splitAt`: the caption and everything written for it (its count, its
+ *   place, its size and its color) stay with the first half.
  * - `mergeWithNext`: the first word's caption wins and the second's is
- *   reported; a caption only the second word has is kept, with its count.
+ *   reported; a caption only the second word has is kept, with everything
+ *   written for it.
  * - The builder's `merge()`: word captions travel in with their words.
  * - A code that writes a whole word (`addGroup`, `insertGroup`,
  *   `replaceGroup`): its block is that word's caption.
@@ -32,6 +34,15 @@ const captionReports = (builder) => builder.warnings
   .filter((warning) => warning.code.includes('CAPTION'))
   .map((warning) => [warning.code, warning.source]);
 const wordOptions = (builder) => builder.toJSON().groups.map((group) => group.options);
+
+// The five options that place and style a caption, each with a value it takes.
+const PLACEMENT_OPTIONS = [
+  ['caption-position', 'top'],
+  ['caption-offset', '-2'],
+  ['caption-fallback', 'stay'],
+  ['caption-size', '4'],
+  ['caption-color', 'red'],
+];
 
 const CHARACTER_METHODS = [
   ['group(0).addGlyph', (builder, code) => builder.group(0).addGlyph(code), 'B313/[caption=yo]B291'],
@@ -122,6 +133,19 @@ describe('ElementHandle captions', () => {
       expect(wordOptions(builder)).toEqual([{}, undefined, {}]);
     });
 
+    it.each(PLACEMENT_OPTIONS)('leaves %s with the first half, where the caption stays', (key, value) => {
+      const builder = new BlissSVGBuilder(`[color=red;${key}=${value}]|B313/B291{hi}`);
+      builder.group(0).splitAt(1);
+      expect(builder.toString()).toBe(`[color=red;${key}=${value}]|B313{hi}//[color=red]|B291`);
+    });
+
+    it.each(PLACEMENT_OPTIONS)('leaves %s on the first half where the word has no caption', (key, value) => {
+      const builder = new BlissSVGBuilder(`[${key}=${value}]|B313/B291`);
+      builder.group(0).splitAt(1);
+      expect(builder.toString()).toBe(`[${key}=${value}]|B313//B291`);
+      expect(wordOptions(builder)[2]).toBeUndefined();
+    });
+
     it('reports nothing for the split', () => {
       const builder = new BlissSVGBuilder({ groups: [{ options: { caption: 'hi' }, glyphs: [{ parts: [{ codeName: 'B313' }] }, { parts: [{ codeName: 'B291' }] }] }] });
       builder.group(0).splitAt(1);
@@ -156,6 +180,42 @@ describe('ElementHandle captions', () => {
       const builder = new BlissSVGBuilder('[caption-span=3]|B313//B291{b}//B513');
       builder.group(0).mergeWithNext();
       expect(builder.toString()).toBe('B313/B291{b}//B513');
+    });
+
+    it.each(PLACEMENT_OPTIONS)('takes %s from the word the caption comes from', (key, value) => {
+      const builder = new BlissSVGBuilder(`[color=red]|B313//[color=blue;${key}=${value}]|B291{b}`);
+      builder.group(0).mergeWithNext();
+      expect(builder.toString()).toBe(`[color=red;${key}=${value}]|B313/B291{b}`);
+      expect(captionReports(builder)).toEqual([]);
+    });
+
+    it.each(PLACEMENT_OPTIONS)('does not keep the first word\'s %s for a caption the second word gives',(key, value) => {
+      // note: what a word writes for a caption is for the caption written on
+      // it, so it does not style a caption that arrives from another word
+      const builder = new BlissSVGBuilder(`[color=red;${key}=${value}]|B313//B291{b}`);
+      builder.group(0).mergeWithNext();
+      expect(builder.toString()).toBe('[color=red]|B313/B291{b}');
+    });
+
+    it.each(PLACEMENT_OPTIONS)('keeps the first word\'s %s with its caption, and leaves the second word\'s out',(key, value) => {
+      const other = { top: 'bottom', '-2': '3', stay: 'push', 4: '6', red: 'blue' }[value];
+      const builder = new BlissSVGBuilder(`[${key}=${value}]|B313{a}//[${key}=${other}]|B291{b}`);
+      builder.group(0).mergeWithNext();
+      expect(builder.toString()).toBe(`[${key}=${value}]|B313/B291{a}`);
+      expect(captionReports(builder)).toEqual([['MULTIPLE_CAPTIONS', 'caption=b']]);
+    });
+
+    it.each(PLACEMENT_OPTIONS)('keeps the first word\'s %s where neither word has a caption',(key, value) => {
+      const builder = new BlissSVGBuilder(`[${key}=${value}]|B313//B291`);
+      builder.group(0).mergeWithNext();
+      expect(builder.toString()).toBe(`[${key}=${value}]|B313/B291`);
+    });
+
+    it('moves every caption key together, in one order', () => {
+      const builder = new BlissSVGBuilder('[caption-size=3;caption-color=red]|B313//[caption-color=blue;caption-position=top;caption-span=2]|B291{b}//B513');
+      builder.group(0).mergeWithNext();
+      expect(wordOptions(builder)[0]).toEqual({ caption: 'b', captionSpan: '2', captionPosition: 'top', captionColor: 'blue' });
+      expect(Object.keys(wordOptions(builder)[0])).toEqual(['caption', 'captionSpan', 'captionPosition', 'captionColor']);
     });
 
     it('keeps a caption only the first word has, without a report', () => {

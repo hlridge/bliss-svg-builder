@@ -842,28 +842,32 @@ class BlissSVGBuilder {
       processed.svgTitle = escapeHtml(rawOptions['svg-title']);
     }
 
-    // The caption and the count of words it spans: judged here, computed
-    // nowhere. Neither enters the computed bag, which is handed down from an
-    // element to everything inside it, and a caption is never a default for
-    // what stands below it: the picture's caption is the whole line's and not
-    // each word's. Whoever lays a caption out reads it from the element it was
-    // written on.
-    if ('caption-span' in rawOptions) {
-      const refusal = judgeNumericOptionValue('caption-span', rawOptions['caption-span']);
+    // The caption keys: judged here, computed nowhere. None enters the
+    // computed bag, which is handed down from an element to everything inside
+    // it, and nothing of a caption is a default for what stands below it: the
+    // picture's caption is the whole line's and not each word's, and a word's
+    // caption size is not its characters'. Whoever lays a caption out reads
+    // each key from the element it was written on. The caption's text and its
+    // color are text options, judged by the sweep above.
+    for (const key of ['caption-span', 'caption-offset', 'caption-size']) {
+      if (!(key in rawOptions)) continue;
+      const refusal = judgeNumericOptionValue(key, rawOptions[key]);
       if (refusal) this.#warnings.push(refusal);
     }
 
-    // The keyword options, `background-area` and `link-area`, processed under
-    // their programmatic names (`backgroundArea`, `linkArea`). A value that is
-    // not one of the option's words is refused and reported, and the option
-    // keeps the value it would have had without it. Read from the registry, so
-    // an option added there is judged the day it lands rather than ignored in
-    // silence; never escaped, since an honoured value is one of its words.
+    // The keyword options, processed under their programmatic names
+    // (`backgroundArea`, `linkArea`). A value that is not one of the option's
+    // words is refused and reported, and the option keeps the value it would
+    // have had without it. Read from the registry, so an option added there
+    // is judged the day it lands rather than ignored in silence; never
+    // escaped, since an honoured value is one of its words. A caption's two
+    // (`caption-position`, `caption-fallback`) are judged with the rest and,
+    // like every caption key, computed nowhere.
     for (const key of KEYWORD_OPTION_VALUES.keys()) {
       if (!(key in rawOptions)) continue;
       const refusal = judgeKeywordOptionValue(key, rawOptions[key]);
       if (refusal) this.#warnings.push(refusal);
-      else processed[programmaticOptionKey(key)] = rawOptions[key];
+      else if (!Object.hasOwn(BlissSVGBuilder.#CAPTION_KEY_HOMES, key)) processed[programmaticOptionKey(key)] = rawOptions[key];
     }
 
     // The paddings, how far a word's, character's or part's background or link
@@ -1036,10 +1040,22 @@ class BlissSVGBuilder {
 
   // Where each caption key is at home: a caption belongs to a word, or to the
   // whole picture as the caption of the whole line; the count of words it spans
-  // belongs to the word its caption is written on.
+  // belongs to the word its caption is written on. The five that place and
+  // style a caption are at home where a caption is: on a word, for the caption
+  // written there, and on the whole picture, for every caption of the line.
+  static #CAPTION_VALUE_HOME = Object.freeze({
+    levels: ['group', 'global'],
+    outcome: 'not acted on',
+    reason: 'it is for a caption, and a caption belongs to a word, or to the whole picture',
+  });
   static #CAPTION_KEY_HOMES = Object.freeze({
     caption: { levels: ['group', 'global'], outcome: 'not drawn', reason: 'a caption belongs to a word, or to the whole picture' },
     'caption-span': { levels: ['group'], outcome: 'not acted on', reason: 'it counts words from the word its caption is written on' },
+    'caption-position': BlissSVGBuilder.#CAPTION_VALUE_HOME,
+    'caption-offset': BlissSVGBuilder.#CAPTION_VALUE_HOME,
+    'caption-fallback': BlissSVGBuilder.#CAPTION_VALUE_HOME,
+    'caption-size': BlissSVGBuilder.#CAPTION_VALUE_HOME,
+    'caption-color': BlissSVGBuilder.#CAPTION_VALUE_HOME,
   });
 
   // Reports a caption key written where no caption is laid out. The key is
@@ -1052,7 +1068,7 @@ class BlissSVGBuilder {
     for (const [key, home] of Object.entries(BlissSVGBuilder.#CAPTION_KEY_HOMES)) {
       if (!Object.hasOwn(node.options, key)) continue;
       const value = node.options[key];
-      if (judgeNumericOptionValue(key, value) ?? judgeTextOptionValue(key, value)) continue;
+      if (judgeNumericOptionValue(key, value) ?? judgeTextOptionValue(key, value) ?? judgeKeywordOptionValue(key, value)) continue;
       const written = `${key}=${textOfValue(value)}`;
       if (key === 'caption') this.#reportLineBreak(textOfValue(value), written, 'a caption');
       // A word that holds no character has nothing a caption can be drawn

@@ -76,6 +76,7 @@ describe('BlissSVGBuilder bare text option', () => {
       ['grid-minor-color', '[grid;grid-minor-color]||B313', '[grid]||B313'],
       ['grid-sky-color', '[grid;grid-sky-color]||B313', '[grid]||B313'],
       ['grid-earth-color', '[grid;grid-earth-color]||B313', '[grid]||B313'],
+      ['caption-color', '[caption-color]||B313', 'B313'],
     ])('refuses a bare %s, written as %s, and draws it as %s', (key, input, unwritten) => {
       // regression: each wrote `"true"` as a paint (stroke="true", fill="true")
       // with nothing said; the grid ones once the grid was drawn
@@ -202,8 +203,8 @@ describe('BlissSVGBuilder bare text option', () => {
       // here and its refusal's wording is pinned above: asked for "a text
       // value" when it needs a color, it would give the wrong advice in silence.
       expect([...BARE_REFUSED].sort()).toEqual([
-        'background', 'background-bottom', 'background-mid', 'background-top', 'caption', 'color',
-        'grid-color', 'grid-earth-color', 'grid-major-color', 'grid-medium-color',
+        'background', 'background-bottom', 'background-mid', 'background-top', 'caption',
+        'caption-color', 'color', 'grid-color', 'grid-earth-color', 'grid-major-color', 'grid-medium-color',
         'grid-minor-color', 'grid-sky-color', 'svg-desc', 'svg-title', 'text',
       ]);
     });

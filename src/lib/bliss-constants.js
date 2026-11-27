@@ -29,7 +29,20 @@ export const KNOWN_OPTION_KEYS = new Set([
   'background-area', 'link-area', 'background-padding', 'link-padding',
   'text', 'svg-desc', 'svg-title', 'svg-height', 'error-placeholder',
   'caption', 'caption-span',
+  'caption-position', 'caption-offset', 'caption-fallback', 'caption-size', 'caption-color',
   'key'
+]);
+
+/**
+ * Every option that belongs to a caption, in the spelling a bracket carries:
+ * the caption, the count of words it is written for, and the five that place
+ * and style it. A caption and what is written for it are one thing, so the
+ * calls that move a caption from one word to another move all of these
+ * together (`optionsWithFirstCaption`, a handle's `splitAt`).
+ */
+export const CAPTION_OPTION_KEYS = Object.freeze([
+  'caption', 'caption-span',
+  'caption-position', 'caption-offset', 'caption-fallback', 'caption-size', 'caption-color',
 ]);
 
 /**
@@ -616,9 +629,10 @@ export const removeElementOption = (node, key) => {
 /**
  * The options of a word that takes in the words after it, as far as the
  * caption goes: its own, with the caption of the first of the words that has
- * one. A caption and the count of words it spans are one thing, so both come
- * from the same word: where a later word gives the caption, the count is that
- * word's, and none where that word has none.
+ * one. A caption and what is written for it are one thing (the count of words
+ * it spans, where it stands, its size and its color), so all of it comes from
+ * the same word: where a later word gives the caption, every caption key is
+ * that word's, and one that word does not write is not taken from the first.
  *
  * @param {object|undefined} options - the first word's options, as stored
  * @param {Array<object|undefined>} later - the later words' options, in order
@@ -627,9 +641,11 @@ export const removeElementOption = (node, key) => {
 export const optionsWithFirstCaption = (options, later) => {
   const captioned = [options, ...later].find((bag) => bag !== undefined && Object.hasOwn(bag, 'caption'));
   if (captioned === undefined || captioned === options) return options;
-  const { 'caption-span': _count, ...merged } = options ?? {};
-  merged.caption = captioned.caption;
-  if (Object.hasOwn(captioned, 'caption-span')) merged['caption-span'] = captioned['caption-span'];
+  const merged = { ...options };
+  for (const key of CAPTION_OPTION_KEYS) {
+    delete merged[key];
+    if (Object.hasOwn(captioned, key)) merged[key] = captioned[key];
+  }
   return merged;
 };
 
@@ -1150,7 +1166,8 @@ export const WARNING_CODES = Object.freeze({
  * may be negative and means something there: a negative margin or crop pushes
  * the viewBox out instead of pulling it in, and the viewBox floors its
  * dimensions at 0 anyway. A COUNT says how many, so it is a whole number, 1 or
- * more.
+ * more. A SIZE is how large something is drawn, and nothing is drawn at 0, so
+ * it is a number above 0.
  *
  * `noun` is how the warning names the thing that kept its old value, so the
  * message describes an outcome the author can see rather than an internal key.
@@ -1166,7 +1183,7 @@ export const WARNING_CODES = Object.freeze({
  * an empty warnings array. Honour the value or refuse it; never substitute one
  * quietly.
  *
- * These 30 are exactly the numeric members of KNOWN_OPTION_KEYS. The two
+ * These 32 are exactly the numeric members of KNOWN_OPTION_KEYS. The two
  * numeric options NOT here are `relative-kerning` and `absolute-kerning`, which
  * are absent from that set as well (the parser promotes them rather than
  * dispatching on them) and carry their own gate, MALFORMED_KERNING_VALUE. They
@@ -1203,6 +1220,8 @@ export const NUMERIC_OPTION_POLICY = new Map([
   ['link-padding',             { kind: 'length', noun: 'padding',  fallback: 'whatever is inherited, else the area default in bliss-element.js' }],
   ['svg-height',              { kind: 'length', noun: 'height',   fallback: 'six times the viewBox height, in #svgCode' }],
   ['caption-span',            { kind: 'count',  noun: 'caption span', fallback: '1: the caption belongs to its own word alone' }],
+  ['caption-offset',          { kind: 'offset', noun: 'caption offset', fallback: "the picture's, else 0" }],
+  ['caption-size',            { kind: 'size',   noun: 'caption size', fallback: "the picture's, else CAPTION_DEFAULT_SIZE" }],
 ]);
 
 /**
@@ -1406,6 +1425,15 @@ export const judgeNumericOptionValue = (key, rawValue) => {
       source,
     };
   }
+  // A size is refused at 0 as well as below it, where a length is honoured:
+  // a padding of 0 hugs what it surrounds, and a text of size 0 is not there.
+  if (policy.kind === 'size' && written <= 0) {
+    return {
+      code: WARNING_CODES.OUT_OF_RANGE_OPTION_VALUE,
+      message: `"${key}" cannot be ${written}, because a ${policy.noun} is a number above 0, ${tail}`,
+      source,
+    };
+  }
   return null;
 };
 
@@ -1434,7 +1462,8 @@ export const TEXT_OPTION_KEYS = new Set(
 
 /**
  * The text options whose value is a paint: the symbol's color, the background
- * and its three zones, and the grid lines. Listed only so a refusal can say
+ * and its three zones, the grid lines, and a caption's color. Listed only so
+ * a refusal can say
  * what one of them needs; a text option missing from it is refused all the
  * same, asked for "a text value" instead of "a color".
  */
@@ -1442,6 +1471,7 @@ const COLOR_OPTION_KEYS = new Set([
   'color', 'background', 'background-top', 'background-mid', 'background-bottom',
   'grid-color', 'grid-major-color', 'grid-medium-color', 'grid-minor-color',
   'grid-sky-color', 'grid-earth-color',
+  'caption-color',
 ]);
 
 /**
@@ -1557,6 +1587,8 @@ export const judgeTextOptionValue = (key, rawValue) => {
 export const KEYWORD_OPTION_VALUES = new Map([
   ['background-area', ['box', 'ink']],
   ['link-area', ['box', 'ink']],
+  ['caption-position', ['bottom', 'top']],
+  ['caption-fallback', ['push', 'stay']],
 ]);
 
 /**
@@ -2127,3 +2159,43 @@ export const TEXT_PART_CODE = '\uFDD0TEXT';
  * effectiveBounds estimation only.
  */
 export const APPROX_GLYPH_MIN_Y = 11;
+
+/**
+ * The size text is drawn at, in grid units per em: the built-in letters' own
+ * (the font's 2048 units per em over the divisor their outlines are stored
+ * with). One number for every way a text is drawn, so the same word is the
+ * same size whichever of them draws it.
+ */
+export const TEXT_EM_SIZE = 2048 / 356;
+
+/**
+ * The top a run of text reports, whatever its letters: the y the tallest
+ * letters reach. A text reports the same height on every device, so it is a
+ * constant and not measured from the letters drawn.
+ */
+export const TEXT_BOX_TOP = 11;
+
+/**
+ * The size a caption is drawn at where none is written, in grid units per em.
+ */
+export const CAPTION_DEFAULT_SIZE = 3.4;
+
+/**
+ * The clear distance before each row of captions: between the symbols and the
+ * first row, and between one row and the next.
+ */
+export const CAPTION_DISTANCE = 0.75;
+
+/**
+ * Where a caption that is in the way of its symbols is pushed to: `band-edge`
+ * is the edge of the band the picture keeps, as if no offset were written.
+ */
+export const CAPTION_PUSH_TARGET = 'band-edge';
+
+/**
+ * The room a row of captions takes above and below its baseline, as shares of
+ * the caption's size. A row is sized from the size alone, never from its
+ * letters or the font that draws them, so it is the same on every device.
+ */
+export const CAPTION_ROW_ABOVE = 0.736;
+export const CAPTION_ROW_BELOW = 0.205;

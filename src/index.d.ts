@@ -174,6 +174,29 @@ export interface BlissOptions {
    * number, 1 or more.
    */
   captionSpan?: number;
+  /**
+   * The side of the symbols a caption stands on. Like the four options below
+   * it is written for the whole picture, as the value for every caption of the
+   * line, or on a word, for the caption written on that word. On a character
+   * or a part each of the five is kept and saved, and reported with
+   * `MISPLACED_CAPTION`. A value the option does not take is kept in a save
+   * and reported each time it is read.
+   */
+  captionPosition?: 'bottom' | 'top';
+  /**
+   * How far a caption stands from the edge of the band the picture keeps:
+   * 0 is just outside it, and a negative number is toward the symbols.
+   */
+  captionOffset?: number;
+  /**
+   * What a caption does where a negative `captionOffset` puts it in the way
+   * of its symbols: `push` moves it outward, `stay` leaves it over the lines.
+   */
+  captionFallback?: 'push' | 'stay';
+  /** The size a caption is drawn at, in grid units: a number above 0. */
+  captionSize?: number;
+  /** The color a caption is drawn in. */
+  captionColor?: string;
 
   // Error handling
   errorPlaceholder?: boolean;
@@ -824,10 +847,11 @@ export interface GlyphDefinition {
    *   `y`), kerning (`relativeKerning`, `absoluteKerning`, in either spelling)
    *   or `key`. A definition says what a character is, so write these where
    *   the code is used.
-   * - A caption key: `caption` or `captionSpan` (in either spelling). A
-   *   caption belongs to a word, so write it on the word where the code is
-   *   used. This one is refused in `defaultOptions` only: a caption written
-   *   in a `codeString` is read as in any input.
+   * - A caption key: `caption`, `captionSpan`, `captionPosition`,
+   *   `captionOffset`, `captionFallback`, `captionSize` or `captionColor` (in
+   *   either spelling). A caption belongs to a word, so write it on the word
+   *   where the code is used. These are refused in `defaultOptions` only: a
+   *   caption key written in a `codeString` is read as in any input.
    *
    * `define()` reports a violation in its `errors` result, and
    * `patchDefinition()` throws.
