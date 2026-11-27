@@ -813,7 +813,7 @@ export interface GlyphDefinition {
    * `removeOptions()`, and a save that keeps the name does not write them.
    *
    * Keys must be well-formed option names (letters, digits, hyphens; names
-   * beginning with `on` are rejected, as for any attribute), and two kinds of
+   * beginning with `on` are rejected, as for any attribute), and three kinds of
    * key are refused:
    * - One that acts on the whole SVG: a global-only (builder-canvas) key such
    *   as `margin` or `grid`, or a target-prefixed key such as `content--fill`
@@ -824,6 +824,10 @@ export interface GlyphDefinition {
    *   `y`), kerning (`relativeKerning`, `absoluteKerning`, in either spelling)
    *   or `key`. A definition says what a character is, so write these where
    *   the code is used.
+   * - A caption key: `caption` or `captionSpan` (in either spelling). A
+   *   caption belongs to a word, so write it on the word where the code is
+   *   used. This one is refused in `defaultOptions` only: a caption written
+   *   in a `codeString` is read as in any input.
    *
    * `define()` reports a violation in its `errors` result, and
    * `patchDefinition()` throws.

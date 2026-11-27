@@ -5992,6 +5992,8 @@ class BlissSVGBuilder {
   //   misplaced bracket where it stood as a part, and a position beat the
   //   coordinate the author wrote at the use site.
   // - `key` identifies one element, so as a default every use claims the same.
+  // - A caption belongs to a word, so as a default it would stand on every use
+  //   of the definition, where nothing draws it.
   // Refused at the source, like the codeString guards, in the spelling the
   // caller typed. The translation to the stored spelling runs after this guard,
   // so a canvas key is checked in both spellings and a use-site key by the name
@@ -5999,8 +6001,11 @@ class BlissSVGBuilder {
   //
   // `subject` names where the options were written: `defaultOptions`, or the
   // character bracket leading a code string, which is the definition's own
-  // options too and so is judged by this same guard.
-  static #assertDefaultOptionsDescribeTheCharacter(callName, code, defaultOptions, subject = 'defaultOptions') {
+  // options too and so is judged by this same guard. A caption is the one
+  // difference between the two (`inCodeString`): a code string is read as any
+  // input is, and there a caption written on a character, in a bracket or as
+  // a block, is kept and reported at each build, so it is not refused.
+  static #assertDefaultOptionsDescribeTheCharacter(callName, code, defaultOptions, subject = 'defaultOptions', inCodeString = false) {
     for (const key of Object.keys(defaultOptions)) {
       // Trim before matching: the serializer emits a padded key as
       // '[ margin=2]' and #parseOptions reads that as plain 'margin', so a
@@ -6049,6 +6054,9 @@ class BlissSVGBuilder {
       if (stored === 'key') {
         throw new Error(`${callName}("${code}"): ${subject} cannot include "${key}"; a key identifies one element, so every use of the definition would share it. Set it on the element where the code is used instead.`);
       }
+      if (!inCodeString && Object.hasOwn(BlissSVGBuilder.#CAPTION_KEY_HOMES, stored)) {
+        throw new Error(`${callName}("${code}"): ${subject} cannot include the caption option "${key}"; a caption belongs to a word, not to a character, so no use of the definition would act on it. Set it on the word where the code is used instead ([${stored}=...]|).`);
+      }
     }
   }
 
@@ -6061,7 +6069,7 @@ class BlissSVGBuilder {
     const written = BlissParser.ownBracketEntries(codeString);
     if (!written) return;
     BlissSVGBuilder.#assertDefaultOptionsDescribeTheCharacter(
-      callName, code, Object.fromEntries(written), 'the character bracket leading its codeString');
+      callName, code, Object.fromEntries(written), 'the character bracket leading its codeString', true);
   }
 
   static #defineGlyph(code, definition, codeString, options = {}, warnings) {
