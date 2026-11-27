@@ -183,6 +183,13 @@ describe('placeCaptions', () => {
       expect(place({ band, position: 'top', offset: -1, words: [crossing] }).words[0].backup).toBe('push');
     });
 
+    it('cuts a part that crosses the bottom edge of the band to the band', () => {
+      const band = { top: 0, bottom: 16 };
+      const crossing = { left: 0, right: 8, boxes: [{ minY: 8, maxY: 18 }], caption: { span: 1 } };
+      expect(place({ band, offset: 0, words: [crossing] }).words[0].backup).toBeNull();
+      expect(place({ band, offset: -1, words: [crossing] }).words[0].backup).toBe('push');
+    });
+
     it('leaves out a part wholly under the band at the bottom', () => {
       const band = { top: 0, bottom: 16 };
       const tailed = { left: 0, right: 8, boxes: [{ minY: 8, maxY: 14 }, { minY: 16, maxY: 18 }], caption: { span: 1 } };

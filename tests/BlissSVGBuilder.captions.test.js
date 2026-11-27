@@ -94,6 +94,10 @@ describe('BlissSVGBuilder captions', () => {
       expect(viewBoxOf(svgOf('[caption-offset=-4]||B313{hi}'))).toBe('-0.75 -0.75 9.5 21.5');
     });
 
+    it('leaves the box alone when the offset puts a row at the top inside the band', () => {
+      expect(viewBoxOf(svgOf('[caption-position=top;caption-offset=-4]||B313{hi}'))).toBe('-0.75 -0.75 9.5 21.5');
+    });
+
     it('grows the box by the part of a row that lies outside the band', () => {
       expect(viewBoxOf(svgOf('[caption-offset=-2]||B313{hi}'))).toBe('-0.75 -0.75 9.5 23.4494');
     });
@@ -286,6 +290,7 @@ describe('BlissSVGBuilder captions', () => {
     it('draws the whole-line caption in the picture\'s caption color, else the picture\'s color', () => {
       expect(captionsOf(svgOf('[caption=hi;caption-color=green;color=red]||B313'))[0].fill).toBe('green');
       expect(captionsOf(svgOf('[caption=hi;color=red]||[color=blue]|B313'))[0].fill).toBe('red');
+      expect(captionsOf(svgOf('[color=blue]||[color=red]|B313{hi}'))[0].fill).toBe('red');
     });
 
     it('escapes a color for the markup', () => {
@@ -459,6 +464,20 @@ describe('BlissSVGBuilder captions', () => {
 
     it('names a value written on a word once, next to the picture\'s', () => {
       expect(overflowOf('[margin=1e308]||[caption-size=5]|B313{hi}//[caption-size=4]|B291{x}')).toEqual(['margin, caption-size']);
+    });
+
+    it.each([
+      '[caption-size=1.7e308]||B313{ΓΓΓΓΓΓΓΓ}//B291',
+      '[caption-size=1e308;svg-height=100]||B313{aΓ}',
+      '[caption-size=3e307;svg-height=100;crop=auto]||B313{a b}',
+      '[caption-size=1e308;caption=ΓΓ;min-width=40;center;svg-height=10]||',
+      '[crop-left=auto;crop-right=auto]||[caption-size=1.7e308]|B313{hi}',
+    ])('writes no number that is none into the picture of %s', (input) => {
+      expect(new BlissSVGBuilder(input).svgCode).not.toMatch(/NaN|Infinity/);
+    });
+
+    it('reports a letter with no shape once, not once for each size it was laid out at', () => {
+      expect(codesOf('[caption-size=1e308]||B313{Γ}').filter((code) => code === 'MISSING_LETTER_SHAPES')).toHaveLength(1);
     });
 
     it('keeps the value where it was written', () => {

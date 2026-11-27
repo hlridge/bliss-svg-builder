@@ -118,15 +118,13 @@ export function placeCaptions(input) {
     if (shared.length > 0 || lineHere) {
       const counted = lineHere ? words.map((word, index) => index) : shared.flatMap(reachOf);
       const { near, backup } = decide(input.offset, input.fallback, counted);
-      let start = near;
       if (shared.length > 0) {
         const { baseline, outer } = row(near, Math.max(...shared.map((index) => words[index].caption.size ?? input.size)));
         for (const index of shared) placed.words[index] = { baseline, centre: centreOf(index), backup };
         outers.push(outer);
-        start = outer;
       }
       if (lineHere) {
-        const beyond = side.out * Math.max(...[start, ...outers].map((outer) => side.out * outer));
+        const beyond = side.out * Math.max(...[near, ...outers].map((outer) => side.out * outer));
         const { baseline, outer } = row(beyond, input.size);
         placed.line = { baseline, centre: (line.left + line.right) / 2, backup };
         outers.push(outer);

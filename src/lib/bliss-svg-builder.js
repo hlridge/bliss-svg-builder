@@ -1234,9 +1234,9 @@ class BlissSVGBuilder {
       const layout = layoutTextRun(text, size);
       if (measured) this.#reportMissingLetters(layout.missing, written, 'a caption');
       // Path data holds an N or an I only where a number ran past what a
-      // double carries (NaN, Infinity).
-      const unfit = !Number.isFinite(layout.inkRight - layout.inkLeft)
-        || layout.pieces.some((piece) => piece.kind === 'path' && /[NI]/.test(piece.d));
+      // double carries (NaN, Infinity). A run too wide for one needs no test
+      // of its own: the room it asks for makes the picture's width one too.
+      const unfit = layout.pieces.some((piece) => piece.kind === 'path' && /[NI]/.test(piece.d));
       return { layout, size, color, unfit };
     };
 
@@ -1273,6 +1273,27 @@ class BlissSVGBuilder {
     };
   }
 
+  // Gives the line the room this build's captions need sideways: a caption
+  // wider than the words it is written for moves the words after it along,
+  // and one wider than the line widens the picture. The width is that of the
+  // caption's ink at its size.
+  #giveCaptionRooms() {
+    this.#wordStretchCache = null;
+    if (this.#captions === null) return;
+    const { words, line } = this.#captions;
+    const inkWidth = ({ layout }) => layout.inkRight - layout.inkLeft;
+    this.composition.giveRooms({
+      spans: words
+        .map((caption, index) => caption && {
+          from: index,
+          to: Math.min(index + caption.placing.span, words.length) - 1,
+          width: inkWidth(caption),
+        })
+        .filter(Boolean),
+      line: line === null ? undefined : inkWidth(line),
+    });
+  }
+
   // Where each word of the line stands in the element tree, in order: the
   // stretch a caption is centred on, and the box of each of its parts. Read
   // once per build.
@@ -1299,9 +1320,7 @@ class BlissSVGBuilder {
       band,
       ...picture,
       words: stretches.map((stretch, index) => (words[index] ? { ...stretch, caption: words[index].placing } : stretch)),
-      line: stretches.length === 0
-        ? { left: 0, right: this.composition.width }
-        : { left: stretches[0].left, right: stretches[stretches.length - 1].right },
+      line: this.composition.lineSpan,
       lineCaption: line !== null,
     });
     const drawn = [
@@ -2752,7 +2771,7 @@ class BlissSVGBuilder {
     }
 
     this.composition = new BlissElement(blissObj, { sharedOptions: this.#sharedOptions });
-    this.#wordStretchCache = null;
+    this.#giveCaptionRooms();
 
     // The element backgrounds' displacements, now that the tree says which it
     // draws and which keys reach each. One is drawn only where a `background`
@@ -2790,7 +2809,12 @@ class BlissSVGBuilder {
       for (const key of COMPUTED_GEOMETRY_INPUTS) delete this.#processedOptions[key];
       // A caption's size and offset size the picture as those do, and fall
       // back with them: every caption is laid out as if neither was written.
-      if (this.#captions !== null) this.#captions = this.#resolveCaptions(blissObj, false);
+      // Their rooms were given at the sizes just dropped, so the line is
+      // placed again for the ones they have now.
+      if (this.#captions !== null) {
+        this.#captions = this.#resolveCaptions(blissObj, false);
+        this.#giveCaptionRooms();
+      }
       // Whether the drop WORKED is a different question from whether a size
       // option was written, and only the first is any use to the author: a
       // spacing is in `writtenSizeOptions` because it is a value to reduce,

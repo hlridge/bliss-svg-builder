@@ -103,6 +103,8 @@ export class BlissElement {
   #isEmptyGroup
   //#endregion
   #childStartOffset
+  #unroomedX = []; // each word's x as the words alone place it, before any room (root only)
+  #roomSpans = []; // { left, right } of every room given, in the frame the words sit in (root only)
   #parentElement;
   #previousElement;
   #classifiedParts; // Cached result of #classifyParts (level 2 only)
@@ -1047,26 +1049,8 @@ export class BlissElement {
         this.#children.push(child);
       }
       
-      // Calculate indicator overhang for first character
-      const firstCharacter = this.#getFirstCharacterElement();
-      if (firstCharacter && firstCharacter.#classifiedParts) {
-        const { glyphParts, indicatorParts } = firstCharacter.#classifiedParts;
-
-        // Only calculate overhang if we have both glyph parts and indicator parts
-        if (glyphParts.length > 0 && indicatorParts.length > 0 && !firstCharacter.isIndicator) {
-          // Find how far the first indicator's ink (the leftmost in the default
-          // layout) extends left of x=0, the glyph start. Its ink, not its frame:
-          // a compound indicator's parts can start away from its own origin.
-          const indicatorLeftX = indicatorParts[0].#relativeToParentX + indicatorParts[0].#inkStartX;
-          if (indicatorLeftX < 0) {
-            this.#childStartOffset = -indicatorLeftX;
-          }
-        }
-      }
-      this.#relativeToParentX = this.#childStartOffset + (this.#blissObj.x ?? 0);
-      this.#relativeToParentY = this.#blissObj.y ?? 0;
-
-      this.#assignAreas();
+      this.#unroomedX = this.#children.map(group => group.#relativeToParentX);
+      this.#layOutLine();
 
       this.getSvgContent = (x = 0, y = 0) => {
         const childContents = this.#children.map(child =>
@@ -1529,9 +1513,128 @@ export class BlissElement {
     }
   }
 
+  /**
+   * Places the line (root only): gives the rooms asked for, sets the room
+   * the first character's indicator needs left of it, and assigns every
+   * area. Run again for other rooms, it starts from where the words alone
+   * place themselves.
+   */
+  #layOutLine({ spans = [], line } = {}) {
+    this.#children.forEach((group, index) => { group.#relativeToParentX = this.#unroomedX[index]; });
+    this.#childStartOffset = 0;
+    this.#roomSpans = [];
+    const firstGroup = this.#children.find(group => !group.#isEmptyGroup);
+    const unroomedStart = firstGroup?.#relativeToParentX;
+    this.#makeRooms(spans, line);
+
+    // Calculate indicator overhang for first character
+    const firstCharacter = this.#getFirstCharacterElement();
+    if (firstCharacter && firstCharacter.#classifiedParts) {
+      const { glyphParts, indicatorParts } = firstCharacter.#classifiedParts;
+
+      // Only calculate overhang if we have both glyph parts and indicator parts
+      if (glyphParts.length > 0 && indicatorParts.length > 0 && !firstCharacter.isIndicator) {
+        // Find how far the first indicator's ink (the leftmost in the default
+        // layout) extends left of x=0, the glyph start. Its ink, not its frame:
+        // a compound indicator's parts can start away from its own origin.
+        // A room that moved the word in already holds that much of it.
+        const indicatorLeftX = indicatorParts[0].#relativeToParentX + indicatorParts[0].#inkStartX
+          + (firstGroup.#relativeToParentX - unroomedStart);
+        if (indicatorLeftX < 0) {
+          this.#childStartOffset = -indicatorLeftX;
+        }
+      }
+    }
+    this.#relativeToParentX = this.#childStartOffset + (this.#blissObj.x ?? 0);
+    this.#relativeToParentY = this.#blissObj.y ?? 0;
+
+    this.#assignAreas();
+  }
+
+  /**
+   * Moves the words apart for the rooms asked for and keeps where each room
+   * lies (#roomSpans). A room is a stretch of words that must be at least
+   * `width` wide, from the start of its first word to the end of the base
+   * of its last: what it lacks is added half before the first word and half
+   * after the last, so the gap to a neighbour is counted from the room. No
+   * word changes: only where each one starts. `line` is the width the whole
+   * line must have, rooms counted, from its first word to its last; a line
+   * with no word has it from its start.
+   */
+  #makeRooms(spans, line) {
+    const words = this.#children.filter(group => !group.#isSpaceGroup);
+    const endOf = group => group.#relativeToParentX + group.baseGroupWidth;
+    const opening = new Map(spans.map(span => [words[span.from], span]));
+    let shift = 0;
+    let open = null;
+    // In reading order, so the last word of a room still stands where the
+    // words alone placed it when the room is measured.
+    for (const group of this.#children) {
+      const span = opening.get(group);
+      if (span) {
+        const last = words[span.to];
+        const half = Math.max(0, span.width - (endOf(last) - group.#relativeToParentX)) / 2;
+        if (half > 0) {
+          this.#roomSpans.push({ left: group.#relativeToParentX + shift, right: endOf(last) + shift + 2 * half });
+          shift += half;
+          open = { last, half };
+        }
+      }
+      group.#relativeToParentX += shift;
+      if (open?.last === group) {
+        shift += open.half;
+        open = null;
+      }
+    }
+
+    if (line === undefined) return;
+    if (words.length === 0) {
+      if (line > this.width) this.#roomSpans.push({ left: 0, right: line });
+      return;
+    }
+    const left = Math.min(words[0].#relativeToParentX, ...this.#roomSpans.map(room => room.left));
+    const right = Math.max(endOf(words[words.length - 1]), ...this.#roomSpans.map(room => room.right));
+    const half = Math.max(0, line - (right - left)) / 2;
+    if (half > 0) {
+      for (const group of this.#children) group.#relativeToParentX += half;
+      // Every room of a word lies inside this one, so it alone says how far
+      // the line reaches from here on.
+      this.#roomSpans = [{ left, right: right + 2 * half }];
+    }
+  }
+
+  /**
+   * Gives stretches of the line the width something written for them needs
+   * (root only), and places the line again. `spans` lists `{ from, to,
+   * width }`: the words `from` to `to`, counted as the line's words are
+   * (a space is none), are given `width`; no two may share a word. `line`
+   * is the width the whole line is given. See #makeRooms.
+   */
+  giveRooms(rooms) {
+    if (this.#level !== 0) throw new Error('giveRooms can only be called on the root element (level 0)');
+    this.#layOutLine(rooms);
+  }
+
+  /**
+   * The stretch the whole line takes (root only), as { left, right } in the
+   * picture: from the start of its first word, or of that word's room, to the
+   * end of the base of its last, or of its room. A line with no word takes
+   * the whole width.
+   */
+  get lineSpan() {
+    if (this.#level !== 0) throw new Error('lineSpan can only be called on the root element (level 0)');
+    const words = this.#children.filter(group => !group.#isSpaceGroup);
+    if (words.length === 0) return { left: 0, right: this.width };
+    const last = words[words.length - 1];
+    return {
+      left: this.#relativeToParentX + Math.min(words[0].#relativeToParentX, ...this.#roomSpans.map(room => room.left)),
+      right: this.#relativeToParentX + Math.max(last.#relativeToParentX + last.baseGroupWidth, ...this.#roomSpans.map(room => room.right)),
+    };
+  }
+
   get width() {
     if (this.#leafWidth !== undefined) return this.#leafWidth;
-    if (!this.#children || this.#children.length === 0) return 0;
+    if ((!this.#children || this.#children.length === 0) && this.#roomSpans.length === 0) return 0;
 
     // Empty-parts glyphs and content-empty groups contribute no extent
     // (they render nothing and serialization omits them).
@@ -1540,7 +1643,7 @@ export class BlissElement {
       : this.#level === 1
         ? this.#children.filter(child => !child.#isEmptyGlyph)
         : this.#children;
-    if (layoutChildren.length === 0) return 0;
+    if (layoutChildren.length === 0 && this.#roomSpans.length === 0) return 0;
 
     // A character spans its parts' ink, not their frames: a compound
     // indicator whose parts start away from its own origin has a frame that
@@ -1549,7 +1652,7 @@ export class BlissElement {
     // would count that blank.
     const minRelativeX = this.#level === 2
       ? Math.min(...layoutChildren.map(child => child.#relativeToParentX + child.#inkStartX))
-      : Math.min(...layoutChildren.map(child => child.#relativeToParentX));
+      : Math.min(...layoutChildren.map(child => child.#relativeToParentX), ...this.#roomSpans.map(room => room.left));
 
     let maxRelativeXPlusWidth;
     if (this.#level === 1) {
@@ -1564,11 +1667,13 @@ export class BlissElement {
       // their own x when the word space is narrower than the character space.
       // Their own frame does not count, since a space draws nothing. A space
       // that keeps another part (an error placeholder) ends at that part's
-      // ink, as every word does. Only the root's words can hold spaces.
+      // ink, as every word does. Only the root's words can hold spaces. A
+      // room reaches as far as it was given, past the words or not.
       const lastChild = layoutChildren[layoutChildren.length - 1];
-      const trailingSpace = lastChild.#holdsOnlySpaces ? lastChild : null;
+      const trailingSpace = lastChild?.#holdsOnlySpaces ? lastChild : null;
       maxRelativeXPlusWidth = Math.max(...layoutChildren.map(child =>
-        child.#relativeToParentX + (child === trailingSpace ? child.#advanceX : child.width)));
+        child.#relativeToParentX + (child === trailingSpace ? child.#advanceX : child.width)),
+        ...this.#roomSpans.map(room => room.right));
     }
 
     let width;
@@ -1662,17 +1767,22 @@ export class BlissElement {
       // shift the viewBox and clip ink (mirrors baseGroupWidth's
       // empty-glyph exclusion one level down).
       const groups = this.#children.filter(group => !group.#isEmptyGroup);
-      if (groups.length === 0) return 0;
+      // A room counts as the words it was given to do: the line's base
+      // reaches from the first of the two to start to the last to end.
+      const roomLefts = this.#roomSpans.map(room => room.left);
+      const roomRights = this.#roomSpans.map(room => room.right);
+      if (groups.length === 0) return this.#roomSpans.length === 0 ? 0 : Math.max(...roomRights) - Math.min(...roomLefts);
 
       const firstGroup = groups[0];
       const lastGroup = groups[groups.length - 1];
+      const left = Math.min(firstGroup.#relativeToParentX, ...roomLefts);
       if (lastGroup.#holdsOnlySpaces) {
         // A final space ends the box at the end of its advance, as in `width`,
         // and never below 0.
-        return Math.max(0, lastGroup.#relativeToParentX + lastGroup.#advanceX - firstGroup.#relativeToParentX);
+        return Math.max(0, Math.max(lastGroup.#relativeToParentX + lastGroup.#advanceX, ...roomRights) - left);
       }
       const lastGroupBaseWidth = lastGroup.baseGroupWidth;
-      const baseWidth = lastGroup.#relativeToParentX + lastGroupBaseWidth - firstGroup.#relativeToParentX;
+      const baseWidth = Math.max(lastGroup.#relativeToParentX + lastGroupBaseWidth, ...roomRights) - left;
       return baseWidth;
     }
 
