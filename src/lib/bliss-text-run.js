@@ -207,6 +207,49 @@ export function layoutTextRun(text, size, env = {}) {
   return layoutOf(items, descends, [...missing]);
 }
 
+// What a drawer answered, where it is a drawing the layout can use: a path
+// that can be measured and reaches no number a picture cannot carry, and an
+// advance that is a length. Anything else is "cannot draw this text".
+const soundDrawing = (answer) => {
+  if (answer === null || typeof answer !== 'object') return null;
+  const { path, advance } = answer;
+  if (typeof path !== 'string' || !Number.isFinite(advance) || advance < 0) return null;
+  const box = pathInkBounds(path);
+  if (box !== null && !Object.values(box).every(Number.isFinite)) return null;
+  return { path, advance };
+};
+
+/**
+ * A function an app gave to draw text with, made safe to lay a run out with:
+ * whatever it does, the answer is a sound drawing or null. A throw counts as
+ * null, and so does an answer that is no `{ path, advance }` with a path the
+ * layout can measure and an advance that is a length.
+ *
+ * Every answer is remembered by its text and size for as long as the wrap is
+ * kept, so one that is kept for one build asks the function once for a text
+ * however many passes of the build lay it out.
+ *
+ * @param {(text: string, size: number) => unknown} drawer
+ * @returns {(text: string, size: number) => ({path: string, advance: number} | null)}
+ */
+export function guardedTextDrawer(drawer) {
+  const answersBySize = new Map();
+  return (text, size) => {
+    if (!answersBySize.has(size)) answersBySize.set(size, new Map());
+    const answers = answersBySize.get(size);
+    if (!answers.has(text)) {
+      let drawing = null;
+      try {
+        drawing = soundDrawing(drawer(text, size));
+      } catch {
+        // A function that fails, or a path that cannot be read, draws nothing.
+      }
+      answers.set(text, drawing);
+    }
+    return answers.get(text);
+  };
+}
+
 /**
  * The path data of a laid-out run, with the run's origin at `left` and its
  * baseline at `baseline`: `letters`, every letter outline, to be filled; and

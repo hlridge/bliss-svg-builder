@@ -1403,7 +1403,7 @@ export class BlissElement {
           // An inline text has no code to look a shape up by: its shape is
           // made from the text it holds.
           : this.#blissObj.codeName === TEXT_PART_CODE
-            ? createTextShape(this.#blissObj.text)
+            ? createTextShape(this.#blissObj.text, this.#sharedOptions.textEnv)
             : blissElementDefinitions[this.#blissObj.codeName];
         const isPredefinedElement = !!elementDefinition && !!elementDefinition.getPath;
         const isCompositeElement = !!this.#blissObj.parts && this.#blissObj.parts.length > 0;

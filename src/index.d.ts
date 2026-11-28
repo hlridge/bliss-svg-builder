@@ -1109,6 +1109,13 @@ export interface BlissJSON {
  * - It answers one {@link TextRunDrawing} for the whole run, or `null` for
  *   "cannot draw this text". It never answers a box or another stand-in of
  *   its own for a letter it does not have.
+ * - It is asked for a text the built-in letters cannot draw whole, in an
+ *   inline text and in a caption: first for the whole text and then, where
+ *   it answers `null`, for each letter with no built-in shape. It is asked
+ *   once for a text at a size while one picture is built.
+ * - A function that throws, or answers anything but a {@link TextRunDrawing},
+ *   is read as answering `null`: building a picture never throws what the
+ *   function throws.
  */
 export type TextDrawer = (text: string, size: number) => TextRunDrawing | null;
 

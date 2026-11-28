@@ -13,7 +13,7 @@ import { ElementHandle, assertCodeArg, assertKeyArgs, assertOptsArg } from "./el
 import { filterToIndicators, getBareCode, lookupEffectiveDefinition, mergeWordIndicatorsOntoHead, resolveEffectiveDefinition, resolveWordIndicatorOverlay, SINGLE_CODE_TOKEN, wordIndicatorNode } from "./indicator-utils.js";
 import { resolveHeadIndex, headScanCode } from "./bliss-head-glyph-exclusions.js";
 import { translateFilters, filterReach, numberFilters, fillFilterIds } from "./bliss-filters.js";
-import { layoutTextRun, textRunPaths, withoutEndSpaces } from "./bliss-text-run.js";
+import { guardedTextDrawer, layoutTextRun, textRunPaths, withoutEndSpaces } from "./bliss-text-run.js";
 import { placeCaptions } from "./bliss-caption-layout.js";
 
 // Pre-parsed error placeholder (REFSQUARE + question mark). Parsed once at module
@@ -449,6 +449,9 @@ class BlissSVGBuilder {
   // none, and where its words stand in the element tree (#wordStretches).
   #captions = null;
   #wordStretchCache = null;
+  // What can draw a letter with no built-in shape, for this build: the app's
+  // text drawer, wrapped so that it is asked once for a text (#rebuild).
+  #textEnv = {};
 
   // One options bag with every refused text value reported and removed. The bag
   // is copied rather than edited, and only when something was actually refused,
@@ -970,7 +973,7 @@ class BlissSVGBuilder {
     }
     if (obj.codeName === TEXT_PART_CODE) {
       this.#reportLineBreak(obj.text, '!' + obj.text + '!', 'an inline text');
-      this.#reportMissingLetters(layoutTextRun(obj.text, TEXT_EM_SIZE).missing, '!' + obj.text + '!', 'an inline text');
+      this.#reportMissingLetters(layoutTextRun(obj.text, TEXT_EM_SIZE, this.#textEnv).missing, '!' + obj.text + '!', 'an inline text');
     }
     if (obj.options) {
       // Extract key from options (key is element identity, not an SVG option).
@@ -1235,7 +1238,7 @@ class BlissSVGBuilder {
       const written = BlissSVGBuilder.#writtenCaption(options);
       const text = written === undefined ? '' : withoutEndSpaces(textOfValue(options.caption));
       if (text === '') return null;
-      const layout = layoutTextRun(text, size);
+      const layout = layoutTextRun(text, size, this.#textEnv);
       if (measured) this.#reportMissingLetters(layout.missing, written, 'a caption');
       // Path data holds an N or an I only where a number ran past what a
       // double carries (NaN, Infinity). A run too wide for one needs no test
@@ -2326,6 +2329,12 @@ class BlissSVGBuilder {
     this.#elementsCache = undefined;
     this.#groupsCache = undefined;
     this.#warnings = [];
+    // One wrap for the whole build: the report of an inline text, its shape
+    // and both passes over the captions ask through it, so the app's function
+    // is asked once for a text and every one of them gets the same answer.
+    this.#textEnv = BlissSVGBuilder.#textDrawer === null
+      ? {}
+      : { drawer: guardedTextDrawer(BlissSVGBuilder.#textDrawer) };
 
     this.#normalizeMalformedPartInvariant();
     this.#normalizeFailedWordInvariant();
@@ -2439,6 +2448,7 @@ class BlissSVGBuilder {
       wordSpace: wordSpace ?? 8,
       externalGlyphSpace: externalGlyphSpace ?? 0.8,
       warnings: this.#warnings,
+      textEnv: this.#textEnv,
       errorPlaceholder: errorPlaceholder === true,
       // Parsed once at module load and injected into the tree at RENDER time,
       // which is after the options pass has run over everything else, so it
@@ -6833,6 +6843,10 @@ class BlissSVGBuilder {
    * Hand the builder a function that draws text: one that turns a run of text
    * and a size into a path. One function at a time, for every builder; `null`
    * takes it away again.
+   *
+   * It is asked for the text the built-in letters cannot draw, in an inline
+   * text and in a caption, by every picture built or changed from then on. A
+   * picture built before keeps what it was drawn with.
    *
    * @param {((text: string, size: number) => ({ path: string, advance: number } | null)) | null} drawer
    * @throws {TypeError} If `drawer` is neither a function nor `null`
