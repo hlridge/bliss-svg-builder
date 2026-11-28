@@ -11,6 +11,8 @@ import { TEXT_EM_SIZE, WARNING_CODES } from '../src/lib/bliss-constants.js';
  * Covers:
  * - An inline text and a caption are written as one `<text>` element, placed
  *   by the ink the device measured, in the text's colour, with no warning.
+ * - A run of X letters holding a letter with no shape is drawn the same way,
+ *   as the inline text of its letters is.
  * - The picture is as high as the one built where nothing measures.
  * - A run the built-in letters draw is never measured.
  * - The app's text drawer comes first; a run the device cannot measure is
@@ -182,6 +184,69 @@ describe('BlissSVGBuilder device text', () => {
       const here = viewBoxOf(builtOn(measureAs(), 'B313{Γεια}'));
       const there = viewBoxOf(builtWithout('B313{Γεια}'));
       expect(here).toEqual(there);
+    });
+  });
+
+  describe('when the device draws a run of X letters', () => {
+    const drawingOf = (builder) => ({
+      viewBox: builder.svgCode.match(/viewBox="[^"]*"/)[0],
+      drawn: builder.svgCode.match(/<(path|text)[^>]*>[^<]*/g),
+    });
+
+    it('writes the run as one text element, with no box and no warning', () => {
+      const builder = builtOn(measureAs(), 'XΓεια');
+      expect(builder.svgCode).toContain(inlineText());
+      expect(builder.svgCode.split('<text')).toHaveLength(2);
+      expect(builder.svgCode).not.toContain('h2v4h-2z');
+      expect(builder.warnings).toEqual([]);
+    });
+
+    it.each([
+      ['XΓεια', '!Γεια!'],
+      ['Xhαllo', '!hαllo!'],
+      ['B313/XΓεια', 'B313/!Γεια!'],
+      ['XΓεια/B313', '!Γεια!/B313'],
+      ['[color=red]XΓεια', '[color=red]!Γεια!'],
+      ['[color=red]||XΓεια', '[color=red]||!Γεια!'],
+      ['[background-area=ink;background=yellow]XΓεια', '[background-area=ink;background=yellow]!Γεια!'],
+    ])('draws %s as %s is drawn', (run, text) => {
+      expect(drawingOf(builtOn(measureAs(), run))).toEqual(drawingOf(builtOn(measureAs(), text)));
+    });
+
+    it('hands the device the whole run, at the size of the built-in letters', () => {
+      const measurer = measureAs();
+      builtOn(measurer, 'Xhαllo');
+      expect(measurer).toHaveBeenCalled();
+      expect(measurer.mock.calls.every(([run, size]) => run === 'hαllo' && size === TEXT_EM_SIZE)).toBe(true);
+    });
+
+    it('draws a letter in a part slot with the device too', () => {
+      const builder = builtOn(measureAs(), 'B291;Xλ');
+      expect(builder.svgCode).toContain('>λ</text>');
+      expect(builder.warnings).toEqual([]);
+    });
+
+    it('asks the text drawer first', () => {
+      const measurer = measureAs();
+      BlissSVGBuilder.setTextDrawer(() => ({ path: 'M1,-2h3v2h-3z', advance: 5 }));
+      const builder = builtOn(measurer, 'XΓεια');
+      expect(builder.svgCode).not.toContain('<text');
+      expect(measurer).not.toHaveBeenCalled();
+    });
+
+    it('draws boxes and reports them where the device cannot measure the run', () => {
+      const builder = builtOn(() => null, 'XΓεια');
+      expect(builder.svgCode).not.toContain('<text');
+      expect(builder.svgCode.match(/h2v4h-2z/g)).toHaveLength(4);
+      expect(builder.warnings.map((warning) => [warning.code, warning.source]))
+        .toEqual([[WARNING_CODES.MISSING_LETTER_SHAPES, 'XΓεια']]);
+    });
+
+    it('keeps the run one character, saved as it is where nothing measures', () => {
+      const here = builtOn(measureAs(), 'B313/XΓεια');
+      expect(charactersOf(here)).toHaveLength(2);
+      expect(here.toString()).toBe('B313/XΓεια');
+      expect(here.toJSON()).toEqual(builtWithout('B313/XΓεια').toJSON());
     });
   });
 

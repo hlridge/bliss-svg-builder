@@ -44,6 +44,8 @@ const sources = (builder) => builder.warnings.map((w) => [w.code, w.source]);
 // Paths and text elements inside the content group: what the picture draws.
 const inkCount = (builder) =>
   ((builder.svgCode.split('class="bliss-content"')[1] ?? '').match(/ d="|<text/g) ?? []).length;
+// What the picture draws, element by element.
+const drawnOf = (builder) => builder.svgCode.match(/<(path|text)[^>]*>/g);
 const gapAfterFirstGlyph = (builder) => {
   const [first, second] = builder.groups[0].children;
   return second.x - first.x - first.width;
@@ -100,7 +102,8 @@ describe('BlissSVGBuilder github issue examples', () => {
         expect(run.toString()).toBe(input);
         expect(run.warnings).toEqual([]);
         expect(inkCount(run)).toBe(1);
-        expect(run.svgCode).toContain(`>${input.slice(1)}</text>`);
+        // every letter of the run, the hyphen too, as a text of them is drawn
+        expect(drawnOf(run)).toEqual(drawnOf(render(`!${input.slice(1)}!`)));
       },
     );
   });
@@ -231,19 +234,21 @@ describe('BlissSVGBuilder github issue examples', () => {
   describe("when GH #26's examples run as written (still open for other scripts)", () => {
     it.each(['Xa', 'Xé', 'Xñ', 'Xå', 'Xα', 'Xё', 'Xhello', 'Xcafé'])('draws %s without a warning', (input) => {
       const result = render(input);
-      expect(result.warnings).toEqual([]);
+      // Greek has no letter shapes yet: its letter is a box, and reported
+      expect(sources(result)).toEqual(input === 'Xα' ? [['MISSING_LETTER_SHAPES', 'Xα']] : []);
       expect(inkCount(result)).toBeGreaterThan(0);
     });
 
     // regression: GH #39; 1.0.0 drew 'p' for Xpiǎ and 'ann' for Xanne-marie,
     // absorbing the letter before the unsupported character.
     it.each(['Xǎ', 'Xǔ', 'Xḿ', 'Xpiǎ', 'Xanne-marie'])(
-      'draws %s whole as one text glyph without a warning',
+      'draws %s whole as one text glyph, absorbing no letter',
       (input) => {
         const result = render(input);
-        expect(result.warnings).toEqual([]);
-        expect(inkCount(result)).toBe(1);
-        expect(result.svgCode).toContain(`>${input.slice(1)}</text>`);
+        // a letter with no shape yet is a box, and reported; the hyphen has one
+        expect(sources(result)).toEqual(input === 'Xanne-marie' ? [] : [['MISSING_LETTER_SHAPES', input]]);
+        expect(result.toJSON().groups[0].glyphs).toHaveLength(1);
+        expect(drawnOf(result)).toEqual(drawnOf(render(`!${input.slice(1)}!`)));
       },
     );
 

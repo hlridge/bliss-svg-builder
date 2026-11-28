@@ -81,10 +81,11 @@ describe('BlissSVGBuilder text-letter glyphs', () => {
       ['B313/TL_A_LAMBDA/B313', 'B313/Xaλ/B313'],
       ['B291;TL_LAMBDA', 'B291;Xλ'],
       ['TL_ON_SQUARE', 'B291;Xλ:2,0'],
-    ])('draws %s as %s, with no warning', (input, twin) => {
+    ])('draws %s as %s, reporting only what that reports', (input, twin) => {
       const builder = new BlissSVGBuilder(input);
       expect(builder.svgCode).toBe(svgOf(twin));
-      expect(builder.warnings).toEqual([]);
+      expect(builder.warnings.map((warning) => warning.code)).toEqual(['MISSING_LETTER_SHAPES']);
+      expect(builder.warnings).toEqual(new BlissSVGBuilder(twin).warnings);
       expect(reloadsOf(builder)).toEqual(EVERY_SAVE);
     });
 
@@ -125,7 +126,8 @@ describe('BlissSVGBuilder text-letter glyphs', () => {
       const twin = new BlissSVGBuilder(start);
       edit(twin, 'Xλ');
       expect(builder.svgCode).toBe(twin.svgCode);
-      expect(builder.warnings).toEqual([]);
+      expect(builder.warnings.map((warning) => warning.code)).toEqual(['MISSING_LETTER_SHAPES']);
+      expect(builder.warnings).toEqual(twin.warnings);
       expect(reloadsOf(builder)).toEqual(EVERY_SAVE);
     });
   });
@@ -137,7 +139,8 @@ describe('BlissSVGBuilder text-letter glyphs', () => {
       // pins merge's reading of the part codes it takes in: without it the
       // letter drew nothing (UNKNOWN_CODE), a mutant no other row killed
       expect(target.svgCode).toBe(svgOf(`B313//${input}`));
-      expect(target.warnings).toEqual([]);
+      expect(target.warnings).toEqual(new BlissSVGBuilder(`B313//${input}`).warnings);
+      expect(target.warnings.map((warning) => warning.code)).toEqual(['MISSING_LETTER_SHAPES']);
     });
   });
 });

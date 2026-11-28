@@ -976,6 +976,12 @@ class BlissSVGBuilder {
       this.#reportLineBreak(obj.text, '!' + obj.text + '!', 'an inline text');
       this.#reportMissingLetters(layoutTextRun(obj.text, TEXT_EM_SIZE, this.#textEnv).missing, '!' + obj.text + '!', 'an inline text');
     }
+    // A run of X letters that is one character because a letter of it has no
+    // outline is drawn as a text of those letters, and reports as one.
+    if (!obj.parts && obj.codeName?.startsWith('XTXT_')) {
+      const letters = obj.codeName.slice(5);
+      this.#reportMissingLetters(layoutTextRun(letters, TEXT_EM_SIZE, this.#textEnv).missing, 'X' + letters, 'an X code');
+    }
     if (obj.options) {
       // Extract key from options (key is element identity, not an SVG option).
       // It names the element by its text: a composition object stores the

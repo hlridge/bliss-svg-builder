@@ -115,7 +115,11 @@ describe('BlissSVGBuilder text-fallback warnings', () => {
 
   describe('when a letter drawn as text carries a head marker before its indicator', () => {
     it.each(MISPLACED_HEAD_MARKERS)('reports %s as %s and suggests %s', (input, source, fix) => {
-      expect(warningsOf(input)).toEqual([{
+      const [missingShapes, ...others] = warningsOf(input);
+      // the letter's missing shape is reported for itself, as the run alone
+      expect([missingShapes.code, missingShapes.source])
+        .toEqual(['MISSING_LETTER_SHAPES', input.includes('hαllo') ? 'Xhαllo' : 'Xλ']);
+      expect(others).toEqual([{
         code: 'MISPLACED_HEAD_MARKER',
         message: `Head marker (^) ignored on "${source}": it must mark the end of a character, after its indicators (e.g. "${fix}"), not the base before them.`,
         source,
@@ -123,7 +127,10 @@ describe('BlissSVGBuilder text-fallback warnings', () => {
     });
 
     it('reports a bare alias holding one with the code string as defined', () => {
-      expect(reported(warningsOf('B313/TEXT_HEAD_LATE'))).toEqual([['MISPLACED_HEAD_MARKER', 'Xλ^;B81']]);
+      expect(reported(warningsOf('B313/TEXT_HEAD_LATE'))).toEqual([
+        ['MISSING_LETTER_SHAPES', 'Xλ'],
+        ['MISPLACED_HEAD_MARKER', 'Xλ^;B81'],
+      ]);
     });
   });
 
@@ -148,6 +155,7 @@ describe('BlissSVGBuilder text-fallback warnings', () => {
   describe('when the text around a letter drawn as text holds the internal name', () => {
     it("quotes an option value's own text unchanged", () => {
       expect(reported(warningsOf('[data-note=a/XTXT_b]Xλ^;B81'))).toEqual([
+        ['MISSING_LETTER_SHAPES', 'Xλ'],
         ['MISPLACED_HEAD_MARKER', '[data-note=a/XTXT_b]Xλ^;B81'],
       ]);
     });

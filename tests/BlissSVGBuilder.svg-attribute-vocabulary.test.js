@@ -50,7 +50,7 @@
  *   resolved, see `BlissSVGBuilder.document-namespace.test.js`.
  */
 
-import { describe, it, expect, afterAll } from 'vitest';
+import { describe, it, expect, afterAll, vi } from 'vitest';
 import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
 import { ANCHOR_ATTRIBUTE_NAMES, canonicalOptionKey } from '../src/lib/bliss-constants.js';
 import {
@@ -59,6 +59,14 @@ import {
   normalizeAttributeName,
   svgAttributeSpelling,
 } from '../src/lib/bliss-svg-attribute-names.js';
+
+// A text element is written only where the device's own font is measured,
+// which is in a browser: the test that reaches every element stands in for one.
+const device = vi.hoisted(() => ({ measurer: null }));
+vi.mock('../src/lib/bliss-text-measure.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  deviceRunMeasurer: () => device.measurer,
+}));
 
 // One input per element in the basis, so the equality assertion below is only
 // as honest as this list is complete.
@@ -152,10 +160,15 @@ describe('BlissSVGBuilder SVG attribute vocabulary', () => {
     // unreachable, which would hide a feature being removed.
     it('emits no element outside the declared basis, and reaches every element in it', () => {
       const emitted = new Set();
-      for (const input of REACHING_INPUTS) {
-        for (const match of new BlissSVGBuilder(input).svgCode.matchAll(/<([a-zA-Z][a-zA-Z0-9-]*)[\s/>]/g)) {
-          emitted.add(match[1]);
+      device.measurer = (run) => ({ text: run, lang: '', direction: 'ltr', advance: 3, inkLeft: 0, inkRight: 3 });
+      try {
+        for (const input of REACHING_INPUTS) {
+          for (const match of new BlissSVGBuilder(input).svgCode.matchAll(/<([a-zA-Z][a-zA-Z0-9-]*)[\s/>]/g)) {
+            emitted.add(match[1]);
+          }
         }
+      } finally {
+        device.measurer = null;
       }
       expect([...emitted].sort()).toEqual([...SVG_ELEMENT_BASIS].sort());
     });

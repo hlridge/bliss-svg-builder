@@ -129,18 +129,19 @@ describe('BlissParser X-codes', () => {
     it('accepts the internal text-fallback key as a part', () => {
       // the same glyph the DSL spelling below cannot reach today
       const builder = new BlissSVGBuilder('B291;XTXT_λ');
-      expect(builder.warnings).toEqual([]);
+      // read as a part: nothing is reported but the shape λ does not have
+      expect(builder.warnings.map((w) => w.code)).toEqual(['MISSING_LETTER_SHAPES']);
     });
 
     it('routes a single fallback letter written as a part to the text glyph (B291;Xλ)', () => {
       const builder = new BlissSVGBuilder('B291;Xλ');
-      expect(builder.warnings).toEqual([]);
+      expect(builder.warnings.map((w) => w.code)).toEqual(['MISSING_LETTER_SHAPES']);
       expect(builder.svgCode).toBe(new BlissSVGBuilder('B291;XTXT_λ').svgCode);
     });
 
     it('routes a run that collapses to one glyph written as a part to the text glyph (B291;Xaλ)', () => {
       const builder = new BlissSVGBuilder('B291;Xaλ');
-      expect(builder.warnings).toEqual([]);
+      expect(builder.warnings.map((w) => w.code)).toEqual(['MISSING_LETTER_SHAPES']);
       expect(builder.svgCode).toBe(new BlissSVGBuilder('B291;XTXT_aλ').svgCode);
     });
 
@@ -168,10 +169,10 @@ describe('BlissParser X-codes', () => {
 
     it('routes a part behind a part option and a coordinate suffix too', () => {
       const options = new BlissSVGBuilder('B291;[color=red]>Xaλ');
-      expect(options.warnings).toEqual([]);
+      expect(options.warnings.map((w) => w.code)).toEqual(['MISSING_LETTER_SHAPES']);
       expect(options.svgCode).toContain('red');
       const placed = new BlissSVGBuilder('B291;Xaλ:2,3');
-      expect(placed.warnings).toEqual([]);
+      expect(placed.warnings.map((w) => w.code)).toEqual(['MISSING_LETTER_SHAPES']);
       expect(placed.svgCode).toBe(new BlissSVGBuilder('B291;XTXT_aλ:2,3').svgCode);
     });
 
@@ -359,7 +360,7 @@ describe('BlissParser X-codes', () => {
   describe('when a real ;-part composes onto a run that collapses to one glyph', () => {
     it('composes the part instead of rejecting the run as a word', () => {
       const builder = new BlissSVGBuilder('Xaλ;C8');
-      expect(builder.warnings).toEqual([]);
+      expect(builder.warnings.map((w) => w.code)).toEqual(['MISSING_LETTER_SHAPES']);
       expect(builder.toString()).toBe('Xaλ;C8');
     });
 
@@ -387,7 +388,7 @@ describe('BlissParser X-codes', () => {
       [';C8', 'a ;-part'],
     ])('merges the sequence when the last letter carries %s (%s)', (decoration) => {
       const written = new BlissSVGBuilder(`Xa/Xλ${decoration}`);
-      expect(written.warnings).toEqual([]);
+      expect(written.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', 'Xaλ']]);
       expect(written.toString()).toBe(new BlissSVGBuilder(`Xaλ${decoration}`).toString());
     });
 
@@ -470,8 +471,8 @@ describe('BlissParser X-codes', () => {
       const builder = new BlissSVGBuilder('DEFXTEXTKEYNEEDED');
       expect(builder.toJSON().groups[0].glyphs).toHaveLength(1);
       expect(builder.toString()).toBe('Xhαllo');
-      expect(builder.svgCode).toContain('<text');
-      expect(builder.warnings).toEqual([]);
+      expect(builder.svgCode).toBe(new BlissSVGBuilder('Xhαllo').svgCode);
+      expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', 'Xhαllo']]);
     });
 
     it('reads a routing key naming letters that all have outlines as those letters', () => {
@@ -492,7 +493,7 @@ describe('BlissParser X-codes', () => {
       // leading the code string is the alias's own options, which sit on the
       // part it draws
       expect(needed.toString()).toBe('[color=red]>Xhαllo');
-      expect(needed.warnings).toEqual([]);
+      expect(needed.warnings.map((w) => w.code)).toEqual(['MISSING_LETTER_SHAPES']);
       // read as letters, the option rides the FIRST of them, which is why the
       // remaining four are what re-collapses into a word
       const outlined = new BlissSVGBuilder('DEFXOPTTEXTKEY');
@@ -515,7 +516,7 @@ describe('BlissParser X-codes', () => {
       // glyph. Without expansion on this path the lambda was UNKNOWN_CODE.
       const builder = new BlissSVGBuilder('DEFXRUNMIXED');
       expect(builder.toString()).toBe('Xaλ');
-      expect(builder.warnings).toEqual([]);
+      expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', 'Xaλ']]);
     });
   });
 

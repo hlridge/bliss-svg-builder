@@ -77,8 +77,9 @@ const DOT = '<path d="M-0.20825,12a0.20825,0.20825 0 1,1 0.4165,0a0.20825,0.2082
 const WIDE_DOT = '<path d="M-0.25,12a0.25,0.25 0 1,1 0.5,0a0.25,0.25 0 1,1 -0.5,0"/>';
 const COMMA_DOT = '<path d="M-0.20825,16a0.20825,0.20825 0 1,1 0.4165,0a0.20825,0.20825 0 1,1 -0.4165,0"/>';
 const COMMA_TAIL = '<path d="M0.2776666666666667,16q0.06941666666666667,0.6941666666666667 -0.5553333333333333,1.1106666666666667"/>';
-const textAlpha = (strokeWidth, fill) =>
-  `<text x="-0.3" y="16" font-family="Liberation Sans, sans-serif" font-size="5.7" stroke-width="${strokeWidth}" fill="${fill}">α</text>`;
+// The letter α has no shape: where nothing measures the device's font it is
+// drawn as a box, a line like any other.
+const BOX_ALPHA = '<path d="M0,12h2v4h-2z"/>';
 // The letter a, drawn alone: a filled outline, `stroke="none" fill="#000000"`.
 const LETTER_A = contentOf(build('Xa').svgCode);
 const letterA = (attributes) => LETTER_A.replace('stroke="none" fill="#000000"', attributes);
@@ -223,9 +224,10 @@ describe('BlissSVGBuilder ink areas', () => {
         .toBe(`${inkArea('yellow', 1.3, letterA('stroke-width="0.8" fill="yellow"'))}${LETTER_A}`);
     });
 
-    it('fills and outlines a character drawn as text the same way', () => {
+    // A text element under the area is pinned in `BlissSVGBuilder.device-text.test.js`.
+    it('draws the box of a letter with no shape in the area as the line it is', () => {
       expect(contentOf(build('[background-area=ink;background=yellow]Xα').svgCode))
-        .toBe(`${inkArea('yellow', 1.3, textAlpha(0.8, 'yellow'))}${textAlpha(0, '#000000')}`);
+        .toBe(`${inkArea('yellow', 1.3, BOX_ALPHA)}${BOX_ALPHA}`);
     });
   });
 

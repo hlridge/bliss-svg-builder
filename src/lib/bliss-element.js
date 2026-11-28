@@ -1399,7 +1399,7 @@ export class BlissElement {
       } else {
         // Part level (level >= 3)
         const elementDefinition = this.#blissObj.codeName?.startsWith('XTXT_')
-          ? (() => { const g = createTextFallbackGlyph(this.#blissObj.codeName.slice(5)); g.isShape = true; return g; })()
+          ? (() => { const g = createTextFallbackGlyph(this.#blissObj.codeName.slice(5), this.#sharedOptions.textEnv); g.isShape = true; return g; })()
           // An inline text has no code to look a shape up by: its shape is
           // made from the text it holds.
           : this.#blissObj.codeName === TEXT_PART_CODE

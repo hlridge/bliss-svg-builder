@@ -182,17 +182,19 @@ describe('BlissSVGBuilder alias chain names', () => {
       ['B313;CN_LL', 'B313;[color=red]>Xλ'],
       ['B313;CN_LL2', 'B313;[color=blue]>Xλ'],
       [';CN_LL2', 'CN_LL2'],
-    ])('draws %s as %s, with no report', (input, expansion) => {
+    ])('draws %s as %s, reporting only that the letter has no shape', (input, expansion) => {
       // regression: the slot read the letter as an unknown code
       const builder = new BlissSVGBuilder(input);
-      expect(builder.warnings).toEqual([]);
+      expect(builder.warnings.map((warning) => [warning.code, warning.source]))
+        .toEqual([['MISSING_LETTER_SHAPES', 'Xλ']]);
       expect(builder.svgCode).toBe(svgOf(expansion));
     });
 
     it('draws CN_LL2 added by addPart() as written in the slot', () => {
       const builder = new BlissSVGBuilder('B313');
       builder.glyph(0).addPart('CN_LL2');
-      expect(builder.warnings).toEqual([]);
+      expect(builder.warnings.map((warning) => [warning.code, warning.source]))
+        .toEqual([['MISSING_LETTER_SHAPES', 'Xλ']]);
       expect(builder.svgCode).toBe(svgOf('B313;[color=blue]>Xλ'));
     });
 

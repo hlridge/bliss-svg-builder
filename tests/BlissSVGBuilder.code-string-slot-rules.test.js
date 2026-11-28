@@ -209,8 +209,9 @@ describe('BlissSVGBuilder code string slot rules', () => {
     ])('reloads %s from its preserve JSON as the string draws and saves it, silently', (input) => {
       const written = new BlissSVGBuilder(input);
       const reloaded = fromPreserveJson(input);
-      expect(written.warnings).toEqual([]);
-      expect(reloaded.warnings).toEqual([]);
+      // a letter with no shape is reported where it is drawn; nothing else is
+      expect(codesOf(written)).toEqual(/TEXT_LETTER|KEY/.test(input) ? ['MISSING_LETTER_SHAPES'] : []);
+      expect(reloaded.warnings).toEqual(written.warnings);
       expect(reloaded.svgCode).toBe(written.svgCode);
       expect(reloaded.toString()).toBe(written.toString());
       expect(reloaded.toString({ preserve: true })).toBe(input);

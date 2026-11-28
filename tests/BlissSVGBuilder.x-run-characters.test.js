@@ -39,7 +39,12 @@ import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
 
 const render = (input) => new BlissSVGBuilder(input);
 const sources = (builder) => builder.warnings.map((w) => [w.code, w.source]);
-const textCount = (builder) => (builder.svgCode.match(/<text/g) ?? []).length;
+// How many characters each word holds, and how many parts each character.
+const treeOf = (builder) =>
+  builder.toJSON().groups.map((group) => (group.glyphs ?? []).map((glyph) => (glyph.parts ?? []).length));
+// What the picture draws, element by element.
+const drawnOf = (builder) => builder.svgCode.match(/<(path|text)[^>]*>/g);
+const codesOf = (builder) => builder.warnings.map((w) => w.code);
 // Paths and text elements inside the content group: what the picture draws.
 const inkCount = (builder) =>
   ((builder.svgCode.split('class="bliss-content"')[1] ?? '').match(/ d="|<text/g) ?? []).length;
@@ -57,7 +62,8 @@ describe('BlissSVGBuilder x-run characters', () => {
         expect(run.warnings).toEqual([]);
         expect(run.toJSON().groups[0].glyphs).toHaveLength(1);
         expect(inkCount(run)).toBe(1);
-        expect(run.svgCode).toContain(`>${input.slice(1)}</text>`);
+        // every letter of the run, the hyphen too, as a text of them is drawn
+        expect(drawnOf(run)).toEqual(drawnOf(render(`!${input.slice(1)}!`)));
         expect(run.toString()).toBe(input);
         expect(render(run.toString()).svgCode).toBe(run.svgCode);
       },
@@ -106,8 +112,9 @@ describe('BlissSVGBuilder x-run characters', () => {
       const hyphen = render(at('XAnna-Karin'));
       const greek = render(at('Xhαllo'));
       expect(hyphen.warnings).toEqual([]);
-      expect(greek.warnings).toEqual([]);
-      expect(textCount(hyphen)).toBe(textCount(greek));
+      // α has no letter shape, which is all that is reported
+      expect(codesOf(greek)).toEqual(['MISSING_LETTER_SHAPES']);
+      expect(treeOf(hyphen)).toEqual(treeOf(greek));
       expect(hyphen.toString().replace('XAnna-Karin', 'Xhαllo')).toBe(greek.toString());
       expect(render(hyphen.toString()).svgCode).toBe(hyphen.svgCode);
     });
@@ -173,11 +180,13 @@ describe('BlissSVGBuilder x-run characters', () => {
       ['XḀ', 'U+1E00, the first letter of Latin Extended Additional'],
       ['Xỿ', 'U+1EFF, the last letter of Latin Extended Additional'],
       ['XViệt', 'Vietnamese, outlined letters and one from Latin Extended Additional'],
-    ])('draws %s as one text glyph without a warning (%s)', (input) => {
+    ])('draws %s as one text glyph, a box for the letter with no shape yet (%s)', (input) => {
       const run = render(input);
-      expect(run.warnings).toEqual([]);
-      expect(inkCount(run)).toBe(1);
-      expect(run.svgCode).toContain(`>${input.slice(1)}</text>`);
+      // nothing but the missing shape is reported: the letter is read
+      expect(run.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', input]]);
+      expect(run.toJSON().groups[0].glyphs).toHaveLength(1);
+      expect(drawnOf(run)).toEqual(drawnOf(render(`!${input.slice(1)}!`)));
+      expect(run.svgCode.match(/h2v4h-2z/g)).toHaveLength(1);
       expect(render(run.toString()).svgCode).toBe(run.svgCode);
     });
 

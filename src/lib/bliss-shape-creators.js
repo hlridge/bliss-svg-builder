@@ -5,7 +5,7 @@
  */
 
 import { alphabetData } from "../external-font-data/liberation-sans-svg-path-data.js";
-import { escapeHtml, TEXT_BOX_TOP, TEXT_BASELINE, TEXT_EM_SIZE, TEXT_DESCENT_SHARE, LETTER_OUTLINE_LIFT, descendsBelowTextBaseline } from "./bliss-constants.js";
+import { TEXT_BOX_TOP, TEXT_BASELINE, TEXT_EM_SIZE, TEXT_DESCENT_SHARE, LETTER_OUTLINE_LIFT, descendsBelowTextBaseline } from "./bliss-constants.js";
 import { layoutTextRun, textRunPaths, textRunDeviceText } from "./bliss-text-run.js";
 
 /**
@@ -19,42 +19,21 @@ export function hasPathData(char) {
 }
 
 /**
- * Creates a text fallback glyph for characters without hardcoded path data.
- * Uses SVG <text> element which relies on system fonts. Its getPath takes the
- * `color` it is filled in and an `outline`, the width it is stroked at (0, no
- * stroke, unless an ink area draws it).
+ * The glyph of a run of X letters of which some letter has no outline among
+ * the X letters: one character, drawn as an inline text of the same letters
+ * is (see createTextShape), so by the built-in letter shapes where they
+ * cover the run, else by the app's text drawer, else by the device's own
+ * font, else letter by letter with a box for what nothing draws.
  *
- * @param {string} str - The character or string to render.
+ * @param {string} str - The letters of the run.
+ * @param {object} [env] - What can draw a letter with no built-in shape; see
+ *   layoutTextRun. Left out where only what the glyph is, not how it is
+ *   drawn, is asked for.
  * @return {object} A glyph object compatible with createExternalGlyph.
  */
-export function createTextFallbackGlyph(str) {
-  // Use known character widths where available, generous fallback for unknown.
-  // Users may need manual kerning/cropping for precise layouts with unknown chars.
-  const unknownCharWidth = 2.5;
-  const defaultCharSpace = 272 / 356; // ~0.764
-  const charWidths = [...str].reduce((sum, char) => {
-    const glyphData = alphabetData[`X${char}`];
-    return sum + (glyphData ? glyphData.width : unknownCharWidth);
-  }, 0);
-  const charSpacing = (str.length - 1) * defaultCharSpace;
-  const width = charWidths + charSpacing;
-  const approxMinY = TEXT_BOX_TOP;
-  const maxY = 16;
-
+export function createTextFallbackGlyph(str, env) {
   return {
-    getPath: (x, y, options = {}) => {
-      const fill = escapeHtml(options.color || '#000000');
-      const safeStr = escapeHtml(str);
-      const closePath = `"/>`;
-      const openPath = `<path d="`;
-      const baseline = 16;
-      const textX = x - 0.3;
-      const textY = y + baseline;
-      return `${closePath}<text x="${textX}" y="${textY}" font-family="Liberation Sans, sans-serif" font-size="5.7" stroke-width="${options.outline ?? 0}" fill="${fill}">${safeStr}</text>${openPath}`;
-    },
-    width,
-    y: approxMinY,
-    height: maxY - approxMinY,
+    ...createTextShape(str, env),
     isExternalGlyph: true,
     // Single-char fallback IS a single glyph: `char` + `glyphCode`,
     // parallel to single X-codes.

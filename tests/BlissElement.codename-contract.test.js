@@ -89,8 +89,9 @@ describe('BlissElement snapshot codeName contract', () => {
       expect(fallbackGlyph.codeName).toBe('Xα');
       expect(fallbackGlyph.char).toBe('α');
       expect(shapeGlyph.codeName).toBe('');
-      expect(element.getSvgContent()).toContain('<text');
-      expect(element.getSvgContent()).toContain('>α</text>');
+      // α has no letter shape: its box, and no text element
+      expect(element.getSvgContent()).toContain('h2v4h-2z');
+      expect(element.getSvgContent()).not.toContain('<text');
     });
 
     it('normalizes legacy XTXT_ raw-object input to user-written codeName and marks the part as a shape', () => {
@@ -108,7 +109,8 @@ describe('BlissElement snapshot codeName contract', () => {
       expect(glyph.codeName).toBe('Xα');
       expect(part.codeName).toBe('Xα');
       expect(part.isShape).toBe(true);
-      expect(element.getSvgContent()).toContain('>α</text>');
+      expect(element.getSvgContent()).toContain('h2v4h-2z');
+      expect(element.getSvgContent()).not.toContain('<text');
     });
   });
 
