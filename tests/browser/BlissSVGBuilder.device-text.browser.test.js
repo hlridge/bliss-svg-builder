@@ -26,6 +26,8 @@ import { BlissSVGBuilder } from '../../src/lib/bliss-svg-builder.js';
  *   for byte, and so is every picture built in a worker (no document: boxes
  *   and the warning).
  * - The picture is as high in the browser as in Node for the same input.
+ * - A font that arrives after a text was measured: the next picture built
+ *   measures the text again.
  *
  * Does NOT cover:
  * - The measuring step by step on a fake canvas, see
@@ -79,6 +81,10 @@ const startServer = () => new Promise((resolve) => {
     };
     if (pathname === '/page.html') return send('text/html', PAGE);
     if (pathname === '/worker.js') return send('text/javascript', WORKER);
+    if (pathname === '/arriving.ttf') {
+      response.writeHead(200, { 'Content-Type': 'font/ttf', 'Cache-Control': 'no-store' });
+      return response.end(fs.readFileSync(path.join(ROOT, 'tests/fixtures/fonts/LiberationSans-Regular.ttf')));
+    }
     const file = path.join(ROOT, pathname);
     if (pathname.startsWith('/src/') && pathname.endsWith('.js') && fs.existsSync(file)) {
       return send('text/javascript', fs.readFileSync(file));
@@ -352,6 +358,40 @@ describe.each([
       expect(here.svg).toBe(there.svg);
       expect(here.warnings).toEqual(there.warnings);
       expect(here.svg).not.toContain('<text');
+    });
+  });
+
+  // Last in the file: the page keeps the font it is given here.
+  describe('when the page gets a font after a text was measured', () => {
+    it('measures the text again for the next picture', async () => {
+      const reads = await page.evaluate(async () => {
+        let count = 0;
+        const read = CanvasRenderingContext2D.prototype.getImageData;
+        CanvasRenderingContext2D.prototype.getImageData = function counted(...args) {
+          count += 1;
+          return read.apply(this, args);
+        };
+        try {
+          const readsOfOneBuild = () => {
+            const before = count;
+            const { svgCode } = new window.BlissSVGBuilder('B313/!Γεια χαρά!/B313');
+            return svgCode.includes('<text') ? count - before : -1;
+          };
+          const first = readsOfOneBuild();
+          const remembered = readsOfOneBuild();
+          const face = new FontFace('Liberation Sans', 'url(/arriving.ttf)');
+          document.fonts.add(face);
+          await face.load();
+          await document.fonts.ready;
+          return { first, remembered, afterTheFont: readsOfOneBuild(), again: readsOfOneBuild() };
+        } finally {
+          CanvasRenderingContext2D.prototype.getImageData = read;
+        }
+      });
+      expect(reads.first).toBeGreaterThan(0);
+      expect(reads.remembered).toBe(0);
+      expect(reads.afterTheFont).toBeGreaterThan(0);
+      expect(reads.again).toBe(0);
     });
   });
 });

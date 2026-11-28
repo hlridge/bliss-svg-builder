@@ -93,7 +93,7 @@ export function deviceTextElement({ text, x, y, size, lang, direction, advance, 
   const start = direction === 'rtl' ? x + advance : x;
   const stroke = outline ? `stroke-width="${outline}"` : 'stroke="none"';
   const room = advance > 0 ? ` textLength="${written(advance)}" lengthAdjust="spacingAndGlyphs"` : '';
-  const language = escapeHtml(lang);
+  const language = escapeHtml(asXmlText(lang));
   const style = `font-family:${DEVICE_TEXT_FAMILY};font-size:${written(size)}px;font-style:normal;font-weight:400;font-stretch:100%;`
     + 'font-size-adjust:none;font-kerning:normal;font-variant:normal;font-feature-settings:normal;font-variation-settings:normal;'
     + 'font-optical-sizing:auto;letter-spacing:0;word-spacing:0;text-transform:none;text-indent:0;text-rendering:auto;'
@@ -123,20 +123,50 @@ const hasDocument = () =>
 // pictures: one read costs more than building a small picture does.
 const memory = new Map();
 
+// How many fonts the page has and how many of them have arrived; '' where
+// the page does not say.
+const fontsArrived = (fonts) => {
+  try {
+    let count = 0;
+    let loaded = 0;
+    for (const face of fonts) {
+      count += 1;
+      if (face.status === 'loaded') loaded += 1;
+    }
+    return `${loaded}/${count}`;
+  } catch {
+    return '';
+  }
+};
+
 // A page that gets a font after a text was measured in a stand-in for it
 // draws the text in the new font: what was measured before is forgotten, so
-// the next picture built is measured in the font it is drawn in.
+// the next picture built is measured in the font it is drawn in. A page
+// tells of its fonts in events, and one engine never sends the event for
+// fonts that finished loading, so the fonts that have arrived are counted
+// before each picture as well.
 const watchedFontSets = new WeakSet();
+let arrivedWhenMeasured = '';
 const forgetWhenFontsArrive = () => {
   const fonts = document.fonts;
-  if (typeof fonts !== 'object' || fonts === null || watchedFontSets.has(fonts)) return;
+  if (typeof fonts !== 'object' || fonts === null) return;
+  const arrived = fontsArrived(fonts);
+  if (arrived !== arrivedWhenMeasured) {
+    arrivedWhenMeasured = arrived;
+    memory.clear();
+  }
+  if (watchedFontSets.has(fonts)) return;
   watchedFontSets.add(fonts);
   try {
-    fonts.addEventListener('loadingdone', () => memory.clear());
+    for (const event of ['loading', 'loadingdone']) fonts.addEventListener(event, () => memory.clear());
   } catch {
     // A page that cannot be listened to is measured all the same.
   }
 };
+
+// The side of the canvas while it is tested, before it is sized for the
+// text: reading a canvas costs by its size, and the text is read once too.
+const TEST_SIDE = 32;
 
 // A rectangle with known edges, drawn and read back whole. A browser that
 // hides, scrambles or refuses the pixels of a canvas fails here, and no ink
@@ -220,6 +250,9 @@ const readInk = (text, size, lang, direction) => {
   // Placed by the font's own width: every engine reports that one rightly.
   const byAdvance = { advance, inkLeft: 0, inkRight: advance, trusted: false };
   try {
+    canvas.width = TEST_SIDE;
+    canvas.height = TEST_SIDE;
+    if (!readsBackExactly(context, TEST_SIDE, TEST_SIDE)) return byAdvance;
     // Air on each side, for ink that reaches past the run's own width; more
     // of it where the ink touches an edge of the canvas.
     let air = 0.5 * em;
@@ -229,8 +262,6 @@ const readInk = (text, size, lang, direction) => {
       const originX = Math.round(air);
       canvas.width = width;
       canvas.height = height;
-      if (!readsBackExactly(context, width, height)) return byAdvance;
-      context.clearRect(0, 0, width, height);
       prepare();
       context.fillText(text, originX, Math.round(1.3 * em));
       const ink = inkColumns(context, width, height);

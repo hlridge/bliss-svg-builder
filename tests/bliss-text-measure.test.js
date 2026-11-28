@@ -28,7 +28,8 @@ const STACK = "'Liberation Sans', sans-serif";
 // text is drawn; a fraction covers its column by that much. `strength` is how
 // black the ink gets where it covers a pixel whole.
 const fakeDocument = ({ font, noise = false, refuseRead = false, noContext = false, strength = 1, lang, fonts } = {}) => {
-  const log = { canvases: [], texts: [], reads: 0 };
+  const log = { canvases: [], texts: [], reads: 0, readSizes: [] };
+  const strengthAt = (column) => (typeof strength === 'function' ? strength(column) : strength);
   const createElement = vi.fn(() => {
     const canvas = { width: 300, height: 150, order: [] };
     let ink = null;
@@ -44,6 +45,7 @@ const fakeDocument = ({ font, noise = false, refuseRead = false, noContext = fal
       },
       getImageData: (x, y, W, H) => {
         log.reads += 1;
+        log.readSizes.push([W, H]);
         if (refuseRead) throw new Error('refused');
         const data = new Uint8ClampedArray(W * H * 4);
         const cover = (column) => {
@@ -54,7 +56,7 @@ const fakeDocument = ({ font, noise = false, refuseRead = false, noContext = fal
           for (let column = 0; column < W; column += 1) {
             let alpha = 0;
             if (rect && column >= rect.x && column < rect.x + rect.w && row >= rect.y && row < rect.y + rect.h) alpha = 255;
-            if (ink && row >= ink.y - 10 && row < ink.y) alpha = Math.round(255 * strength * cover(column));
+            if (ink && row >= ink.y - 10 && row < ink.y) alpha = Math.round(255 * strengthAt(column) * cover(column));
             if (noise) alpha = (column * 7 + row * 13) % 251;
             data[(row * W + column) * 4 + 3] = alpha;
           }
@@ -65,7 +67,13 @@ const fakeDocument = ({ font, noise = false, refuseRead = false, noContext = fal
     canvas.getContext = () => (noContext ? null : ctx);
     log.canvases.push(canvas);
     return new Proxy(canvas, {
-      set: (target, key, value) => { target.order.push(key); target[key] = value; return true; },
+      // Sizing a canvas empties it, as in a browser.
+      set: (target, key, value) => {
+        target.order.push(key);
+        target[key] = value;
+        if (key === 'width' || key === 'height') { ink = null; rect = null; }
+        return true;
+      },
     });
   });
   return { createElement, documentElement: lang === undefined ? {} : { lang }, fonts, log };
@@ -197,6 +205,17 @@ describe('measure', () => {
       expect(inkRight).toBeCloseTo(190.5 / SCALE, 2);
     });
 
+    // The text is drawn 57 pixels in, so column 150 lies inside the ink.
+    it.each([
+      ['grey at its left end and black at its right', (column) => (column < 150 ? 0.5 : 1)],
+      ['black at its left end and grey at its right', (column) => (column < 150 ? 1 : 0.5)],
+    ])('reads each edge by the ink beside it, for ink %s', async (_, strength) => {
+      const measurer = await measurerFor(fakeDocument({ font: () => ({ advance: 200, ink: [10.25, 190.5] }), strength }));
+      const { inkLeft, inkRight } = measurer.measure('Karl', 5.7, '', 'ltr');
+      expect(inkLeft).toBeCloseTo(10.25 / SCALE, 2);
+      expect(inkRight).toBeCloseTo(190.5 / SCALE, 2);
+    });
+
     it('gives up on ink that no canvas it tries can hold, and places by the advance', async () => {
       const document = fakeDocument({ font: () => ({ advance: 200, ink: [-1e6, 1e6] }) });
       expect((await measurerFor(document)).measure('wide', 5.7, '', 'ltr'))
@@ -270,6 +289,14 @@ describe('measure', () => {
   });
 
   describe('when the pixels cannot be trusted', () => {
+    // Reading a canvas costs by its size, and the text is read once already.
+    it('tests the canvas while it is small, however long the text is', async () => {
+      const document = fakeDocument({ font: plainFont });
+      (await measurerFor(document)).measure('a'.repeat(200), 5.7, '', 'ltr');
+      expect(document.log.readSizes).toEqual([[32, 32], [document.log.texts[0].width, 217]]);
+      expect(document.createElement).toHaveBeenCalledTimes(1);
+    });
+
     it('places by the advance where a test rectangle comes back wrong', async () => {
       const document = fakeDocument({ font: plainFont, noise: true });
       expect((await measurerFor(document)).measure('Karl', 5, '', 'ltr'))
@@ -366,18 +393,68 @@ describe('measure', () => {
       const document = fakeDocument({ font: plainFont, fonts });
       const { deviceTextMeasurer } = await load(document);
       deviceTextMeasurer().measure('Karl', 5.7, '', 'ltr');
-      expect(fonts.listeners.map(({ name }) => name)).toEqual(['loadingdone']);
-      fonts.listeners[0].listener();
+      expect(fonts.listeners.map(({ name }) => name)).toEqual(['loading', 'loadingdone']);
+      fonts.listeners.find(({ name }) => name === 'loadingdone').listener();
       deviceTextMeasurer().measure('Karl', 5.7, '', 'ltr');
       expect(document.createElement).toHaveBeenCalledTimes(2);
     });
 
-    it('listens once however many measurers are made', async () => {
+    it('forgets when the page starts to load a font too', async () => {
+      const fonts = fontSet();
+      const document = fakeDocument({ font: plainFont, fonts });
+      const { deviceTextMeasurer } = await load(document);
+      deviceTextMeasurer().measure('Karl', 5.7, '', 'ltr');
+      fonts.listeners.find(({ name }) => name === 'loading').listener();
+      deviceTextMeasurer().measure('Karl', 5.7, '', 'ltr');
+      expect(document.createElement).toHaveBeenCalledTimes(2);
+    });
+
+    it('listens once for each however many measurers are made', async () => {
       const fonts = fontSet();
       const { deviceTextMeasurer } = await load(fakeDocument({ font: plainFont, fonts }));
       deviceTextMeasurer();
       deviceTextMeasurer();
-      expect(fonts.addEventListener).toHaveBeenCalledTimes(1);
+      expect(fonts.addEventListener).toHaveBeenCalledTimes(2);
+    });
+
+    // One engine never says that its fonts finished loading, so the fonts
+    // that have arrived are counted before each picture as well.
+    describe('and never says that it finished', () => {
+      const countedFontSet = (faces) => ({ addEventListener: () => {}, [Symbol.iterator]: () => faces[Symbol.iterator]() });
+      const readsAfter = async (faces, change) => {
+        const document = fakeDocument({ font: plainFont, fonts: countedFontSet(faces) });
+        const { deviceTextMeasurer } = await load(document);
+        deviceTextMeasurer().measure('Karl', 5.7, '', 'ltr');
+        change();
+        deviceTextMeasurer().measure('Karl', 5.7, '', 'ltr');
+        return document.createElement.mock.calls.length;
+      };
+
+      it('measures again once a font that was loading has arrived', async () => {
+        const faces = [{ status: 'loaded' }, { status: 'loading' }];
+        expect(await readsAfter(faces, () => { faces[1].status = 'loaded'; })).toBe(2);
+      });
+
+      it('measures again when the page has a font more or a font less', async () => {
+        const more = [{ status: 'loaded' }];
+        expect(await readsAfter(more, () => more.push({ status: 'unloaded' }))).toBe(2);
+        const less = [{ status: 'loaded' }, { status: 'error' }];
+        expect(await readsAfter(less, () => less.pop())).toBe(2);
+      });
+
+      it('remembers while the fonts of the page stay as they were', async () => {
+        const faces = [{ status: 'loaded' }, { status: 'loading' }];
+        expect(await readsAfter(faces, () => {})).toBe(1);
+      });
+
+      it('measures all the same on a page whose fonts cannot be counted', async () => {
+        const fonts = { addEventListener: () => {}, [Symbol.iterator]: () => { throw new Error('no'); } };
+        const document = fakeDocument({ font: plainFont, fonts });
+        const { deviceTextMeasurer } = await load(document);
+        expect(deviceTextMeasurer().measure('Karl', 5, '', 'ltr').advance).toBe(10);
+        deviceTextMeasurer().measure('Karl', 5, '', 'ltr');
+        expect(document.createElement).toHaveBeenCalledTimes(1);
+      });
     });
 
     it('measures all the same on a page that cannot be listened to', async () => {
@@ -387,6 +464,10 @@ describe('measure', () => {
   });
 
   describe('when it has measured very many texts', () => {
+    it('keeps two thousand answers', async () => {
+      expect((await load(fakeDocument({ font: plainFont }))).MEASURE_MEMORY_LIMIT).toBe(2000);
+    });
+
     it('starts its memory over instead of growing without end', async () => {
       const document = fakeDocument({ font: plainFont });
       const { deviceTextMeasurer, MEASURE_MEMORY_LIMIT } = await load(document);
@@ -492,6 +573,11 @@ describe('deviceTextElement', () => {
 
   it('writes a language that holds markup as text', () => {
     expect(element({ ...base, lang: 'a"b' })).toContain(' lang="a&quot;b" xml:lang="a&quot;b" ');
+  });
+
+  it('writes a language that holds what XML cannot hold with the replacement character', () => {
+    const replaced = `a${String.fromCodePoint(0xFFFD)}b`;
+    expect(element({ ...base, lang: `a${String.fromCodePoint(0)}b` })).toContain(` lang="${replaced}" xml:lang="${replaced}" `);
   });
 
   it('keeps the spaces of the text as they are', () => {
