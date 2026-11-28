@@ -160,4 +160,37 @@ describe('BlissSVGBuilder caption crop', () => {
       expect(row).toBeCloseTo(21.2524, 4);
     });
   });
+
+  // The first character of each word ends at 16 or above; the second reaches
+  // past where the caption would start.
+  describe('when a later character of the word is the one that reaches furthest', () => {
+    it('starts the caption after that character\'s lowest line, past a crop', () => {
+      const svg = svgOf('[crop-bottom=4]||B313/B604{hi}');
+      expect(viewBoxOf(svg)).toBe('-0.75 -0.75 19.5 23.4494');
+      expect(baselinesOf(svg, ['hi'])[0]).toBeCloseTo(21.2524, 4);
+    });
+
+    it('pushes a caption its offset moved in off that character\'s lines', () => {
+      expect(viewBoxOf(svgOf('[caption-offset=-3]||B81/B155{hello}'))).toBe('-0.75 -0.75 14.5 25.4494');
+      expect(viewBoxOf(svgOf('[caption-offset=-3]||B81{hello}'))).toBe('-0.75 -0.75 8.3905 22.4494');
+    });
+  });
+
+  // A band of five units and an offset of eight toward the symbols: the row
+  // stands past the band's other edge.
+  describe('when an offset moves a caption through the band and out at its other edge', () => {
+    const topAndHeight = (svg) => viewBoxOf(svg).split(' ').map(Number).filter((_, index) => index % 2 === 1);
+
+    it('grows the picture at the bottom to hold a caption written for the top', () => {
+      expect(viewBoxOf(svgOf('[crop-bottom=15;caption-position=top;caption-offset=-8]||B313{hi}'))).toBe('-0.75 -0.75 9.5 8.75');
+    });
+
+    it('grows the picture at the top to hold a caption written for the bottom', () => {
+      expect(topAndHeight(svgOf('[crop-top=15;caption-offset=-8]||B81{hi}'))).toEqual([12, 8.75]);
+    });
+
+    it('cuts a caption that stays inside the band no differently', () => {
+      expect(viewBoxOf(svgOf('[crop-bottom=4;caption-position=top;caption-offset=-8]||B313{hi}'))).toBe('-0.75 -0.75 9.5 17.5');
+    });
+  });
 });

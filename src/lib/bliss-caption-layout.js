@@ -20,6 +20,7 @@ const SIDES = {
   bottom: { out: 1, edge: (band) => band.bottom, reach: (box) => box.maxY },
   top: { out: -1, edge: (band) => band.top, reach: (box) => box.minY },
 };
+const OPPOSITE = { bottom: 'top', top: 'bottom' };
 
 /**
  * Places the captions of one line: the baseline and the centre of each, and
@@ -61,12 +62,15 @@ const SIDES = {
  *   top: number|null, bottom: number|null
  * }} One entry for each word, null where it has no caption. `backup`: the
  *   backup that acted, null where nothing was in the way. `top` and `bottom`:
- *   the outer edge of the rows on that side, null where it has none.
+ *   how far the rows reach on that side, null where none stands or reaches
+ *   there: the outer edge of the rows of that side, or further where a row of
+ *   the other side begins past the band's edge there.
  */
 export function placeCaptions(input) {
   const { band, words, line, lineCaption = false, pushTarget = CAPTION_PUSH_TARGET } = input;
   const reachOf = (index) => words.slice(index, index + words[index].caption.span).map((_, step) => index + step);
   const placed = { words: words.map(() => null), line: null, top: null, bottom: null };
+  const acrossReach = {};
 
   for (const [name, side] of Object.entries(SIDES)) {
     const edge = side.edge(band);
@@ -87,6 +91,7 @@ export function placeCaptions(input) {
     const row = (near, size) => {
       const inner = side.out > 0 ? CAPTION_ROW_ABOVE : CAPTION_ROW_BELOW;
       const baseline = near + side.out * (CAPTION_DISTANCE + inner * size);
+      begins.push(near + side.out * CAPTION_DISTANCE);
       return { baseline, outer: near + side.out * (CAPTION_DISTANCE + (CAPTION_ROW_ABOVE + CAPTION_ROW_BELOW) * size) };
     };
     const centreOf = (index) => {
@@ -94,6 +99,8 @@ export function placeCaptions(input) {
       return (words[index].left + words[reach[reach.length - 1]].right) / 2;
     };
     const outers = [];
+    // Where each row of this side begins, on its side toward the symbols.
+    const begins = [];
 
     const here = words.map((word, index) => index)
       .filter((index) => words[index].caption && (words[index].caption.position ?? input.position) === name);
@@ -125,6 +132,16 @@ export function placeCaptions(input) {
     }
 
     if (outers.length > 0) placed[name] = outermost(outers);
+    // An offset far toward the symbols in a narrow band puts a row past the
+    // band's other edge, and the stack then reaches out there too.
+    const across = SIDES[OPPOSITE[name]];
+    const past = begins.filter((begin) => across.out * (begin - across.edge(band)) > 0);
+    if (past.length > 0) acrossReach[OPPOSITE[name]] = across.out * Math.max(...past.map((begin) => across.out * begin));
+  }
+
+  for (const [name, reach] of Object.entries(acrossReach)) {
+    const { out } = SIDES[name];
+    placed[name] = placed[name] === null ? reach : out * Math.max(out * placed[name], out * reach);
   }
 
   return placed;

@@ -476,4 +476,49 @@ describe('placeCaptions', () => {
       expect(placed.words[0].baseline).toBeCloseTo(2 - 0.75 - 0.697, 9);
     });
   });
+
+  // A band of four units and an offset of eight toward the symbols: the row
+  // stands past the band's other edge, and the picture has to hold it there.
+  describe('when an offset moves a row through the band and out at its other edge', () => {
+    const NARROW = { top: 10, bottom: 14 };
+
+    it('reaches above the band to the inner edge of a row at the bottom', () => {
+      const placed = place({ band: NARROW, offset: -8, words: [word(0, 2, 4, { span: 1 })] });
+      expect(placed.top).toBeCloseTo(6.75, 9);
+      expect(placed.bottom).toBeCloseTo(9.9494, 9);
+    });
+
+    it('reaches below the band to the inner edge of a row at the top', () => {
+      const placed = place({ band: NARROW, position: 'top', offset: -8, words: [word(0, 20, 22, { span: 1 })] });
+      expect(placed.bottom).toBeCloseTo(17.25, 9);
+      expect(placed.top).toBeCloseTo(14.0506, 9);
+    });
+
+    it('keeps the reach of the rows that stand on that side where they reach further', () => {
+      const placed = place({
+        band: NARROW, words: [word(0, 2, 4, { span: 1, offset: -8 }), word(16, 12, 13, { span: 1, position: 'top' })],
+      });
+      expect(placed.top).toBeCloseTo(6.0506, 9);
+    });
+
+    it('reaches past the rows that stand on that side where the row from the other side goes further', () => {
+      const placed = place({
+        band: NARROW,
+        words: [word(0, 2, 4, { span: 1, offset: -12, fallback: 'stay' }), word(16, 12, 13, { span: 1, position: 'top' })],
+      });
+      expect(placed.top).toBeCloseTo(2.75, 9);
+    });
+
+    it('reaches as far as the furthest of two such rows', () => {
+      const placed = place({
+        band: NARROW, words: [word(0, 2, 4, { span: 1, offset: -8 }), word(16, 2, 4, { span: 1, offset: -10 })],
+      });
+      expect(placed.top).toBeCloseTo(4.75, 9);
+    });
+
+    it('has no reach at the other edge for a row that begins inside the band', () => {
+      const placed = place({ band: NARROW, offset: -3, fallback: 'stay', words: [word(0, 2, 4, { span: 1 })] });
+      expect(placed.top).toBeNull();
+    });
+  });
 });
