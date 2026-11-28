@@ -18,6 +18,7 @@ import { pathInkBounds } from '../src/lib/bliss-path-bounds.js';
  * - A room on a word whose indicator reaches left of it.
  * - Rooms after a caption size too large for a picture was dropped.
  * - The caption of a picture that holds no word.
+ * - A whole-line caption on a line with a space at an end.
  *
  * Does NOT cover:
  * - Which captions are drawn and what the markup holds, see
@@ -171,6 +172,26 @@ describe('BlissSVGBuilder caption rooms', () => {
       expect(caption.minX).toBeCloseTo(0, 4);
       expect(caption.maxX).toBeCloseTo(widthOf('hello'), 4);
       expect(viewBoxOf(builder)[2]).toBeCloseTo(widthOf('hello') + 1.5, 4);
+    });
+  });
+
+  describe('when a space stands at an end of the line', () => {
+    const places = (builder) => builder.elements.children.map((group) => Number(group.x.toFixed(6)));
+
+    it.each(['//B313', 'B313//', '//B313//'])('gives the caption of the line %s the room the word\'s own caption gets', (line) => {
+      const ofTheLine = build(`[caption=${LONG}]||${line}`);
+      const ofTheWord = build(line.replace('B313', `B313{${LONG}}`));
+      expect(viewBoxOf(ofTheLine)).toEqual(viewBoxOf(ofTheWord));
+      expect(places(ofTheLine)).toEqual(places(ofTheWord));
+    });
+
+    it('holds the caption of the line in the picture behind a space that starts it', () => {
+      // regression: the picture ended short of the caption by half of what the line lacked
+      const builder = build('[caption=alhonsks]||//B291');
+      const [x, , width] = viewBoxOf(builder);
+      const [caption] = captionsOf(builder);
+      expect(caption.minX).toBeCloseTo(6, 4);
+      expect(caption.maxX).toBeCloseTo(x + width - 0.75, 4);
     });
   });
 

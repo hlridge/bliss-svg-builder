@@ -1558,8 +1558,10 @@ export class BlissElement {
    * of its last: what it lacks is added half before the first word and half
    * after the last, so the gap to a neighbour is counted from the room. No
    * word changes: only where each one starts. `line` is the width the whole
-   * line must have, rooms counted, from its first word to its last; a line
-   * with no word has it from its start.
+   * line must have, rooms counted, from its first word to its last: a space
+   * before the first word stays where it is and a space after the last one
+   * stands behind the room, as they do around a word's room. A line with no
+   * word has the width from its start.
    */
   #makeRooms(spans, line) {
     const words = this.#children.filter(group => !group.#isSpaceGroup);
@@ -1596,7 +1598,11 @@ export class BlissElement {
     const right = Math.max(endOf(words[words.length - 1]), ...this.#roomSpans.map(room => room.right));
     const half = Math.max(0, line - (right - left)) / 2;
     if (half > 0) {
-      for (const group of this.#children) group.#relativeToParentX += half;
+      const first = this.#children.indexOf(words[0]);
+      const last = this.#children.indexOf(words[words.length - 1]);
+      this.#children.forEach((group, index) => {
+        if (index >= first) group.#relativeToParentX += index > last ? 2 * half : half;
+      });
       // Every room of a word lies inside this one, so it alone says how far
       // the line reaches from here on.
       this.#roomSpans = [{ left, right: right + 2 * half }];

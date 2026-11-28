@@ -110,10 +110,10 @@ describe('BlissElement rooms', () => {
       expect(measuresOf(line)).toEqual([50, 50]);
     });
 
-    it('measures the line from its first word to its last, a space after them not counted', () => {
+    it('measures the line from its first word to its last, and stands a space after them behind the room', () => {
       const line = lineOf('B313//B291//');
       line.giveRooms({ line: 40 });
-      expect(startsOf(line)).toEqual([8, 18, 24, 34]);
+      expect(startsOf(line)).toEqual([8, 18, 24, 42]);
     });
 
     it('counts the room of its last word as part of the line', () => {
@@ -123,11 +123,30 @@ describe('BlissElement rooms', () => {
       expect(measuresOf(line)).toEqual([50, 50]);
     });
 
-    it('reaches past a space that ends the line', () => {
+    it('stands a space that ends the line behind the room, as a word\'s room does', () => {
       const line = lineOf('B313//');
       line.giveRooms({ line: 60 });
-      expect(startsOf(line)).toEqual([26, 36]);
-      expect(measuresOf(line)).toEqual([60, 60]);
+      expect(startsOf(line)).toEqual([26, 62]);
+      expect(measuresOf(line)).toEqual([68, 68]);
+      const ofTheWord = lineOf('B313//');
+      ofTheWord.giveRooms({ spans: [{ from: 0, to: 0, width: 60 }] });
+      expect(startsOf(ofTheWord)).toEqual([26, 62]);
+    });
+
+    it('leaves a space that starts the line where it stands, before the room', () => {
+      // regression: the space moved in with the words and the line ended short of its room
+      const line = lineOf('//B313');
+      line.giveRooms({ line: 40 });
+      expect(startsOf(line)).toEqual([0, 22]);
+      expect(measuresOf(line)).toEqual([46, 46]);
+      expect(line.lineSpan).toEqual({ left: 6, right: 46 });
+    });
+
+    it('keeps a space at each end outside the room', () => {
+      const line = lineOf('//B313//');
+      line.giveRooms({ line: 40 });
+      expect(startsOf(line)).toEqual([0, 22, 48]);
+      expect(measuresOf(line)).toEqual([54, 54]);
     });
   });
 
