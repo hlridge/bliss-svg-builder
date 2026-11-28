@@ -376,6 +376,31 @@ describe('BlissSVGBuilder captions', () => {
       expect(codesOf('[caption-span=2]|B313{a}//B291{b}')).toEqual(['MULTIPLE_CAPTIONS']);
     });
 
+    it.each(['{}', '{ }'])('draws a counted caption over a later word whose own caption is the blank %s', (blank) => {
+      const input = `[caption-span=2]|B313{a}//B291${blank}`;
+      const captions = captionsOf(svgOf(input));
+      expect(captions).toHaveLength(1);
+      expect(centreOf(captions[0])).toBeCloseTo(12, 4);
+      expect(codesOf(input)).toEqual([]);
+    });
+
+    it.each([
+      '[caption-span=2]|B313{ }//B291{b}',
+      '[caption-span=5]|B313{ }//B291',
+      '[caption-span=5]|B313{}//B291',
+    ])('reports nothing for the count of the blank caption in %s', (input) => {
+      expect(codesOf(input)).toEqual([]);
+    });
+
+    it('still reports a count past the end of the line for a caption that is drawn', () => {
+      expect(codesOf('[caption-span=5]|B313{a}//B291')).toEqual(['OUT_OF_RANGE_CAPTION_SPAN']);
+    });
+
+    it('keeps a blank caption and its count in a save', () => {
+      const input = '[caption-span=2]|B313{a}//B291{ }';
+      expect(new BlissSVGBuilder(input).toString()).toBe(input);
+    });
+
     it('draws no caption the option refuses', () => {
       expect(svgOf('[caption]|B313')).not.toContain('bliss-captions');
     });
@@ -472,6 +497,8 @@ describe('BlissSVGBuilder captions', () => {
       '[caption-size=3e307;svg-height=100;crop=auto]||B313{a b}',
       '[caption-size=1e308;caption=ΓΓ;min-width=40;center;svg-height=10]||',
       '[crop-left=auto;crop-right=auto]||[caption-size=1.7e308]|B313{hi}',
+      '[stroke-width=1e308]||B313{Γ}',
+      '[stroke-width=1.7e308]||[caption=Γ]|B313',
     ])('writes no number that is none into the picture of %s', (input) => {
       expect(new BlissSVGBuilder(input).svgCode).not.toMatch(/NaN|Infinity/);
     });

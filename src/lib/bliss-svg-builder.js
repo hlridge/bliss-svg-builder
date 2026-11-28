@@ -1186,9 +1186,13 @@ class BlissSVGBuilder {
   }
 
   // The caption a drawn word wrote (#writtenCaption), or undefined: a word
-  // that holds no character draws no caption.
+  // that holds no character draws no caption, and a caption of nothing but
+  // spaces is none, so no count is read from it and none reaches it.
   static #captionOf(word) {
-    return word.glyphs?.length > 0 ? BlissSVGBuilder.#writtenCaption(word.captionOptions) : undefined;
+    if (!(word.glyphs?.length > 0)) return undefined;
+    const written = BlissSVGBuilder.#writtenCaption(word.captionOptions);
+    if (written === undefined) return undefined;
+    return withoutEndSpaces(textOfValue(word.captionOptions.caption)) === '' ? undefined : written;
   }
 
   // Whether the caption of the word at `index` is counted over a later word
@@ -7269,7 +7273,7 @@ class BlissSVGBuilder {
         const { letters, boxes } = textRunPaths(layout, centre - (layout.inkLeft + layout.inkRight) / 2, baseline);
         const filled = letters === '' ? '' : `<path d="${letters}"/>`;
         const lined = boxes === '' ? ''
-          : `<path stroke="${color}" stroke-width="${round(strokeWidth * size / TEXT_EM_SIZE)}" fill="none" d="${boxes}"/>`;
+          : `<path stroke="${color}" stroke-width="${round(strokeWidth * (size / TEXT_EM_SIZE))}" fill="none" d="${boxes}"/>`;
         return `    <g fill="${color}">${filled}${lined}</g>`;
       });
       svgText = [
