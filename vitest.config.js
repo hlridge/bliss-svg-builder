@@ -28,6 +28,9 @@ export default defineConfig({
       // Stryker sandboxes hold full copies of tests/; never discover those.
       '**/.stryker-tmp/**',
       '**/.worktrees/**',
+      // Tests that drive real browsers have a config of their own
+      // (`vitest.browser.config.js`, `pnpm run test:browser`).
+      'tests/browser/**',
     ],
     root: '.',
     reporters: ['verbose'],
@@ -37,6 +40,7 @@ export default defineConfig({
         test: {
           include: ['tests/**/*.{test,spec}.js'],
           exclude: [
+            'tests/browser/**',
             'tests/**/*.e2e.{test,spec}.js',
             'tests/**/*.dist.{test,spec}.js',
             // Property-based tests (fast-check) run randomized/seeded iterations;
