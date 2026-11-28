@@ -160,10 +160,10 @@ describe('BlissSVGBuilder captions', () => {
       expect(height).toBeCloseTo(plainHeight + 3.9494, 4);
     });
 
-    it('counts only what lies inside the band when it asks whether a symbol is in the way', () => {
+    it('counts what a symbol shows past the band on the caption\'s side when it asks whether the symbol is in the way', () => {
       const svg = svgOf('[crop-top=6;caption-position=top;caption-offset=-1]||B313;B81{hi}');
-      expect(baselineOf(captionsOf(svg)[0], 'hi')).toBeCloseTo(5.553, 4);
-      expect(viewBoxOf(svg)).toBe('-0.75 2.3006 9.5 18.4494');
+      expect(baselineOf(captionsOf(svg)[0], 'hi')).toBeCloseTo(2.553, 4);
+      expect(viewBoxOf(svg)).toBe('-0.75 -0.6994 9.5 21.4494');
     });
 
     it('draws a symbol whole where the caption grows the picture past what the crop kept', () => {

@@ -9,8 +9,10 @@ import { placeCaptions } from '../src/lib/bliss-caption-layout.js';
  * Covers:
  * - A row's baseline and outer edge under the band and above it, from the
  *   caption size and the fixed distance alone.
- * - The offset, the test for symbols in the way (on geometry inside the kept
- *   band only), and the two backups, `push` and `stay`.
+ * - The offset, the test for symbols in the way, and the two backups, `push`
+ *   and `stay`.
+ * - A symbol that reaches past the band on the side of its caption: in the
+ *   way by its whole reach, and a push ends at it.
  * - One decision for every caption that takes the picture's values; the
  *   whole-line caption in the row beyond the word captions.
  * - A caption whose word wrote an offset or a backup: placed alone.
@@ -167,44 +169,153 @@ describe('placeCaptions', () => {
       expect(place({ band, position: 'top', words: [dotted] }).words[0].baseline).toBeCloseTo(2.553, 9);
     });
 
-    it('leaves out a part that lies wholly outside the band', () => {
+    it('asks nothing of a part on the side away from the caption', () => {
+      const band = { top: 6, bottom: 20 };
+      const dotted = { left: 0, right: 8, boxes: [{ minY: 8, maxY: 16 }, { minY: 4, maxY: 6 }], caption: { span: 1 } };
+      const placed = place({ band, words: [dotted] });
+      expect(placed.words[0].backup).toBeNull();
+      expect(placed.words[0].baseline).toBeCloseTo(23.2524, 9);
+    });
+
+    it('counts a line that lies exactly on the edge of the band, and ends its push there', () => {
+      const band = { top: 0, bottom: 16 };
+      const based = { left: 0, right: 8, boxes: [{ minY: 16, maxY: 16 }], caption: { span: 1 } };
+      const placed = place({ band, offset: -2, words: [based] });
+      expect(placed.words[0].backup).toBe('push');
+      expect(placed.words[0].baseline).toBeCloseTo(19.2524, 9);
+    });
+
+    it('never finds a word that draws nothing in the way', () => {
+      const band = { top: 0, bottom: 16 };
+      const empty = { left: 0, right: 8, boxes: [], caption: { span: 1 } };
+      const placed = place({ band, offset: -4, words: [empty] });
+      expect(placed.words[0].backup).toBeNull();
+      expect(placed.words[0].baseline).toBeCloseTo(15.2524, 9);
+    });
+  });
+
+  // A crop cuts no ink on purpose: where a caption grows the picture, the
+  // symbol is drawn whole, so what a word shows past the band on the caption's
+  // side is in the way like any other line.
+  describe('when a symbol reaches past the band on the side of its caption', () => {
+    const cropped = { top: 0, bottom: 16 };
+
+    it('ends a push at the furthest line of the symbol, with the distance before the row', () => {
+      const placed = place({ band: cropped, words: [word(0, 8, 18, { span: 1 })] });
+      expect(placed.words[0].backup).toBe('push');
+      expect(placed.words[0].baseline).toBeCloseTo(21.2524, 9);
+      expect(placed.bottom).toBeCloseTo(21.9494, 9);
+    });
+
+    it('leaves the row at the edge of the band with stay', () => {
+      const placed = place({ band: cropped, fallback: 'stay', words: [word(0, 8, 18, { span: 1 })] });
+      expect(placed.words[0].backup).toBe('stay');
+      expect(placed.words[0].baseline).toBeCloseTo(19.2524, 9);
+      expect(placed.bottom).toBeCloseTo(19.9494, 9);
+    });
+
+    it('ends the push at the same line under the other reading of where a push ends', () => {
+      const placed = place({ band: cropped, pushTarget: 'clear-of-lines', words: [word(0, 8, 18, { span: 1 })] });
+      expect(placed.words[0].baseline).toBeCloseTo(21.2524, 9);
+    });
+
+    it('counts the offset from the band, so one that does not clear the symbol adds nothing to the push', () => {
+      const placed = place({ band: cropped, offset: 1, words: [word(0, 8, 18, { span: 1 })] });
+      expect(placed.words[0].backup).toBe('push');
+      expect(placed.words[0].baseline).toBeCloseTo(21.2524, 9);
+    });
+
+    it('leaves a row alone that its offset puts at the furthest line of the symbol or beyond it', () => {
+      const atTheLine = place({ band: cropped, offset: 2, words: [word(0, 8, 18, { span: 1 })] });
+      expect(atTheLine.words[0].backup).toBeNull();
+      expect(atTheLine.words[0].baseline).toBeCloseTo(21.2524, 9);
+      const beyond = place({ band: cropped, offset: 3, words: [word(0, 8, 18, { span: 1 })] });
+      expect(beyond.words[0].backup).toBeNull();
+      expect(beyond.words[0].baseline).toBeCloseTo(22.2524, 9);
+    });
+
+    it('pushes a row its offset moved in out to the furthest line of the symbol', () => {
+      const band = { top: 0, bottom: 16 };
+      const crossing = { left: 0, right: 8, boxes: [{ minY: 8, maxY: 18 }], caption: { span: 1 } };
+      expect(place({ band, offset: 0, words: [crossing] }).words[0].backup).toBe('push');
+      const placed = place({ band, offset: -1, words: [crossing] });
+      expect(placed.words[0].backup).toBe('push');
+      expect(placed.words[0].baseline).toBeCloseTo(21.2524, 9);
+    });
+
+    it('counts a part that lies wholly under the band', () => {
+      const band = { top: 0, bottom: 16 };
+      const tailed = { left: 0, right: 8, boxes: [{ minY: 8, maxY: 14 }, { minY: 16, maxY: 18 }], caption: { span: 1 } };
+      const placed = place({ band, offset: -2, words: [tailed] });
+      expect(placed.words[0].backup).toBe('push');
+      expect(placed.words[0].baseline).toBeCloseTo(21.2524, 9);
+    });
+
+    it('counts a word the band kept nothing of', () => {
+      const band = { top: 0, bottom: 4 };
+      const placed = place({ band, offset: -4, words: [word(0, 8, 16, { span: 1 })] });
+      expect(placed.words[0].backup).toBe('push');
+      expect(placed.words[0].baseline).toBeCloseTo(19.2524, 9);
+    });
+
+    it('ends the push at the furthest of the lines in the way', () => {
+      const placed = place({ band: cropped, words: [word(0, 8, 17, { span: 1 }), word(16, 8, 18, { span: 1 })] });
+      expect(placed.words[0].baseline).toBeCloseTo(21.2524, 9);
+      expect(placed.words[1].baseline).toBeCloseTo(21.2524, 9);
+    });
+
+    it('counts a part that lies wholly above the band for a caption at the top', () => {
       const band = { top: 6, bottom: 20 };
       const dotted = { left: 0, right: 8, boxes: [{ minY: 8, maxY: 16 }, { minY: 4, maxY: 6 }], caption: { span: 1 } };
       const placed = place({ band, position: 'top', offset: -1, words: [dotted] });
-      expect(placed.words[0].backup).toBeNull();
-      expect(placed.words[0].baseline).toBeCloseTo(7 - 0.75 - 0.697, 9);
+      expect(placed.words[0].backup).toBe('push');
+      expect(placed.words[0].baseline).toBeCloseTo(4 - 0.75 - 0.697, 9);
     });
 
-    it('cuts a part that crosses the edge of the band to the band', () => {
+    it('ends a push at the top at the highest line of the symbol', () => {
       const band = { top: 6, bottom: 20 };
       const crossing = { left: 0, right: 8, boxes: [{ minY: 4, maxY: 16 }], caption: { span: 1 } };
       const placed = place({ band, position: 'top', offset: 0, words: [crossing] });
-      expect(placed.words[0].backup).toBeNull();
+      expect(placed.words[0].backup).toBe('push');
+      expect(placed.words[0].baseline).toBeCloseTo(4 - 0.75 - 0.697, 9);
+      expect(placed.top).toBeCloseTo(4 - 0.75 - 3.1994, 9);
       expect(place({ band, position: 'top', offset: -1, words: [crossing] }).words[0].backup).toBe('push');
     });
 
-    it('cuts a part that crosses the bottom edge of the band to the band', () => {
-      const band = { top: 0, bottom: 16 };
-      const crossing = { left: 0, right: 8, boxes: [{ minY: 8, maxY: 18 }], caption: { span: 1 } };
-      expect(place({ band, offset: 0, words: [crossing] }).words[0].backup).toBeNull();
-      expect(place({ band, offset: -1, words: [crossing] }).words[0].backup).toBe('push');
+    it('does not count a word that carries no caption', () => {
+      const placed = place({ band: cropped, words: [word(0, 8, 16, { span: 1 }), word(16, 8, 18)] });
+      expect(placed.words[0].backup).toBeNull();
+      expect(placed.words[0].baseline).toBeCloseTo(19.2524, 9);
     });
 
-    it('leaves out a part wholly under the band at the bottom', () => {
-      const band = { top: 0, bottom: 16 };
-      const tailed = { left: 0, right: 8, boxes: [{ minY: 8, maxY: 14 }, { minY: 16, maxY: 18 }], caption: { span: 1 } };
-      expect(place({ band, offset: -2, words: [tailed] }).words[0].backup).toBeNull();
+    it('moves every caption of the row when one word reaches past the band', () => {
+      const placed = place({ band: cropped, words: [word(0, 8, 16, { span: 1 }), word(16, 8, 18, { span: 1 })] });
+      expect(placed.words.map((caption) => caption.backup)).toEqual(['push', 'push']);
+      expect(placed.words[0].baseline).toBeCloseTo(21.2524, 9);
+      expect(placed.words[1].baseline).toBeCloseTo(21.2524, 9);
     });
 
-    it('counts a line that lies exactly on the edge of the band', () => {
-      const band = { top: 0, bottom: 16 };
-      const based = { left: 0, right: 8, boxes: [{ minY: 16, maxY: 16 }], caption: { span: 1 } };
-      expect(place({ band, offset: -2, words: [based] }).words[0].backup).toBe('push');
+    it('counts every word for the whole-line caption', () => {
+      const placed = place({ band: cropped, lineCaption: true, words: [word(0, 8, 16), word(16, 8, 18)] });
+      expect(placed.line.backup).toBe('push');
+      expect(placed.line.baseline).toBeCloseTo(21.2524, 9);
     });
 
-    it('never finds a word with nothing inside the band in the way', () => {
-      const band = { top: 0, bottom: 4 };
-      expect(place({ band, offset: -4, words: [word(0, 8, 16, { span: 1 })] }).words[0].backup).toBeNull();
+    it('stands the whole-line caption beyond a row that was pushed past the band', () => {
+      const placed = place({ band: cropped, lineCaption: true, words: [word(0, 8, 18, { span: 1 })] });
+      expect(placed.words[0].baseline).toBeCloseTo(21.2524, 9);
+      expect(placed.line.baseline).toBeCloseTo(21.9494 + 0.75 + 2.5024, 9);
+    });
+
+    it('keeps a caption placed alone where its own backup says stay, and pushes the row', () => {
+      const placed = place({
+        band: cropped,
+        words: [word(0, 8, 18, { span: 1, fallback: 'stay' }), word(16, 8, 18, { span: 1 })],
+      });
+      expect(placed.words[0].backup).toBe('stay');
+      expect(placed.words[0].baseline).toBeCloseTo(19.2524, 9);
+      expect(placed.words[1].backup).toBe('push');
+      expect(placed.words[1].baseline).toBeCloseTo(21.2524, 9);
     });
   });
 

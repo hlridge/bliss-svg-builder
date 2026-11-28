@@ -12,25 +12,13 @@ import {
 // difference no picture could show never moves a caption.
 const written = (num) => parseFloat(num.toFixed(4));
 
-// What a word shows inside the band: each part's box cut to the band, a part
-// that lies wholly outside it left out. A part that only touches the edge from
-// outside is outside; a line exactly on the edge is inside. Null where nothing
-// of the word is left.
-const insideBand = ({ boxes }, { top, bottom }) => {
-  const kept = boxes.filter(({ minY, maxY }) =>
-    !(maxY <= top && minY < top) && !(minY >= bottom && maxY > bottom));
-  if (kept.length === 0) return null;
-  return {
-    highest: Math.max(top, Math.min(...kept.map((box) => box.minY))),
-    lowest: Math.min(bottom, Math.max(...kept.map((box) => box.maxY))),
-  };
-};
-
 // The two sides a caption can stand on. `out` is the direction away from the
-// symbols; `reach` is how far a word comes toward that side.
+// symbols; `reach` is how far a part comes toward that side. A part's reach
+// is its own, whatever the crop kept of it: a crop cuts no ink where a
+// caption grows the picture, so the part is drawn whole beside the caption.
 const SIDES = {
-  bottom: { out: 1, edge: (band) => band.bottom, reach: (extent) => extent.lowest },
-  top: { out: -1, edge: (band) => band.top, reach: (extent) => extent.highest },
+  bottom: { out: 1, edge: (band) => band.bottom, reach: (box) => box.maxY },
+  top: { out: -1, edge: (band) => band.top, reach: (box) => box.minY },
 };
 
 /**
@@ -41,7 +29,9 @@ const SIDES = {
  * caption size alone. The near edge is the edge of the kept band moved by the
  * offset (negative is toward the symbols). Where a word that carries the
  * caption reaches past the near edge, the backup acts: `push` moves the near
- * edge back out, `stay` leaves it. Every caption that takes the picture's
+ * edge back out, `stay` leaves it. A word that reaches past the band itself
+ * is in the way like any other, and its push ends at the word's furthest
+ * line, since the edge of the band does not clear it. Every caption that takes the picture's
  * offset and backup shares one row and one decision on its side; a caption
  * whose word wrote either is placed alone. The whole-line caption takes the
  * row beyond every word caption on the picture's side.
@@ -63,7 +53,8 @@ const SIDES = {
  * @param {{left: number, right: number}} input.line - The stretch of the line.
  * @param {boolean} [input.lineCaption] - Whether the whole line has a caption.
  * @param {'band-edge'|'clear-of-lines'} [input.pushTarget] - Where a push
- *   ends: at the edge of the band, or at the line that was in the way.
+ *   ends: at the edge of the band, or at the line that was in the way. A
+ *   line past the band ends it under either.
  * @returns {{
  *   words: Array<{baseline: number, centre: number, backup: 'push'|'stay'|null}|null>,
  *   line: {baseline: number, centre: number, backup: 'push'|'stay'|null}|null,
@@ -74,21 +65,24 @@ const SIDES = {
  */
 export function placeCaptions(input) {
   const { band, words, line, lineCaption = false, pushTarget = CAPTION_PUSH_TARGET } = input;
-  const extents = words.map((word) => insideBand(word, band));
   const reachOf = (index) => words.slice(index, index + words[index].caption.span).map((_, step) => index + step);
   const placed = { words: words.map(() => null), line: null, top: null, bottom: null };
 
   for (const [name, side] of Object.entries(SIDES)) {
     const edge = side.edge(band);
+    // Of some heights, the one furthest out on this side.
+    const outermost = (heights) => side.out * Math.max(...heights.map((height) => side.out * height));
     // Where the rows start for the words at `indexes`, and which backup acted.
+    // A push ends where the picture says, and never short of a line past the
+    // band, which the edge of the band does not clear.
     const decide = (offset, fallback, indexes) => {
       const near = edge + side.out * offset;
-      const reaches = indexes.filter((index) => extents[index] !== null).map((index) => side.reach(extents[index]));
+      const reaches = indexes.flatMap((index) => words[index].boxes.map(side.reach));
       const inTheWay = reaches.filter((reach) => side.out * (written(reach) - written(near)) > 0);
       if (inTheWay.length === 0) return { near, backup: null };
       if (fallback !== 'push') return { near, backup: 'stay' };
-      const furthest = side.out * Math.max(...inTheWay.map((reach) => side.out * reach));
-      return { near: pushTarget === 'clear-of-lines' ? furthest : edge, backup: 'push' };
+      const furthest = outermost(inTheWay);
+      return { near: pushTarget === 'clear-of-lines' ? furthest : outermost([edge, furthest]), backup: 'push' };
     };
     const row = (near, size) => {
       const inner = side.out > 0 ? CAPTION_ROW_ABOVE : CAPTION_ROW_BELOW;
@@ -124,14 +118,13 @@ export function placeCaptions(input) {
         outers.push(outer);
       }
       if (lineHere) {
-        const beyond = side.out * Math.max(...[near, ...outers].map((outer) => side.out * outer));
-        const { baseline, outer } = row(beyond, input.size);
+        const { baseline, outer } = row(outermost([near, ...outers]), input.size);
         placed.line = { baseline, centre: (line.left + line.right) / 2, backup };
         outers.push(outer);
       }
     }
 
-    if (outers.length > 0) placed[name] = side.out * Math.max(...outers.map((outer) => side.out * outer));
+    if (outers.length > 0) placed[name] = outermost(outers);
   }
 
   return placed;

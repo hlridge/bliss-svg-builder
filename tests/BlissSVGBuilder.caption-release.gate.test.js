@@ -9,9 +9,9 @@ import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
  * Pins the five things about captions that are built with a proposed value
  * and need a decision before a release: each test fails until its decision is
  * recorded in `RULED` below, and afterwards holds the build to it. And one
- * rule of captions that is not built yet, which fails until it is. The file
- * runs in the `gates` project only, which a release runs and the everyday
- * loop does not.
+ * rule of captions that was owed when a clip was taken out of the design,
+ * which a release has to find built. The file runs in the `gates` project
+ * only, which a release runs and the everyday loop does not.
  *
  * Covers:
  * - Gate 1: the size a caption is drawn at where none is written, and that a
@@ -20,12 +20,12 @@ import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
  * - Gate 3: where a caption that is in the way of its symbols is pushed to.
  * - Gate 4: the words `caption-fallback` takes.
  * - Gate 5: how text drawn by the browser fares in Safari.
- * - Owed: a caption stands clear of a symbol that reaches past what a crop
- *   kept.
+ * - A caption stands clear of a symbol that reaches past what a crop kept.
  *
  * Does NOT cover:
  * - What the caption options take and where they are kept, see
  *   `BlissSVGBuilder.caption-options.test.js`.
+ * - That rule case by case, see `BlissSVGBuilder.caption-crop.test.js`.
  * - The values the build proposes, which the same file pins.
  */
 
@@ -78,11 +78,11 @@ describe('BlissSVGBuilder caption release gates', () => {
       // The crop keeps the band to 16 and the symbol reaches 18. A crop cuts
       // no ink on purpose, so the symbol is drawn whole where the caption
       // grows the picture, and the caption has to start after its lowest
-      // point: the picture then ends at 22.6994. Today the caption is placed
-      // from 16, on top of the symbol, and the picture ends at 20.6994.
+      // point: the picture then ends at 22.6994. Placed from 16 the caption
+      // would stand on the symbol, and the picture would end at 20.6994.
       const svg = new BlissSVGBuilder('[crop-bottom=4]||B604{hi}').svgCode;
       const [, top, , height] = svg.match(/viewBox="([^"]*)"/)[1].split(' ').map(Number);
-      expect(top + height, 'not built yet: the caption is placed from the symbol, not from the kept band').toBeCloseTo(22.6994, 3);
+      expect(top + height, 'the caption is placed from the kept band, on the symbol').toBeCloseTo(22.6994, 3);
     });
   });
 });
