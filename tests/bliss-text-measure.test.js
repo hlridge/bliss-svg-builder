@@ -455,7 +455,7 @@ describe('asXmlText', () => {
 
 describe('deviceTextElement', () => {
   const STYLE_BEFORE_DIRECTION = `font-family:${STACK};font-size:5.7px;font-style:normal;font-weight:400;font-stretch:100%;font-size-adjust:none;font-kerning:normal;font-variant:normal;font-feature-settings:normal;font-variation-settings:normal;font-optical-sizing:auto;letter-spacing:0;word-spacing:0;text-transform:none;text-indent:0;text-rendering:auto;text-anchor:start;dominant-baseline:alphabetic;`;
-  const STYLE_AFTER_DIRECTION = ';unicode-bidi:normal;writing-mode:horizontal-tb;white-space:pre;-webkit-text-security:none;text-emphasis-style:none';
+  const STYLE_AFTER_DIRECTION = ';unicode-bidi:normal;writing-mode:horizontal-tb;alignment-baseline:baseline;baseline-shift:0;white-space:pre;-webkit-text-security:none;text-emphasis-style:none';
   const base = { text: 'Karl', x: 10, y: 16, size: 5.7, lang: '', direction: 'ltr', advance: 10.1357, fill: '#000000' };
 
   it('writes a text from the left end of its run, with everything that moves ink pinned on it', () => {

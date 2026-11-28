@@ -18,6 +18,8 @@ import { BlissSVGBuilder } from '../../src/lib/bliss-svg-builder.js';
  *   starts the character gap (2) after the symbol before it and ends the
  *   character gap before the symbol after it, within 0.05.
  * - A caption: its ink is centred under its symbol, within 0.05.
+ * - Style rules of the page that name text elements or reach them move no
+ *   edge of a device text, inline or caption, by 0.05.
  * - A run of X letters with a letter that has no shape is drawn as the inline
  *   text of the same letters.
  * - A text the built-in letters draw is the same picture as in Node, byte
@@ -119,6 +121,46 @@ const inkEdgesOf = (columns, from, to) => {
   }
   return first < 0 ? null : [first + 1 - columns[first], last + columns[last]];
 };
+
+// The ink inside a window of a screenshot: its four edges in pixels, each
+// edge pixel taken as far in as it is inked; null where the window is empty.
+const inkBoxOf = async (png, { left = 0, right = Infinity, top = 0, bottom = Infinity }) => {
+  const image = await loadImage(png);
+  const canvas = createCanvas(image.width, image.height);
+  const context = canvas.getContext('2d');
+  context.drawImage(image, 0, 0);
+  const firstColumn = Math.max(0, Math.ceil(left));
+  const firstRow = Math.max(0, Math.ceil(top));
+  const width = Math.min(image.width, Math.floor(right)) - firstColumn;
+  const height = Math.min(image.height, Math.floor(bottom)) - firstRow;
+  const { data } = context.getImageData(firstColumn, firstRow, width, height);
+  const columns = new Float64Array(width);
+  const rows = new Float64Array(height);
+  for (let i = 0; i < data.length; i += 4) {
+    const column = (i / 4) % width;
+    const row = Math.floor(i / 4 / width);
+    const ink = 1 - (data[i] + data[i + 1] + data[i + 2]) / 765;
+    if (ink > columns[column]) columns[column] = ink;
+    if (ink > rows[row]) rows[row] = ink;
+  }
+  const across = inkEdgesOf(columns, 0, Infinity);
+  const down = inkEdgesOf(rows, 0, Infinity);
+  if (across === null) return null;
+  return { left: firstColumn + across[0], right: firstColumn + across[1], top: firstRow + down[0], bottom: firstRow + down[1] };
+};
+
+// Style rules an ordinary page may carry that name text elements or reach
+// them. None of them may move a text the device draws.
+const PAGE_RULES = [
+  'svg text { alignment-baseline: middle }',
+  'text { alignment-baseline: hanging }',
+  'text { baseline-shift: 30% }',
+  'text { letter-spacing: 1px; word-spacing: 4px }',
+  'svg text { font-size: 20px; font-weight: bold; font-style: italic; text-transform: uppercase }',
+  '* { font-family: serif }',
+  'svg { direction: rtl } text { text-anchor: middle; dominant-baseline: hanging }',
+  'body { font-kerning: none; font-variant: small-caps }',
+];
 
 const nodeBuild = (input) => {
   const builder = new BlissSVGBuilder(input);
@@ -238,6 +280,45 @@ describe.each([
       const here = await builtInPage(`B313{${text}}`);
       const there = nodeBuild(`B313{${text}}`);
       expect([here.viewBox[1], here.viewBox[3]]).toEqual([there.viewBox[1], there.viewBox[3]]);
+    });
+  });
+
+  describe('when the page has style rules that reach text elements', () => {
+    // Builds and shows the input while the page carries the rule.
+    const builtUnderRule = async (rule, input) => {
+      await page.evaluate((css) => {
+        const style = document.createElement('style');
+        style.id = 'page-rule';
+        style.textContent = css;
+        document.head.append(style);
+      }, rule);
+      try {
+        return await builtInPage(input);
+      } finally {
+        await page.evaluate(() => document.getElementById('page-rule')?.remove());
+      }
+    };
+    // Where the text of the picture is: between the two symbols, or under one.
+    const textWindows = {
+      'B313/!Γεια σου!/B313': (built) => {
+        const [before, , after] = built.characters;
+        return { left: built.pixelOf(before.x + before.width + 0.25) + 3, right: built.pixelOf(after.x - 0.25) - 3 };
+      },
+      'B313{مرحبا}': (built) => ({ top: built.rowOf(16.6) }),
+    };
+
+    it.each(PAGE_RULES.flatMap((rule) => Object.keys(textWindows).map((input) => [input, rule])))('draws the text of %s where it stood, under the rule %s', async (input, rule) => {
+      const plain = await builtInPage(input);
+      const ruled = await builtUnderRule(rule, input);
+      expect(ruled.svg).toBe(plain.svg);
+
+      const before = await inkBoxOf(plain.png, textWindows[input](plain));
+      const after = await inkBoxOf(ruled.png, textWindows[input](ruled));
+      expect(before, 'no ink where the text should be').not.toBeNull();
+      expect(after, 'no ink where the text stood').not.toBeNull();
+      for (const edge of ['left', 'right', 'top', 'bottom']) {
+        expect(Math.abs(after[edge] - before[edge]) / SCALE, `the ${edge} edge of the text moved`).toBeLessThan(TOLERANCE);
+      }
     });
   });
 

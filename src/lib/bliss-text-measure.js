@@ -98,6 +98,9 @@ export function deviceTextElement({ text, x, y, size, lang, direction, advance, 
     + 'font-size-adjust:none;font-kerning:normal;font-variant:normal;font-feature-settings:normal;font-variation-settings:normal;'
     + 'font-optical-sizing:auto;letter-spacing:0;word-spacing:0;text-transform:none;text-indent:0;text-rendering:auto;'
     + `text-anchor:start;dominant-baseline:alphabetic;direction:${direction};unicode-bidi:normal;writing-mode:horizontal-tb;`
+    // Not inherited, so only a page rule that names text elements reaches
+    // these two, and one that does lifts or lowers the whole run.
+    + 'alignment-baseline:baseline;baseline-shift:0;'
     + 'white-space:pre;-webkit-text-security:none;text-emphasis-style:none';
   return `<text x="${written(start)}" y="${written(y)}" fill="${fill}" ${stroke} xml:space="preserve"${room}`
     + ` lang="${language}" xml:lang="${language}" style="${style}">${escapeHtml(text)}</text>`;
