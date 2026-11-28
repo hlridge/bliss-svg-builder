@@ -20,7 +20,8 @@ import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
  * - Gate 3: where a caption that is in the way of its symbols is pushed to.
  * - Gate 4: the words `caption-fallback` takes.
  * - Gate 5: how text drawn by the browser fares in Safari.
- * - Owed: a symbol a crop cut stays cut where a caption grows the picture.
+ * - Owed: a caption stands clear of a symbol that reaches past what a crop
+ *   kept.
  *
  * Does NOT cover:
  * - What the caption options take and where they are kept, see
@@ -72,14 +73,16 @@ describe('BlissSVGBuilder caption release gates', () => {
     });
   });
 
-  describe('when a caption grows the picture past what a crop kept', () => {
-    it('keeps a symbol cut where the picture\'s edge cut it without the caption', () => {
-      // The symbol reaches 18 and the crop keeps the band to 16, so with no
-      // caption the picture ends at 16.75 and what lies below is not seen.
-      // The caption's row grows the picture to 20.7, and nothing cuts the
-      // symbol there yet: it shows through the caption.
+  describe('when a symbol reaches past what a crop kept, on the side of its caption', () => {
+    it('stands the caption clear of the symbol', () => {
+      // The crop keeps the band to 16 and the symbol reaches 18. A crop cuts
+      // no ink on purpose, so the symbol is drawn whole where the caption
+      // grows the picture, and the caption has to start after its lowest
+      // point: the picture then ends at 22.6994. Today the caption is placed
+      // from 16, on top of the symbol, and the picture ends at 20.6994.
       const svg = new BlissSVGBuilder('[crop-bottom=4]||B604{hi}').svgCode;
-      expect(svg, 'not built yet: the symbols are cut at the kept band and its margin').toMatch(/clip/);
+      const [, top, , height] = svg.match(/viewBox="([^"]*)"/)[1].split(' ').map(Number);
+      expect(top + height, 'not built yet: the caption is placed from the symbol, not from the kept band').toBeCloseTo(22.6994, 3);
     });
   });
 });

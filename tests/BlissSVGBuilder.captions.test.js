@@ -11,6 +11,8 @@ import { pathInkBounds, transformPath } from '../src/lib/bliss-path-bounds.js';
  * Covers:
  * - The box: the band the crop kept plus the rows that lie outside it, then
  *   the margins; a written viewBox wins; a crop keeps what it kept.
+ * - A symbol that reaches past what a crop kept: drawn whole where a caption
+ *   grows the picture, never cut.
  * - Each caption value read from the word it is written on, then from the
  *   picture: side, offset, backup, size, color.
  * - The markup: one group after every symbol, one group for each caption,
@@ -162,6 +164,13 @@ describe('BlissSVGBuilder captions', () => {
       const svg = svgOf('[crop-top=6;caption-position=top;caption-offset=-1]||B313;B81{hi}');
       expect(baselineOf(captionsOf(svg)[0], 'hi')).toBeCloseTo(5.553, 4);
       expect(viewBoxOf(svg)).toBe('-0.75 2.3006 9.5 18.4494');
+    });
+
+    it('draws a symbol whole where the caption grows the picture past what the crop kept', () => {
+      const symbolsOf = (svg) => svg.match(/\n  <g class="bliss-content"[^>]*>\n[\s\S]*?\n  <\/g>/)[0];
+      const svg = svgOf('[crop-bottom=4]||B604{hi}');
+      expect(symbolsOf(svg)).toBe(symbolsOf(svgOf('B604')));
+      expect(svg).not.toMatch(/clip-path|<clipPath|<svg[\s\S]+<svg/);
     });
 
     it('counts the rows from the band a bottom crop kept', () => {
