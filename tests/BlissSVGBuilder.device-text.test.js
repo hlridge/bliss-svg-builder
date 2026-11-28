@@ -1,0 +1,256 @@
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
+import { deviceTextElement } from '../src/lib/bliss-text-measure.js';
+import { TEXT_EM_SIZE, WARNING_CODES } from '../src/lib/bliss-constants.js';
+
+/**
+ * Pins what a build does with text the device's own font draws: a run with a
+ * letter that has no built-in shape, in a program that measures such a run
+ * (a browser).
+ *
+ * Covers:
+ * - An inline text and a caption are written as one `<text>` element, placed
+ *   by the ink the device measured, in the text's colour, with no warning.
+ * - The picture is as high as the one built where nothing measures.
+ * - A run the built-in letters draw is never measured.
+ * - The app's text drawer comes first; a run the device cannot measure is
+ *   drawn letter by letter, with boxes and the warning.
+ * - What is saved is the same whatever draws the text.
+ *
+ * Does NOT cover:
+ * - The measuring itself and the element letter by letter, see
+ *   `bliss-text-measure.test.js`. The measurer here is a fake.
+ * - Real browsers, see `tests/browser/`.
+ * - The order of the four steps in the layout, see `bliss-text-run.test.js`.
+ */
+
+const device = vi.hoisted(() => ({ measurer: null }));
+vi.mock('../src/lib/bliss-text-measure.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  deviceRunMeasurer: () => device.measurer,
+}));
+
+// A device that measures every text the same: 10 long with ink from 0.5 to 9
+// at the size of the built-in letters, 6 long with ink from 0.25 to 5.75 at
+// any other size.
+const measureAs = (more = {}) => vi.fn((run, size) => ({
+  text: run, lang: 'el', direction: 'ltr', trusted: true,
+  ...(size === TEXT_EM_SIZE ? { advance: 10, inkLeft: 0.5, inkRight: 9 } : { advance: 6, inkLeft: 0.25, inkRight: 5.75 }),
+  ...more,
+}));
+
+const builtOn = (measurer, input) => {
+  device.measurer = measurer;
+  return new BlissSVGBuilder(input);
+};
+const builtWithout = (input) => builtOn(null, input);
+const charactersOf = (builder) => builder.elements.children[0].children;
+const viewBoxOf = (builder) => builder.svgCode.match(/viewBox="([^"]*)"/)[1].split(' ').map(Number);
+const inlineText = (more) => deviceTextElement({
+  text: 'Γεια', x: -0.5, y: 16, size: TEXT_EM_SIZE, lang: 'el', direction: 'ltr', advance: 10, fill: '#000000', ...more,
+});
+const captionText = (more) => deviceTextElement({
+  text: 'Γεια', x: 1, y: 23.2524, size: 3.4, lang: 'el', direction: 'ltr', advance: 6, fill: '#000000', ...more,
+});
+
+afterEach(() => {
+  device.measurer = null;
+  BlissSVGBuilder.setTextDrawer(null);
+});
+
+describe('BlissSVGBuilder device text', () => {
+  describe('when the device draws an inline text', () => {
+    it('writes the text as one text element whose ink starts where the text does', () => {
+      const svg = builtOn(measureAs(), '!Γεια!').svgCode;
+      expect(svg).toContain(inlineText());
+      expect(svg.split('<text')).toHaveLength(2);
+    });
+
+    it('draws no box and reports no letter as missing', () => {
+      const builder = builtOn(measureAs(), '!Γεια!');
+      expect(builder.svgCode).not.toContain('h2v4h-2z');
+      expect(builder.warnings).toEqual([]);
+    });
+
+    it('writes the element between paths, never inside one, and leaves no empty path', () => {
+      const svg = builtOn(measureAs(), 'B313/!Γεια!/B313').svgCode;
+      const [before, after] = svg.split(inlineText({ x: 9.5 }));
+      expect(before.endsWith('"/>')).toBe(true);
+      expect(after.startsWith('<path d="M')).toBe(true);
+      expect(svg).not.toContain('d=""');
+    });
+
+    it('takes the room of its ink, not of its length', () => {
+      const builder = builtOn(measureAs(), '!Γεια!');
+      expect(charactersOf(builder)[0].width).toBe(8.5);
+      expect(viewBoxOf(builder)).toEqual([-0.75, -0.75, 10, 21.5]);
+    });
+
+    it('stands a character gap after the symbol before it, by its ink', () => {
+      const builder = builtOn(measureAs(), 'B313/!Γεια!');
+      expect(charactersOf(builder).map((character) => character.x)).toEqual([0, 10]);
+      expect(builder.svgCode).toContain(inlineText({ x: 9.5 }));
+    });
+
+    it('stands the symbol after it a character gap from its ink', () => {
+      const builder = builtOn(measureAs(), '!Γεια!/B313');
+      expect(charactersOf(builder).map((character) => character.x)).toEqual([0, 10.5]);
+    });
+
+    it('takes ink that reaches before the start of the run', () => {
+      const builder = builtOn(measureAs({ inkLeft: -0.4 }), '!Γεια!');
+      expect(charactersOf(builder)[0].width).toBe(9.4);
+      expect(builder.svgCode).toContain(inlineText({ x: 0.4 }));
+    });
+
+    it('writes a text from right to left from its right end, in the same room', () => {
+      const builder = builtOn(measureAs({ direction: 'rtl' }), 'B313/!Γεια!');
+      expect(charactersOf(builder).map((character) => character.x)).toEqual([0, 10]);
+      expect(builder.svgCode).toContain(inlineText({ x: 9.5, direction: 'rtl' }));
+      expect(builder.svgCode).toContain('<text x="19.5" y="16"');
+    });
+
+    it('writes the text as the device measured it, in the language it measured in', () => {
+      const svg = builtOn(measureAs({ text: 'Γ<ια', lang: 'sv' }), '!Γεια!').svgCode;
+      expect(svg).toContain(inlineText({ text: 'Γ<ια', lang: 'sv' }));
+      expect(svg).toContain('>Γ&lt;ια</text>');
+    });
+
+    it('fills the text in the colour of the text', () => {
+      expect(builtOn(measureAs(), '[color=red]||!Γεια!').svgCode).toContain(inlineText({ fill: 'red' }));
+    });
+
+    it('draws the text in the paint of a background that follows its ink, with a line around it, under the text itself', () => {
+      const svg = builtOn(measureAs(), '[background-area=ink;background=yellow]!Γεια!').svgCode;
+      const under = svg.indexOf(inlineText({ fill: 'yellow', outline: 0.8 }));
+      expect(under).toBeGreaterThan(-1);
+      expect(svg.indexOf(inlineText())).toBeGreaterThan(under);
+    });
+
+    it('measures at the size of the built-in letters', () => {
+      const measurer = measureAs();
+      builtOn(measurer, '!Γεια!');
+      expect(measurer.mock.calls.every(([run, size]) => run === 'Γεια' && size === TEXT_EM_SIZE)).toBe(true);
+      expect(measurer).toHaveBeenCalled();
+    });
+
+    it('is as high as the picture built where nothing measures', () => {
+      const here = viewBoxOf(builtOn(measureAs(), 'B313/!Γεια!'));
+      const there = viewBoxOf(builtWithout('B313/!Γεια!'));
+      expect([here[1], here[3]]).toEqual([there[1], there[3]]);
+    });
+  });
+
+  describe('when the device draws a caption', () => {
+    it('writes the caption as one text element in its row, centred on its word by its ink', () => {
+      const svg = builtOn(measureAs(), 'B313{Γεια}').svgCode;
+      expect(svg).toContain(`    <g fill="#000000">${captionText()}</g>`);
+      expect(svg.split('<text')).toHaveLength(2);
+    });
+
+    it('draws no box and reports no letter as missing', () => {
+      const builder = builtOn(measureAs(), 'B313{Γεια}');
+      expect(builder.svgCode).not.toContain('v2.3641h');
+      expect(builder.warnings).toEqual([]);
+    });
+
+    it('measures at the size the caption is drawn at', () => {
+      const measurer = measureAs();
+      builtOn(measurer, 'B313{Γεια}');
+      expect(measurer.mock.calls.every(([run, size]) => run === 'Γεια' && size === 3.4)).toBe(true);
+      expect(measurer).toHaveBeenCalled();
+    });
+
+    it('fills the caption in the colour of the caption', () => {
+      const svg = builtOn(measureAs(), '[caption-color=red]||B313{Γεια}').svgCode;
+      expect(svg).toContain(`<g fill="red">${captionText({ fill: 'red' })}</g>`);
+    });
+
+    it('writes a caption from right to left from its right end', () => {
+      const svg = builtOn(measureAs({ direction: 'rtl' }), 'B313{Γεια}').svgCode;
+      expect(svg).toContain(captionText({ direction: 'rtl' }));
+      expect(svg).toContain('<text x="7" y="23.2524"');
+    });
+
+    it('gives the word the room the measured ink of its caption needs', () => {
+      const narrow = builtOn(measureAs(), 'B313{Γεια}//B313');
+      const wide = builtOn(measureAs({ advance: 30, inkLeft: 1, inkRight: 29 }), 'B313{Γεια}//B313');
+      expect(viewBoxOf(wide)[2] - viewBoxOf(narrow)[2]).toBeCloseTo(28 - 8, 4);
+    });
+
+    it('is as high as the picture built where nothing measures', () => {
+      const here = viewBoxOf(builtOn(measureAs(), 'B313{Γεια}'));
+      const there = viewBoxOf(builtWithout('B313{Γεια}'));
+      expect(here).toEqual(there);
+    });
+  });
+
+  describe('when the built-in letters draw the text', () => {
+    it.each(['!Karl!', 'B313{hi there}', 'B313/!a b!', 'Xhello'])('never asks the device for %s, and draws it as where nothing measures', (input) => {
+      const measurer = measureAs();
+      const here = builtOn(measurer, input).svgCode;
+      expect(measurer).not.toHaveBeenCalled();
+      expect(here).toBe(builtWithout(input).svgCode);
+    });
+  });
+
+  describe('when the app has a text drawer too', () => {
+    const SQUARE = { path: 'M1,-2h3v2h-3z', advance: 5 };
+
+    it.each(['!Γεια!', 'B313{Γεια}'])('draws %s with the drawer and never asks the device', (input) => {
+      const measurer = measureAs();
+      BlissSVGBuilder.setTextDrawer(() => SQUARE);
+      const svg = builtOn(measurer, input).svgCode;
+      expect(measurer).not.toHaveBeenCalled();
+      expect(svg).not.toContain('<text');
+      expect(svg).toContain('h3v2h-3z');
+    });
+
+    it.each(['!Γεια!', 'B313{Γεια}'])('hands %s to the device where the drawer cannot draw it, before it asks letter by letter', (input) => {
+      const drawer = vi.fn(() => null);
+      BlissSVGBuilder.setTextDrawer(drawer);
+      const builder = builtOn(measureAs(), input);
+      expect(builder.svgCode).toContain('>Γεια</text>');
+      expect(drawer.mock.calls.every(([text]) => text === 'Γεια')).toBe(true);
+      expect(builder.warnings).toEqual([]);
+    });
+  });
+
+  describe('when the device cannot measure the text', () => {
+    it.each([
+      ['!Γεια!', 'h2v4h-2z'],
+      ['B313{Γεια}', 'v2.3641h'],
+    ])('draws %s letter by letter, with a box for each letter and the warning', (input, box) => {
+      const builder = builtOn(vi.fn(() => null), input);
+      expect(builder.svgCode).not.toContain('<text');
+      expect(builder.svgCode).toContain(box);
+      expect(builder.warnings.map((warning) => warning.code)).toEqual([WARNING_CODES.MISSING_LETTER_SHAPES]);
+      expect(builder.svgCode).toBe(builtWithout(input).svgCode);
+    });
+  });
+
+  describe('when a picture with device text is saved', () => {
+    it.each(['!Γεια!', 'B313{Γεια}', 'B313/!Γεια!//B313{Γεια}'])('saves %s as it is saved where nothing measures', (input) => {
+      const here = builtOn(measureAs(), input);
+      const saved = [here.toString(), JSON.stringify(here.toJSON())];
+      const there = builtWithout(input);
+      expect(saved).toEqual([there.toString(), JSON.stringify(there.toJSON())]);
+    });
+
+    it('is drawn the same from what was saved', () => {
+      const measurer = measureAs();
+      const first = builtOn(measurer, 'B313/!Γεια!//B313{Γεια}');
+      expect(builtOn(measurer, first.toString()).svgCode).toBe(first.svgCode);
+    });
+  });
+
+  describe('when a picture is changed after the device stopped measuring', () => {
+    it('draws by what measures at the time of the change', () => {
+      const builder = builtOn(measureAs(), 'B313/!Γεια!');
+      expect(builder.svgCode).toContain('<text');
+      device.measurer = null;
+      builder.setOptions({ color: 'red' });
+      expect(builder.svgCode).not.toContain('<text');
+    });
+  });
+});

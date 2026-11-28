@@ -6,6 +6,7 @@
 
 import { alphabetData, textOnlyLetterShapes, textOnlyKerning } from '../external-font-data/liberation-sans-svg-path-data.js';
 import { pathInkBounds, transformPath } from './bliss-path-bounds.js';
+import { deviceTextElement } from './bliss-text-measure.js';
 import {
   TEXT_EM_SIZE, TEXT_BASELINE, LETTER_OUTLINE_LIFT, LINE_BREAK_PATTERN, descendsBelowTextBaseline,
 } from './bliss-constants.js';
@@ -134,6 +135,24 @@ const layoutOf = (items, descends, missing) => ({
   missing,
 });
 
+// A run the device's own font draws, as one piece. A space at either end is
+// counted by its width, as it is among the built-in letters: the measured ink
+// edge lies past it. A run from right to left starts at its right end.
+const deviceLayout = (run, size, measured, descends) => {
+  const { text = run, advance, lang = '', direction = 'ltr' } = measured;
+  const spaceFirst = /^\s/.test(text);
+  const spaceLast = /\s$/.test(text);
+  const [spaceLeft, spaceRight] = direction === 'rtl' ? [spaceLast, spaceFirst] : [spaceFirst, spaceLast];
+  return {
+    pieces: [{ kind: 'device', text, x: 0, length: advance, size, lang, direction }],
+    advance,
+    inkLeft: spaceLeft ? 0 : measured.inkLeft,
+    inkRight: spaceRight ? advance : measured.inkRight,
+    descends,
+    missing: [],
+  };
+};
+
 /**
  * Lays out one run of text on one line: where each letter is drawn, and with
  * what. Tried in this order: the built-in letter shapes; the app's text
@@ -150,12 +169,16 @@ const layoutOf = (items, descends, missing) => ({
  * @param {(text: string, size: number) => ({path: string, advance: number} | null)} [env.drawer]
  *   Draws a text in the app's font, or answers null. Its path follows the
  *   conventions above.
- * @param {(text: string, size: number) => number} [env.measurer]
- *   Measures the length the device's own font gives a text.
+ * @param {(text: string, size: number) => ({advance: number, inkLeft: number,
+ *   inkRight: number, text?: string, lang?: string, direction?: 'ltr' | 'rtl'} | null)} [env.measurer]
+ *   Measures a text as the device's own font draws it: its length and its
+ *   ink edges from the left end of the run, with the text as it was measured
+ *   where that is not the text asked for. Null where it cannot.
  * @returns {{
  *   pieces: Array<{kind: 'path', d: string, x: number}
  *     | {kind: 'box', x: number, width: number, height: number}
- *     | {kind: 'device', text: string, x: number, length: number}>,
+ *     | {kind: 'device', text: string, x: number, length: number, size: number,
+ *       lang: string, direction: 'ltr' | 'rtl'}>,
  *   advance: number, inkLeft: number, inkRight: number,
  *   descends: boolean, missing: string[]
  * }} `pieces`: what to draw, each from its own origin at `x`; a box stands on
@@ -186,13 +209,8 @@ export function layoutTextRun(text, size, env = {}) {
       const item = { ...drawnItem(drawn), x: 0 };
       return layoutOf([item], descends, []);
     }
-    if (env.measurer) {
-      const length = env.measurer(run, size);
-      return {
-        pieces: [{ kind: 'device', text: run, x: 0, length }],
-        advance: length, inkLeft: 0, inkRight: length, descends, missing: [],
-      };
-    }
+    const measured = env.measurer?.(run, size) ?? null;
+    if (measured !== null) return deviceLayout(run, size, measured, descends);
   }
 
   const missing = new Set();
@@ -265,4 +283,21 @@ export function textRunPaths(layout, left, baseline) {
       .map((box) => `M${round(left + box.x)},${round(baseline - box.height)}h${round(box.width)}v${round(box.height)}h${round(-box.width)}z`)
       .join(''),
   };
+}
+
+/**
+ * The `<text>` element of a laid-out run that the device's own font draws,
+ * with the run's origin at `left` and its baseline at `baseline`; empty for
+ * a run drawn with shapes.
+ *
+ * @param {object} paint
+ * @param {string} paint.fill - The colour of the letters.
+ * @param {number} [paint.outline] - A line width to draw them with as well.
+ */
+export function textRunDeviceText(layout, left, baseline, { fill, outline }) {
+  return layout.pieces.filter((piece) => piece.kind === 'device')
+    .map((piece) => deviceTextElement({
+      text: piece.text, x: left + piece.x, y: baseline, size: piece.size,
+      lang: piece.lang, direction: piece.direction, advance: piece.length, fill, outline,
+    })).join('');
 }

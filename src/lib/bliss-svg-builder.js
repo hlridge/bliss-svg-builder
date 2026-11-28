@@ -13,7 +13,8 @@ import { ElementHandle, assertCodeArg, assertKeyArgs, assertOptsArg } from "./el
 import { filterToIndicators, getBareCode, lookupEffectiveDefinition, mergeWordIndicatorsOntoHead, resolveEffectiveDefinition, resolveWordIndicatorOverlay, SINGLE_CODE_TOKEN, wordIndicatorNode } from "./indicator-utils.js";
 import { resolveHeadIndex, headScanCode } from "./bliss-head-glyph-exclusions.js";
 import { translateFilters, filterReach, numberFilters, fillFilterIds } from "./bliss-filters.js";
-import { guardedTextDrawer, layoutTextRun, textRunPaths, withoutEndSpaces } from "./bliss-text-run.js";
+import { guardedTextDrawer, layoutTextRun, textRunPaths, textRunDeviceText, withoutEndSpaces } from "./bliss-text-run.js";
+import { deviceRunMeasurer } from "./bliss-text-measure.js";
 import { placeCaptions } from "./bliss-caption-layout.js";
 
 // Pre-parsed error placeholder (REFSQUARE + question mark). Parsed once at module
@@ -2332,9 +2333,13 @@ class BlissSVGBuilder {
     // One wrap for the whole build: the report of an inline text, its shape
     // and both passes over the captions ask through it, so the app's function
     // is asked once for a text and every one of them gets the same answer.
-    this.#textEnv = BlissSVGBuilder.#textDrawer === null
-      ? {}
-      : { drawer: guardedTextDrawer(BlissSVGBuilder.#textDrawer) };
+    // The device's own font measures only where this runs in a browser that
+    // will draw the text it measured.
+    const measurer = deviceRunMeasurer();
+    this.#textEnv = {
+      ...(BlissSVGBuilder.#textDrawer !== null && { drawer: guardedTextDrawer(BlissSVGBuilder.#textDrawer) }),
+      ...(measurer !== null && { measurer }),
+    };
 
     this.#normalizeMalformedPartInvariant();
     this.#normalizeFailedWordInvariant();
@@ -7284,11 +7289,13 @@ class BlissSVGBuilder {
     let svgText = "";
     if (captions) {
       const rows = captions.drawn.map(({ layout, size, color, centre, baseline }) => {
-        const { letters, boxes } = textRunPaths(layout, centre - (layout.inkLeft + layout.inkRight) / 2, baseline);
+        const left = centre - (layout.inkLeft + layout.inkRight) / 2;
+        const { letters, boxes } = textRunPaths(layout, left, baseline);
         const filled = letters === '' ? '' : `<path d="${letters}"/>`;
+        const written = textRunDeviceText(layout, left, baseline, { fill: color });
         const lined = boxes === '' ? ''
           : `<path stroke="${color}" stroke-width="${round(strokeWidth * (size / TEXT_EM_SIZE))}" fill="none" d="${boxes}"/>`;
-        return `    <g fill="${color}">${filled}${lined}</g>`;
+        return `    <g fill="${color}">${filled}${written}${lined}</g>`;
       });
       svgText = [
         `  <g class="bliss-captions" fill="none" stroke="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="${strokeWidth}">`,

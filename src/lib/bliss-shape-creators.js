@@ -6,7 +6,7 @@
 
 import { alphabetData } from "../external-font-data/liberation-sans-svg-path-data.js";
 import { escapeHtml, TEXT_BOX_TOP, TEXT_BASELINE, TEXT_EM_SIZE, TEXT_DESCENT_SHARE, LETTER_OUTLINE_LIFT, descendsBelowTextBaseline } from "./bliss-constants.js";
-import { layoutTextRun, textRunPaths } from "./bliss-text-run.js";
+import { layoutTextRun, textRunPaths, textRunDeviceText } from "./bliss-text-run.js";
 
 /**
  * Checks if a character has hardcoded path data available.
@@ -685,7 +685,8 @@ export function createExternalGlyph(char) {
  * descender line for any run with a letter that descends, whichever letter:
  * the same text then takes the same room whatever draws it.
  *
- * Letters are filled in the colour, as X letters are. A box that stands for a
+ * Letters are filled in the colour, as X letters are, also where the
+ * device's own font draws them as a text element. A box that stands for a
  * letter nothing can draw is a line like any Bliss line, so it follows the
  * colour and the line width, and is never filled.
  *
@@ -702,15 +703,20 @@ export function createTextShape(text, env) {
 
   return {
     getPath: (x, y, options = {}) => {
-      const { letters: letterPath, boxes: boxPath } = textRunPaths(layout, x - layout.inkLeft, y + TEXT_BASELINE);
-      if (letterPath === '') return boxPath;
-
+      const left = x - layout.inkLeft;
+      const baseline = y + TEXT_BASELINE;
+      const { letters: letterPath, boxes: boxPath } = textRunPaths(layout, left, baseline);
       const fill = options.color || "#000000";
+      const deviceText = textRunDeviceText(layout, left, baseline, { fill, outline: options.outline });
+      if (letterPath === '' && deviceText === '') return boxPath;
+
       const stroke = options.outline ? `stroke-width="${options.outline}"` : 'stroke="none"';
+      const filled = letterPath === '' ? '' : `<path ${stroke} fill="${fill}" d="${letterPath}"/>`;
       // Closes the path of lines this shape is written into, writes the
-      // letters as a path of their own, and opens a path of lines again for
-      // the boxes and for whatever follows.
-      return `"/><path ${stroke} fill="${fill}" d="${letterPath}"/><path d="${boxPath}`;
+      // letters as a path of their own or as a text of the device's font,
+      // and opens a path of lines again for the boxes and for whatever
+      // follows.
+      return `"/>${filled}${deviceText}<path d="${boxPath}`;
     },
     width: layout.inkRight - layout.inkLeft,
     y: TEXT_BOX_TOP,

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { layoutTextRun } from '../src/lib/bliss-text-run.js';
+import { layoutTextRun, textRunPaths, textRunDeviceText } from '../src/lib/bliss-text-run.js';
+import { deviceTextElement } from '../src/lib/bliss-text-measure.js';
 import { pathInkBounds } from '../src/lib/bliss-path-bounds.js';
 import { TEXT_EM_SIZE } from '../src/lib/bliss-constants.js';
 import { alphabetData, textOnlyLetterShapes, textOnlyKerning } from '../src/external-font-data/liberation-sans-svg-path-data.js';
@@ -35,6 +36,9 @@ const inkOf = ({ d, x }) => {
   return { left: x + box.minX, right: x + box.maxX, top: box.minY, bottom: box.maxY };
 };
 const run = (text, env) => layoutTextRun(text, TEXT_EM_SIZE, env);
+
+// What a measurer answers for a text whose ink fills its whole length.
+const measured = (advance, more = {}) => ({ advance, inkLeft: 0, inkRight: advance, ...more });
 const xLetterInks = (input) =>
   [...new BlissSVGBuilder(input).svgCode.matchAll(/fill="#000000" d="([^"]*)"/g)].map(([, d]) => pathInkBounds(d));
 const gammaDrawer = (text) => (text === 'Γ' ? { path: 'M1,-4h2v4h-2z', advance: 4 } : null);
@@ -90,7 +94,7 @@ describe('layoutTextRun', () => {
 
     it('does not ask the drawer or the measurer', () => {
       const drawer = vi.fn(() => ({ path: 'M0,0h1', advance: 1 }));
-      const measurer = vi.fn(() => 9);
+      const measurer = vi.fn(() => measured(9));
       expect(run('Karl 1.', { drawer, measurer }).pieces.every((piece) => piece.kind === 'path')).toBe(true);
       expect(drawer).not.toHaveBeenCalled();
       expect(measurer).not.toHaveBeenCalled();
@@ -302,10 +306,10 @@ describe('layoutTextRun', () => {
 
   describe('when a measurer is given', () => {
     it('hands the run to the device as one piece of the measured length', () => {
-      const measurer = vi.fn(() => 9.5);
+      const measurer = vi.fn(() => measured(9.5));
       const layout = run('Γεια', { measurer });
       expect(measurer).toHaveBeenCalledExactlyOnceWith('Γεια', TEXT_EM_SIZE);
-      expect(layout.pieces).toEqual([{ kind: 'device', text: 'Γεια', x: 0, length: 9.5 }]);
+      expect(layout.pieces).toEqual([{ kind: 'device', text: 'Γεια', x: 0, length: 9.5, size: TEXT_EM_SIZE, lang: '', direction: 'ltr' }]);
       expect(layout.advance).toBe(9.5);
       expect(layout.inkLeft).toBe(0);
       expect(layout.inkRight).toBe(9.5);
@@ -313,13 +317,13 @@ describe('layoutTextRun', () => {
     });
 
     it('hands the device tabs and line breaks as spaces', () => {
-      const measurer = vi.fn(() => 9.5);
+      const measurer = vi.fn(() => measured(9.5));
       expect(run('Γ\tε\nα', { measurer }).pieces[0].text).toBe('Γ ε α');
       expect(measurer).toHaveBeenCalledExactlyOnceWith('Γ ε α', TEXT_EM_SIZE);
     });
 
     it('comes after a drawer that answers', () => {
-      const measurer = vi.fn(() => 9.5);
+      const measurer = vi.fn(() => measured(9.5));
       const layout = run('Γ', { drawer: gammaDrawer, measurer });
       expect(layout.pieces[0].kind).toBe('path');
       expect(measurer).not.toHaveBeenCalled();
@@ -327,8 +331,79 @@ describe('layoutTextRun', () => {
 
     it('comes before the drawer is asked letter by letter', () => {
       const drawer = vi.fn(gammaDrawer);
-      expect(run('aΓa', { drawer, measurer: () => 9.5 }).pieces.map((piece) => piece.kind)).toEqual(['device']);
+      expect(run('aΓa', { drawer, measurer: () => measured(9.5) }).pieces.map((piece) => piece.kind)).toEqual(['device']);
       expect(drawer).toHaveBeenCalledExactlyOnceWith('aΓa', TEXT_EM_SIZE);
+    });
+
+    it('takes the ink edges the device measured, inside the length or outside it', () => {
+      const inside = run('Γεια', { measurer: () => ({ advance: 9.5, inkLeft: 0.4, inkRight: 9.1 }) });
+      expect([inside.advance, inside.inkLeft, inside.inkRight]).toEqual([9.5, 0.4, 9.1]);
+      const outside = run('Γεια', { measurer: () => ({ advance: 9.5, inkLeft: -0.3, inkRight: 9.8 }) });
+      expect([outside.advance, outside.inkLeft, outside.inkRight]).toEqual([9.5, -0.3, 9.8]);
+    });
+
+    it.each([
+      ['a space first', ' Γε', 'ltr', [0, 9.1]],
+      ['a space last', 'Γε ', 'ltr', [3.4, 9.5]],
+      ['a space at both ends', ' Γε ', 'ltr', [0, 9.5]],
+      ['a space inside only', 'Γ ε', 'ltr', [3.4, 9.1]],
+      ['a no-break space first', `${String.fromCodePoint(0xA0)}Γε`, 'ltr', [0, 9.1]],
+      ['a no-break space last', `Γε${String.fromCodePoint(0xA0)}`, 'ltr', [3.4, 9.5]],
+      // A run from right to left starts at its right end.
+      ['a space first in a run from right to left', ' Γε', 'rtl', [3.4, 9.5]],
+      ['a space last in a run from right to left', 'Γε ', 'rtl', [0, 9.1]],
+    ])('counts %s by its width, as it does among the built-in letters', (_, text, direction, edges) => {
+      const layout = run(text, { measurer: () => ({ advance: 9.5, inkLeft: 3.4, inkRight: 9.1, direction }) });
+      expect([layout.inkLeft, layout.inkRight]).toEqual(edges);
+    });
+
+    it('carries the language and the direction the run was measured in', () => {
+      const [piece] = run('Γεια', { measurer: () => measured(9.5, { lang: 'el', direction: 'rtl' }) }).pieces;
+      expect(piece).toMatchObject({ lang: 'el', direction: 'rtl' });
+    });
+
+    it('writes the text as the measurer says it measured it', () => {
+      const [piece] = run('Γ?α', { measurer: () => measured(9.5, { text: 'Γ!α' }) }).pieces;
+      expect(piece.text).toBe('Γ!α');
+    });
+
+    it('takes a run with no length', () => {
+      expect(run('Γ', { measurer: () => measured(0) })).toMatchObject({ advance: 0, inkLeft: 0, inkRight: 0 });
+    });
+
+    it('goes on letter by letter where the device cannot measure the run', () => {
+      const drawer = vi.fn(gammaDrawer);
+      const layout = run('aΓε', { drawer, measurer: () => null });
+      expect(layout.pieces.map((piece) => piece.kind)).toEqual(['path', 'path', 'box']);
+      expect(layout.missing).toEqual(['ε']);
+      expect(drawer.mock.calls.map(([text]) => text)).toEqual(['aΓε', 'Γ', 'ε']);
+    });
+  });
+
+  describe('when a run the device draws is written', () => {
+    const layout = layoutTextRun('Γεια', 3.4, { measurer: () => ({ advance: 9.5, inkLeft: 0.4, inkRight: 9.1, lang: 'el', direction: 'ltr' }) });
+
+    it('writes one text element from the left end of the run, on its baseline', () => {
+      expect(textRunDeviceText(layout, 12, 20, { fill: '#123456' })).toBe(deviceTextElement({
+        text: 'Γεια', x: 12, y: 20, size: 3.4, lang: 'el', direction: 'ltr', advance: 9.5, fill: '#123456',
+      }));
+    });
+
+    it('writes a piece from where the piece stands in its run', () => {
+      const moved = { ...layout, pieces: layout.pieces.map((piece) => ({ ...piece, x: 3 })) };
+      expect(textRunDeviceText(moved, 12, 20, { fill: '#123456' })).toContain('<text x="15" y="20" ');
+    });
+
+    it('hands on a line width to draw the letters with', () => {
+      expect(textRunDeviceText(layout, 12, 20, { fill: 'red', outline: 0.5 })).toContain(' fill="red" stroke-width="0.5" ');
+    });
+
+    it('writes it as neither letter outlines nor boxes', () => {
+      expect(textRunPaths(layout, 12, 20)).toEqual({ letters: '', boxes: '' });
+    });
+
+    it.each([['Karl'], ['Γ'], ['']])('writes nothing for %j, which no device draws', (text) => {
+      expect(textRunDeviceText(run(text), 0, 0, { fill: '#000000' })).toBe('');
     });
   });
 
@@ -343,7 +418,7 @@ describe('layoutTextRun', () => {
 
     it('answers the same whatever draws a letter with no built-in shape', () => {
       expect(run('Γ', { drawer: gammaDrawer }).descends).toBe(true);
-      expect(run('Γ', { measurer: () => 3 }).descends).toBe(true);
+      expect(run('Γ', { measurer: () => measured(3) }).descends).toBe(true);
     });
   });
 
@@ -383,7 +458,7 @@ describe('layoutTextRun', () => {
     });
 
     it('asks the measurer for that size', () => {
-      const measurer = vi.fn(() => 2);
+      const measurer = vi.fn(() => measured(2));
       layoutTextRun('Γ', 3, { measurer });
       expect(measurer).toHaveBeenCalledExactlyOnceWith('Γ', 3);
     });
