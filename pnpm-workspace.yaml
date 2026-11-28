@@ -1,3 +1,26 @@
 packages:
   - '.'
   - 'docs'
+
+# Versions forced across the tree of development tools. esbuild stays below
+# 0.27.3: later versions fail the VitePress 1.x docs build, which hands esbuild
+# a browser target it no longer transforms destructuring for.
+overrides:
+  "baseline-browser-mapping@2": "^2.11.0"
+  "brace-expansion@5": "^5.0.12"
+  "browserslist@4": "^4.28.7"
+  esbuild: ">=0.25.0 <0.27.3"
+  "fast-uri@3": "^3.1.9"
+  "nanoid@3": "^3.3.18"
+  picomatch: "^4.0.4"
+  postcss: "^8.5.23"
+  qs: "^6.16.1"
+  "source-map-js@1": "^1.2.2"
+  "vitepress>vite": "^6.4.4"
+  "zod@4": "^4.6.6"
+
+# Install scripts, each one allowed or refused by name. canvas fetches or builds
+# the native binding the picture tests draw with. esbuild works without its own.
+allowBuilds:
+  canvas: true
+  esbuild: false
