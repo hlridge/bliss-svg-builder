@@ -273,8 +273,9 @@ export interface ElementSnapshot {
    * `MYCODE`, an alias of `B431`). At glyph level, the input code only when
    * the glyph is actually a glyph: B-codes (`'B431'`), single X-codes
    * (`'Xa'`, `'Xα'`), or `define()`d `type:'glyph'` aliases (`'LOVE'`); `''`
-   * for composites, bare shape primitives, and multi-character text
-   * fallback. Always `''` at group level. Note: this is the live identity;
+   * for composites, bare shape primitives, a run of X letters that is one
+   * character (`Xhαllo`), and an inline text (`!Karl!`). Always `''` at
+   * group level. Note: this is the live identity;
    * what serialized output emits for a custom name is governed by
    * `toString()`/`toJSON()` and their `preserve` option.
    */
@@ -284,8 +285,8 @@ export interface ElementSnapshot {
    * `Xa`, `'α'` for `Xα`), also when the letter carries an indicator, a
    * position or an option (`Xa;B86`, `Xa:1`), which keep its spacing too.
    * `''` once a second base part makes it another character (`Xa;C8`), and
-   * for B-codes, other composites, shape primitives, multi-character text
-   * fallback, and non-glyph levels.
+   * for B-codes, other composites, shape primitives, a run of X letters that
+   * is one character (`Xhαllo`), an inline text, and non-glyph levels.
    */
   readonly char: string;
   readonly x: number;
@@ -371,8 +372,9 @@ export declare class ElementHandle {
    * `MYCODE`, an alias of `B431`). At glyph level, the input code only when
    * the glyph is actually a glyph: B-codes (`'B431'`), single X-codes
    * (`'Xa'`, `'Xα'`), or `define()`d `type:'glyph'` aliases (`'LOVE'`); `''`
-   * for composites, bare shape primitives, and multi-character text
-   * fallback. Always `''` at group level. Note: this is the live identity;
+   * for composites, bare shape primitives, a run of X letters that is one
+   * character (`Xhαllo`), and an inline text (`!Karl!`). Always `''` at
+   * group level. Note: this is the live identity;
    * what serialized output emits for a custom name is governed by
    * `toString()`/`toJSON()` and their `preserve` option.
    */
@@ -383,8 +385,8 @@ export declare class ElementHandle {
    * `Xa`, `'α'` for `Xα`), also when the letter carries an indicator, a
    * position or an option (`Xa;B86`, `Xa:1`), which keep its spacing too.
    * `''` once a second base part makes it another character (`Xa;C8`), and
-   * for B-codes, other composites, shape primitives, multi-character text
-   * fallback, and non-glyph levels.
+   * for B-codes, other composites, shape primitives, a run of X letters that
+   * is one character (`Xhαllo`), an inline text, and non-glyph levels.
    */
   readonly char: string;
 
@@ -799,8 +801,8 @@ export interface GlyphDefinition {
    * A glyph is a single character, so this may not be a multi-character word:
    * neither a `/` nor an external-letter run standing for several letters
    * (`XOH` is shorthand for `XO/XH`). Define a word as a {@link BareDefinition}
-   * alias. A run that renders as one text element (`Xaλ`, where a letter has no
-   * embedded outline) is a single character and is accepted.
+   * alias. A run that is one character because a letter in it has no built-in
+   * shape (`Xaλ`) is a single character and is accepted.
    *
    * It may combine characters, shapes and letters: a copy of B118,
    * `Xa;Xb:3.2353933,0;Xc:6.4707865,0`, draws and spaces as `B118` does, and a
@@ -978,7 +980,7 @@ export interface DefinitionMetadata {
  * `anchorOffsetX`/`anchorOffsetY`) is omitted — it is fully re-derived from the
  * code when this object is passed back to the constructor. The one exception is
  * a glyph with no code of its own to re-derive it from, such as a
- * multi-character text fallback (`Xhαllo`) or a glyph whose option binds to its
+ * run of X letters that is one character (`Xhαllo`) or a glyph whose option binds to its
  * part (`[color=red]>Xm`); there the metadata is written out so the
  * reconstruction still lays the glyph out the same way. `{ deep: true }`
  * retains that metadata plus nested sub-parts for `toString()`/`merge()`; those
@@ -1110,7 +1112,7 @@ export interface BlissJSON {
  *   "cannot draw this text". It never answers a box or another stand-in of
  *   its own for a letter it does not have.
  * - It is asked for a text the built-in letters cannot draw whole, in an
- *   inline text and in a caption: first for the whole text and then, where
+ *   inline text, a caption or a run of X letters: first for the whole text and then, where
  *   it answers `null`, for each letter with no built-in shape. It is asked
  *   once for a text at a size while one picture is built.
  * - A function that throws, or answers anything but a {@link TextRunDrawing},
