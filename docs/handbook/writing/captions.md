@@ -46,6 +46,8 @@ A text with a `;`, a `]` or a `|` in it goes in quotes, as any option value does
 
 <Demo code='[caption="Hello; goodbye"]||B457/B1057' title="A quoted caption" />
 
+An apostrophe is a quote mark in an option value, so a text with one goes in double quotes too (`[caption="it's"]|B313`). A block needs no quotes: `B313{it's}`.
+
 Where a word has a caption of its own as well, the whole-line caption goes on the outer row:
 
 <Demo code="[caption=Hej, jag heter Karl]||B457/B1057{hello}" title="A word caption and a whole-line caption" />
@@ -72,7 +74,7 @@ A negative offset can put the caption into an empty zone of the picture. `-4` is
 
 ### When the symbol is in the way: `caption-fallback`
 
-With a negative offset, a symbol may reach into the caption's row. `B604` reaches below the earthline. `push`, the default, moves the caption outward until the symbol is no longer in its way:
+With a negative offset, a symbol may reach into the caption's row. `B604` reaches below the earthline. `push`, the default, moves the caption outward, clear of the symbol (where to is in [the numbers](#the-numbers)):
 
 <Demo code="[caption-offset=-4]||B604{snow}" title="snow (B604): push moves the caption out of the way" />
 
@@ -80,7 +82,9 @@ With a negative offset, a symbol may reach into the caption's row. `B604` reache
 
 <Demo code="[caption-offset=-4;caption-fallback=stay]||B604{snow}" title="caption-fallback=stay" />
 
-The test counts the lines and dots of the words a caption is for, as places with no width: the stroke width and the size of a dot never move a caption. A line exactly on the edge of the row is not in its way. On a picture with no crop, no symbol is in the way at an offset of 0 or more, so there the fallback only acts with a negative offset (a crop can change that; see [Captions and crops](#captions-and-crops)). Where any word of the line is in the way, all captions that take the picture's values move together, so they stay on one row.
+The test counts the lines and dots of the words a caption is for, as places with no width: the stroke width and the size of a dot never move a caption. A word that no caption is for is not counted. What has to be free is the caption's row and the fixed distance before it: a line that reaches into either is in the way, and a line exactly where that distance starts is not.
+
+On a picture with no crop, a symbol that keeps inside the band is in the way only with a negative offset. A shape placed outside the band (`C8:0,17`) can be in the way with an offset of 0 or more as well, and so can a symbol that reaches past a crop (see [Captions and crops](#captions-and-crops)). Where one of the words these captions are for is in the way, all captions that take the picture's values move together, so they stay on one row.
 
 ### Size and colour: `caption-size`, `caption-color`
 
@@ -96,6 +100,8 @@ A word's value beats the picture's, for the caption written on that word:
 
 <Demo code="[caption-size=2.5]||B313{hi}//[caption-size=5]|B291{yo}" title="The picture's size for the first caption, the word's own for the second" />
 
+Captions on one row stand on one baseline, that of the largest of them, so a caption at a larger size moves the other captions of its row as well.
+
 Written on a character or a part, a caption option has no caption to act on: it is kept in both saves, not acted on, and reported with [`MISPLACED_CAPTION`](/reference/warning-codes#misplaced-caption). `caption-span` belongs to a word only; written for the whole picture it is kept and reported the same way.
 
 ## The colour of a caption
@@ -104,7 +110,7 @@ Written on a character or a part, a caption option has no caption to act on: it 
 
 A caption takes the first colour it finds, in this order: the word's `caption-color`, the picture's `caption-color`, the word's `color`, the picture's `color`. So a caption follows the colour of its word unless you give it one of its own.
 
-A word's link, its background and the SVG attributes written on it do not reach its caption: the captions are drawn in a group of their own (`bliss-captions`), after the symbols.
+A word's link and the SVG attributes written on it do not reach its caption: the captions are drawn in a group of their own (`bliss-captions`), after the symbols. A word's background stays the box of its symbols and does not grow to hold the caption; its padding can lie behind the top of the caption's letters.
 
 ## How the picture grows
 
@@ -134,7 +140,7 @@ With `stay` the caption is left at the crop, over the symbol:
 
 <Demo code="[crop-bottom=4;caption-fallback=stay]||B604{hi}" title="crop-bottom=4 with stay" />
 
-`caption-offset` still counts from the crop. A crop that takes only empty space, and a crop on the side away from the caption, draw as before.
+`caption-offset` still counts from the crop. A crop that takes only empty space on the caption's side moves the caption with it: the row starts the same distance outside what the crop kept. A crop on the side away from the caption leaves the caption where it was.
 
 ## What a save writes
 
@@ -182,7 +188,7 @@ console.log(builder.svgCode.includes('bliss-captions')); // true
 console.log(builder.toString()); // B464
 ```
 
-`splitAt()` leaves a word's caption, its count and its other caption options with the first half. `mergeWithNext()` keeps the first word's caption, or takes the second's where only the second has one.
+`splitAt()` leaves a word's caption, its count and its other caption options with the first half. `mergeWithNext()` keeps the first word's caption, or takes the second's where only the second has one; where both have one, the second's is left out and reported with [`MULTIPLE_CAPTIONS`](/reference/warning-codes#multiple-captions). A merge leaves the line a word shorter, so a count kept from before can then reach past the last word, which is reported as any [count past the last word](#what-is-not-drawn) is.
 
 ## What is not drawn
 
@@ -281,9 +287,9 @@ console.log(new Set(heights).size); // 1
 
 Other ways to a level board:
 
-- **Offset 0**, the default, moves no caption on a board with no crop: every caption stands just under the band, on the same row in every cell, and every picture grows by the same row.
+- **Offset 0**, the default, moves no caption on a board with no crop and no shape placed outside the band: every caption stands just under the band, on the same row in every cell, and every picture grows by the same row.
 - **`stay`** never moves a caption either: with one offset for the board every caption is on the same row, drawn over the lines of any symbol that reaches into it.
-- **A crop given as a number** gives every cell the same band. A symbol that reaches past it still pushes its caption, so measure the cells against the crop the same way. An automatic crop (`crop=auto`) hugs each picture's own symbols, so the band differs from cell to cell and a negative offset always calls the fallback.
+- **A crop given as a number** gives every cell the same band. A symbol that reaches past it still pushes its caption, so measure the cells against the crop the same way. An automatic crop (`crop=auto`) hugs each picture's own symbols, so the band differs from cell to cell and any negative offset calls the fallback.
 
 ## The numbers
 
@@ -308,6 +314,8 @@ These numbers are written by a script from the library's code, so they are the o
 | `caption-fallback` | `captionFallback` | `push`, `stay` | `push` |
 | `caption-size` | `captionSize` | a number of grid units, above 0 | 3.4 |
 | `caption-color` | `captionColor` | a colour | the colour of the caption's word |
+
+With `push`, a caption that has a symbol in its way is placed as an offset of 0 places it: at the edge of the band. Where a symbol reaches past that edge, the caption is placed as if the band ended at the symbol's furthest line.
 
 The heights are those of the picture as built with no other option: the viewBox, margins included.
 

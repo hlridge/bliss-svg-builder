@@ -257,7 +257,7 @@ The root `<svg>` carries the document's own attributes: the size and `viewBox`, 
 
 With a global `href`, the content group sits inside an `<a>` element, after a transparent rectangle that covers the picture (see [Links with href](#links-with-href)).
 
-A [caption](/handbook/writing/captions) sits after the content group and outside it, so a global attribute or link, and a word's attributes, link and background, do not reach it. Its colour comes from `caption-color`, or else from `color`.
+A [caption](/handbook/writing/captions) sits after the content group and outside it, so a global attribute or link, and a word's attributes and link, do not reach it. A word's background stays the box of its symbols and is not made larger for a caption. Its colour comes from `caption-color`, or else from `color`.
 
 The backgrounds of words, characters and parts sit inside the content group, before any line, so a global effect such as `opacity` or `transform` reaches them as part of the artwork.
 

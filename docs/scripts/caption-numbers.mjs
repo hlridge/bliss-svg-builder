@@ -7,8 +7,9 @@
  * draws captions with, and pictures this script builds with it. No number is
  * typed here, so when a constant changes, a new run brings the page along.
  * What the block says in words (which value is the default, which values are
- * refused, which way an offset moves a caption) is checked by a build first,
- * and the script stops with an error where a build disagrees.
+ * refused, which way an offset moves a caption, where `push` puts one) is
+ * checked by a build first, and the script stops with an error where a build
+ * disagrees.
  *
  * Run by hand from the repository root:
  *
@@ -28,6 +29,7 @@ import {
   CAPTION_DEFAULT_SIZE,
   CAPTION_DISTANCE,
   CAPTION_OPTION_KEYS,
+  CAPTION_PUSH_TARGET,
   CAPTION_ROW_ABOVE,
   CAPTION_ROW_BELOW,
   KEYWORD_OPTION_VALUES,
@@ -129,6 +131,29 @@ const checkColourDefault = () => {
   check(!/bliss-captions/.test(build('B313').svgCode), 'a word with no caption has none');
 };
 
+// Where `push` puts a caption that has a symbol in its way, in words, for each
+// target the code can name. The words are written only after builds agree
+// with them, and a target with no entry here stops the script, so the page
+// never keeps the words of another target.
+const PUSH_TARGETS = {
+  'band-edge': {
+    words: 'With `push`, a caption that has a symbol in its way is placed as an offset of 0 places it: at the edge of the band. '
+      + "Where a symbol reaches past that edge, the caption is placed as if the band ended at the symbol's furthest line.",
+    // B604 reaches 18: two zones' worth of offsets that put it in the way, and
+    // a crop it reaches 2 past.
+    holds: () => sameDrawing('[caption-offset=-4]||B604{hi}', 'B604{hi}')
+      && sameDrawing('[caption-offset=-3]||B604{hi}', 'B604{hi}')
+      && heightOf(build('[crop-bottom=4]||B604{hi}')) === heightOf(build('[crop-bottom=4;caption-offset=2]||B604{hi}')),
+  },
+};
+
+const pushTargetWords = () => {
+  const target = PUSH_TARGETS[CAPTION_PUSH_TARGET];
+  if (!target) throw new Error(`caption-numbers: no words for the push target "${CAPTION_PUSH_TARGET}"; write them in PUSH_TARGETS`);
+  check(target.holds(), `push places a caption as the words for "${CAPTION_PUSH_TARGET}" say`);
+  return target.words;
+};
+
 // --- The block ---
 
 // A Markdown table. A `|` inside a cell (the `||` of a picture option) is
@@ -200,6 +225,8 @@ const captionNumbers = () => {
     constants,
     '',
     options,
+    '',
+    pushTargetWords(),
     '',
     'The heights are those of the picture as built with no other option: the viewBox, margins included.',
     '',

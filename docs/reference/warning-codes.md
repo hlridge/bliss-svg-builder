@@ -32,7 +32,7 @@ The prefix tells you what kind of problem occurred:
 | `MULTIPLE_` | More than one where only one is allowed; each code says which one survives |
 | `DUPLICATE_` | The same identifier used twice |
 | `UNKNOWN_` | An unrecognized reference |
-| `MISSING_` | The input is fine; something needed to draw it is absent |
+| `MISSING_` | The input is fine; a resource needed to draw it, such as the shape of a letter, is absent |
 | `DROPPED_` | Something discarded during an operation |
 | `UNSUPPORTED_` | Valid input for a feature that is not implemented yet |
 | `NOOP_` | A mutation call that had no effect |
@@ -459,7 +459,7 @@ Write the space between words instead (`B313//B431`, or `B313/QSP/B431` for an e
 
 ### `MISPLACED_CAPTION`
 
-A [caption](/handbook/writing/captions), or an option that places or styles one, where no caption can be drawn. A caption belongs to a word, or to the whole picture. One written on a character or a part, or on a word that holds no character, is **kept**: it is saved as written, draws nothing, and is reported each time it is read. The same goes for the five options that place and style a caption (`caption-position`, `caption-offset`, `caption-fallback`, `caption-size`, `caption-color`) on a character or a part, and for `caption-span` in the global bracket, since it counts words from the word its caption is written on.
+A [caption](/handbook/writing/captions), or an option that places or styles one, where no caption can be drawn. A caption belongs to a word, or to the whole picture. One written on a character or a part, or on a word that holds no character, is **kept**: it is saved as written, draws nothing, and is reported each time it is read. A caption written on a space (`TSP{hi}`) is not: a space takes no option, so it is dropped and reported with [`MISPLACED_SPACE_DECORATION`](#misplaced-space-decoration). The same goes for the five options that place and style a caption (`caption-position`, `caption-offset`, `caption-fallback`, `caption-size`, `caption-color`) on a character or a part, and for `caption-span` in the global bracket, since it counts words from the word its caption is written on.
 
 ```
 B313{a}/B291                  →  saved as [caption=a]B313/B291, no caption drawn
@@ -585,7 +585,7 @@ The warning follows the drawing, and how closely depends on the layer. For the *
 
 ### `MULTIPLE_CAPTIONS`
 
-One place given more than one [caption](/handbook/writing/captions). A word, or the whole picture, takes one: a caption written as an option beats a `{...}` block, and the first block written wins. A block that loses is left out of both saves, and its `source` is the block as written:
+One place given more than one [caption](/handbook/writing/captions). A word, or the whole picture, takes one: a caption written as an option beats a `{...}` block (a blank option too: `[caption=]|B313{b}` draws no caption and reports `{b}`), and the first block written wins. A block that loses is left out of both saves, and its `source` is the block as written:
 
 ```
 B313{a}{b}             →  caption a; "{b}" is left out
@@ -598,7 +598,7 @@ It is also reported for a counted caption that reaches a word with a caption of 
 [caption-span=2]|B313{a}//B291{b}   →  b is drawn under B291, a is not drawn
 ```
 
-And it is reported where a program puts two captions on one word: `mergeWithNext()` keeps the first word's caption and reports the second's (`B313{a}//B431{b}` merged gives `B313/B431{a}`), and where a program or JSON puts a captioned word right after another captioned word with no space between them, a save writes the two as one word, so it leaves out the later caption and reports it.
+And it is reported where a program puts two captions on one word: `mergeWithNext()` keeps the first word's caption and reports the second's (`B313{a}//B431{b}` merged gives `B313/B431{a}`), and where a program or JSON puts a captioned word right after another captioned word with no space between them, a save writes the two as one word, so it leaves out the later caption and reports it. In object input, a word's `text` field beside its `options.caption` is reported too: `options.caption` is the caption, and `source` names the field (`groups[0].text`).
 
 ### `DUPLICATE_KEY`
 
@@ -707,7 +707,7 @@ Nothing reports this code any more. It was given for a `{...}` block before capt
 
 ### `UNSUPPORTED_LINE_BREAK`
 
-A line break in a [caption](/handbook/writing/captions) or an [inline text](/handbook/writing/inline-text). Text is drawn on one line, so the break is drawn as a space, and it is kept as written in both saves. A line break is any of the seven characters that always end a line: line feed, vertical tab, form feed, carriage return, next line (U+0085), line separator (U+2028) and paragraph separator (U+2029). The `source` is the inline text as written, or the caption as the option it is stored as:
+A line break in a [caption](/handbook/writing/captions) or an [inline text](/handbook/writing/inline-text). Text is drawn on one line, so the break is drawn as a space, and it is kept as written in both saves. A line break is any of these seven characters: line feed, vertical tab, form feed, carriage return, next line (U+0085), line separator (U+2028) and paragraph separator (U+2029). The `source` is the inline text as written, or the caption as the option it is stored as:
 
 ```js
 new BlissSVGBuilder('B313{a\nb}').warnings[0].source;  // 'caption=a\nb'

@@ -28,7 +28,7 @@ A tab or a no-break space inside a text is drawn as a space. Spaces at the ends 
 
 ### Where a text starts and ends
 
-`!` opens a text only where a character may start: at the start of a word, or after `/` (after any `[options]` written there). After `;` or `^` it does not, so a text is never a part: `B291;!Karl!` is an unknown code.
+`!` opens a text only where a character may start: at the start of a word, or after `/` (after any `[options]` written there). After `;` or `^` it does not, so a text is never a part: in `B291;!Karl!` the `!Karl!` is reported with [`UNKNOWN_CODE`](/reference/warning-codes#unknown-code) and its whole character is left out, `B291` too.
 
 A text ends at the first `!` that is followed, after any spaces, by `/`, `;`, `^`, `:`, `{` or the end of the input. Any other `!` belongs to the text, so no mark needs escaping:
 
@@ -125,11 +125,11 @@ console.log(builder.warnings.map((warning) => warning.code)); // [ 'MALFORMED_EL
 console.log(JSON.stringify(builder.toString())); // ""
 ```
 
-A caption never has this problem: it can always be written as the option `caption`.
+A caption never has this problem: it can be written as the option `caption` instead.
 
 ## Line breaks and unclosed texts
 
-A line break inside a text is kept as written and drawn as a space, and the build reports [`UNSUPPORTED_LINE_BREAK`](/reference/warning-codes#unsupported-line-break): a text is drawn on one line. A line break is any of the seven characters that always end a line: line feed, vertical tab, form feed, carriage return, next line (U+0085), line separator (U+2028) and paragraph separator (U+2029).
+A line break inside a text is kept as written and drawn as a space, and the build reports [`UNSUPPORTED_LINE_BREAK`](/reference/warning-codes#unsupported-line-break): a text is drawn on one line. A line break is any of these seven characters: line feed, vertical tab, form feed, carriage return, next line (U+0085), line separator (U+2028) and paragraph separator (U+2029).
 
 ```js
 const builder = new BlissSVGBuilder('!Karl\nLund!');

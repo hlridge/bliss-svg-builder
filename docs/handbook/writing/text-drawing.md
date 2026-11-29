@@ -13,7 +13,7 @@ For each text (an inline text `!Karl!`, a caption `B464{name}`, a run of X lette
 3. **In a browser page, the device's own font**, written as one SVG `<text>` element, measured first and placed by its ink.
 4. **Letter by letter**: each letter with its built-in shape, else with what the text drawer draws for that letter alone, else as an empty box. The build then reports `MISSING_LETTER_SHAPES` once for the text.
 
-The first of steps 1 to 3 that can draw the whole text draws all of it, so a word is not set in two fonts; only step 4 mixes them. Steps 1, 2 and 4 write shapes (`<path>`), so the picture looks the same in every viewer and survives conversion to an image such as PNG. Only step 3 writes a `<text>`.
+The first of steps 1 to 3 that can draw the whole text draws all of it, so a word is not set in two fonts; only step 4 mixes them. Steps 1, 2 and 4 write shapes (`<path>`), so the picture looks the same in every viewer and survives conversion to an image such as PNG. Only step 3 writes a `<text>`. A text drawn as shapes is not text to a screen reader: where a picture's words should reach one, give them in [`svg-title` or `svg-desc`](/handbook/appearance/backgrounds-accessibility#accessible-labels).
 
 The step that draws a text does not change what a save writes: `toString()` and `toJSON()` are the same whichever step drew it. The height of the picture does not change either. Its width follows the font that drew the text.
 
@@ -134,7 +134,7 @@ Before the text is placed, the browser is asked where its ink lies: the text is 
 
 **A private tab or fingerprint protection.** Where the browser hides or scrambles what a canvas holds, the ink cannot be read back. The text is then placed by its length, with the font's own air at both ends, and stands up to 0.6 of a unit further from its neighbours. There is no warning. Where a page has no canvas at all, the text takes step 4.
 
-**A measurement costs a little, once.** The first build with a text that has not been measured yet measures it: about half a millisecond for a short word, more for a long text. The answer is remembered while the page stays open, so the next picture with the same text, at the same size, is not measured again.
+**A measurement costs a little, once.** The first build with a text that has not been measured yet measures it: about half a millisecond for a short word, more for a long text. The answer is kept, so the next picture with the same text, at the same size, is not measured again. The library keeps a limited number of answers, and drops them when the fonts of the page change.
 
 **Page style.** Everything of a page's style that could move the ink after it was measured is set in the element's own `style` attribute (family, size, weight, spacing, direction and the rest), and the element carries the language of the page (`<html lang>`), which a browser uses to choose its fonts. So ordinary page rules do not move a device text. Three kinds still do: a page rule that transforms or hides the library's text elements, one that sets `-webkit-locale` on them, and one that uses `!important`.
 
