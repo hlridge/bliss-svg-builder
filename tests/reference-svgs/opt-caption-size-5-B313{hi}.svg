@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" data-generator="bliss-svg-builder" width="57" height="161.73" viewBox="-0.75 -0.75 9.5 26.955" class="bliss-root">
+  <g class="bliss-content" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" stroke-width="0.5">
+    <path d="M0,10a2,2 0 1,1 4,0a2,2 0 1,1 4,0q0,3 -4,6q-4,-3 -4,-6"/>
+  </g>
+  <g class="bliss-captions" fill="none" stroke="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="0.5">
+    <g fill="#000000"><path d="M2.8077,22.2166q0.1416,-0.2589,0.3407,-0.3798t0.5043,-0.1209q0.4298,0,0.6338,0.2137t0.2039,0.7168l0,1.7609l-0.442,0l0,-1.6754q0,-0.2784,-0.0513,-0.414t-0.1686,-0.199t-0.3248,-0.0635q-0.3101,0,-0.497,0.2149t-0.1868,0.5788l0,1.5582l-0.4396,0l0,-3.6243l0.4396,0l0,0.9427q0,0.149,-0.0086,0.3077t-0.011,0.1832l0.0074,0ZM5.1801,21.203l0,-0.42l0.4396,0l0,0.42l-0.4396,0ZM5.1801,24.4073l0,-2.6425l0.4396,0l0,2.6425l-0.4396,0Z"/></g>
+  </g>
+</svg>

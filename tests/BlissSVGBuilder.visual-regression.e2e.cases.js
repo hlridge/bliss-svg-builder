@@ -643,6 +643,47 @@ const curatedCaseSpecs = [
   { code: '[color=red]!Karl!', file: 'opt-char-color-red-!Karl!.svg' },
   { code: '[color=red]||!Karl!', file: 'opt-color-red-!Karl!.svg' },
   { code: '[stroke-width=1]||!Karl!', file: 'opt-stroke-width-1-!Karl!.svg' },
+  // a caption under its word: one word, three words on one row, a slash in
+  // the text, a caption wider than its word, descenders, under an inline text
+  { code: 'B464{name}' },
+  { code: 'B513/B10{I}//B464{name}//B894;B81{to be}' },
+  { code: 'B313{and/or}' },
+  { code: 'B313{a long caption here}//B291' },
+  { code: 'B313{gypsy}' },
+  { code: '!Karl!{name}' },
+  // letters with no built-in shape: an empty box each
+  { code: 'B313{Γεια}' },
+  // one caption for the whole line, alone and beyond a word's own; one
+  // caption counted over three words
+  { code: '[caption=Hej, jag heter Karl]||B457/B1057', file: 'opt-caption-line-B457_B1057.svg' },
+  { code: '[caption=Hej, jag heter Karl]||B457/B1057{hello}', file: 'opt-caption-line-B457_B1057{hello}.svg' },
+  { code: '[caption-span=3]|B513/B10{my name is}//B464//B894;B81', file: 'opt-word-caption-span-3-B513_B10{my name is}__B464__B894+B81.svg' },
+  // the side: above for the picture, above for one word only, above and one
+  // zone inside the band
+  { code: '[caption-position=top]||B313{hi}', file: 'opt-caption-position-top-B313{hi}.svg' },
+  { code: 'B313{hi}//[caption-position=top]|B291{yo}', file: 'opt-word-caption-position-top-B313{hi}__B291{yo}.svg' },
+  { code: '[caption-position=top;caption-offset=-4]||B313;B81{hi}', file: 'opt-caption-position-top-caption-offset-minus-4-B313+B81{hi}.svg' },
+  // the offset: further out, one zone in where the zone is free, and one zone
+  // in where a line is in the way. There `push` puts the caption back at the
+  // edge of the band and `stay` draws it over the line.
+  { code: '[caption-offset=2]||B313{hi}', file: 'opt-caption-offset-2-B313{hi}.svg' },
+  { code: '[caption-offset=-4]||B313{hi}', file: 'opt-caption-offset-minus-4-B313{hi}.svg' },
+  { code: '[caption-offset=-4]||B604{snow}', file: 'opt-caption-offset-minus-4-B604{snow}.svg' },
+  { code: '[caption-offset=-4;caption-fallback=stay]||B604{snow}', file: 'opt-caption-offset-minus-4-caption-fallback-stay-B604{snow}.svg' },
+  // size and colour, for the picture and for one word; captions of two sizes
+  // on one row stand on one baseline
+  { code: '[caption-size=5]||B313{hi}', file: 'opt-caption-size-5-B313{hi}.svg' },
+  { code: '[caption-color=red]||B313{hi}', file: 'opt-caption-color-red-B313{hi}.svg' },
+  { code: '[caption-size=2.5]||B313{hi}//[caption-size=5]|B291{yo}', file: 'opt-caption-size-2.5-word-caption-size-5-B313{hi}__B291{yo}.svg' },
+  { code: '[color=blue]||B313{hi}//[caption-color=green]|B291{yo}//[color=red]|B392{x}', file: 'opt-color-blue-word-caption-color-green-word-color-red-B313{hi}__B291{yo}__B392{x}.svg' },
+  // beside what else shapes the picture: the grid, a crop that keeps less
+  // than the symbol, a word's background, no margin under the row
+  { code: '[grid]||B313{hi}', file: 'opt-grid-B313{hi}.svg' },
+  { code: '[crop=compact]||B313;B81{feeling}', file: 'opt-crop-compact-B313+B81{feeling}.svg' },
+  { code: '[crop-bottom=4]||B604{hi}', file: 'opt-crop-bottom-4-B604{hi}.svg' },
+  { code: '[crop-bottom=4;caption-fallback=stay]||B604{hi}', file: 'opt-crop-bottom-4-caption-fallback-stay-B604{hi}.svg' },
+  { code: '[background=yellow]|B313{hi}', file: 'opt-word-background-yellow-B313{hi}.svg' },
+  { code: '[margin-bottom=0]||B313{gypsy}', file: 'opt-margin-bottom-0-B313{gypsy}.svg' },
 ];
 
 // filename DERIVED from code + curatedDefs so it is byte-identical to the
