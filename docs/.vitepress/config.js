@@ -57,6 +57,9 @@ export default defineConfig({
             { text: 'Words & Sentences', link: '/handbook/writing/words-sentences' },
             { text: 'Shapes', link: '/handbook/writing/shapes' },
             { text: 'Latin & Cyrillic', link: '/handbook/writing/latin-cyrillic' },
+            { text: 'Inline Text', link: '/handbook/writing/inline-text' },
+            { text: 'Captions', link: '/handbook/writing/captions' },
+            { text: 'How Text Is Drawn', link: '/handbook/writing/text-drawing' },
             { text: 'Custom Codes', link: '/handbook/writing/custom-codes' },
             { text: 'Spacing', link: '/handbook/writing/spacing' }
           ]

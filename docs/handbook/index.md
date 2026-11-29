@@ -8,7 +8,7 @@ The Handbook picks up where Get Started leaves off. Each section goes deeper int
 
 ### [Writing](/handbook/writing/characters-bcodes)
 
-How to express meaning: compound characters, the indicator system, shape primitives, Latin and Cyrillic text, and custom character definitions.
+How to express meaning: compound characters, the indicator system, shape primitives, Latin and Cyrillic text, inline text, captions, how text is drawn, and custom character definitions.
 
 ### [Appearance](/handbook/appearance/color-stroke)
 
