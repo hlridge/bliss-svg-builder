@@ -32,6 +32,7 @@ The prefix tells you what kind of problem occurred:
 | `MULTIPLE_` | More than one where only one is allowed; each code says which one survives |
 | `DUPLICATE_` | The same identifier used twice |
 | `UNKNOWN_` | An unrecognized reference |
+| `MISSING_` | The input is fine; something needed to draw it is absent |
 | `DROPPED_` | Something discarded during an operation |
 | `UNSUPPORTED_` | Valid input for a feature that is not implemented yet |
 | `NOOP_` | A mutation call that had no effect |
@@ -140,6 +141,19 @@ new BlissSVGBuilder({ groups: [{ glyphs: [
 
 A `groups` or `glyphs` list that is missing, `null` or `undefined` is not reported: it is read as empty, so `{}` reads as an empty composition.
 
+A part holding a `text` is an [inline text](/handbook/writing/inline-text) (`{ text: 'Karl' }` is `!Karl!`), and only a text the string form can write between its `!` marks is read. One that is empty, is not a string, or holds a `!` followed by `/`, `;`, `^`, `:` or `{` leaves its character out, and so does a text on any part but the first of its character. A word's `text` field, where an earlier `toJSON()` kept a `{...}` block, is read as the word's caption; one that is not a string is left out, and the word renders:
+
+```js
+new BlissSVGBuilder({ groups: [{ glyphs: [{ parts: [{ text: '' }] }] }] })
+// renders nothing, warns "groups[0].glyphs[0].parts[0]"
+
+new BlissSVGBuilder({ groups: [{ glyphs: [{ parts: [{ codeName: 'B313' }, { text: 'Karl' }] }] }] })
+// renders nothing, warns "groups[0].glyphs[0].parts[1]"
+
+new BlissSVGBuilder({ groups: [{ text: 5, glyphs: [{ parts: [{ codeName: 'B313' }] }] }] })
+// renders B313, warns "groups[0].text"
+```
+
 ## Values Out of Range
 
 Every option follows one rule: the value you write is either used exactly as written or refused and reported. Nothing is quietly substituted. When a value is refused, nothing is written in its place, so the option falls back to what it would have been if you had never written it.
@@ -166,6 +180,17 @@ You get the same warning however the value reaches the option: in a composition 
 
 A value that *is* text but wrong for the option is kept instead, because you can read it and correct it. `[crop=nope]` and a bare `[background]` are each reported, ignored when drawing, saved with the composition, and reported again each time that composition is loaded. A bare `[key]` is kept and reported the same way while the composition holds it, but like any key it is not saved, so a saved composition loads without it.
 
+The [caption](/handbook/writing/captions) options keep a wrong value the same way. `caption-position` takes `bottom` or `top`, and `caption-fallback` takes `push` or `stay`, both in lower case; `caption-size`, `caption-offset` and `caption-span` need a number; and `caption` written with no value has no text to draw:
+
+```
+[caption-position=left]||B313{hi}   →  warns, the caption stays under the word
+[caption-fallback=PUSH]||B313{hi}   →  warns, the caption keeps the default
+[caption-size=abc]||B313{hi}        →  warns, the caption is drawn at the default size
+[caption]|B313                      →  warns, no caption is drawn
+```
+
+An empty `[caption=]` is not refused: it is a blank caption, which draws nothing and is saved as `{}` after its word.
+
 ### `OUT_OF_RANGE_OPTION_VALUE`
 
 A numeric option given a well-formed number that nothing can use: an infinity anywhere, or a negative value where the quantity is a length.
@@ -179,6 +204,14 @@ A numeric option given a well-formed number that nothing can use: an infinity an
 
 The last line is the distinction: a length is a distance, and nothing can draw a negative one, so it is refused. A margin or a crop is an offset, and a negative one means something (it pushes the viewBox outwards instead of pulling it in), so it is honoured.
 
+Two caption options draw the line elsewhere. A `caption-size` is refused at 0 or less, since no text can be drawn at that size, and a `caption-span` that is not a whole number of 1 or more, since it counts words. A `caption-offset` is an offset like a margin, so a negative one is honoured: it moves the caption toward the symbols.
+
+```
+[caption-size=0]||B313{hi}           →  warns, the caption is drawn at the default size
+[caption-span=1.5]|B313{hi}//B291    →  warns, the caption covers its own word
+[caption-offset=-2]||B313{hi}        →  no warning, the caption moves toward the symbol
+```
+
 For both codes the written value is kept in the composition, so it survives `toString()` and reports again when the composition is parsed back.
 
 ### `OUT_OF_RANGE_COMPUTED_GEOMETRY`
@@ -188,6 +221,7 @@ The other side of that rule: every value was accepted, and the size they work ou
 ```
 [margin=1e308]||B291        →  warns, the picture is sized as if no margin were written
 [crop-top=1e308]||B291      →  no warning, an empty picture at a far-off origin is valid SVG
+[caption-size=1e308]||B313{hi}  →  warns, the caption is drawn at the default size
 ```
 
 Only a size that cannot be written down is refused. A merely enormous one is yours to write.
@@ -196,9 +230,19 @@ Every option that sizes the picture is dropped together, since the overflow belo
 
 Some of it cannot be repaired that way, and those cases are reported rather than fixed. A spacing (`char-space`, `word-space`, `external-glyph-space`), a glyph position, or a kerning value widens the composition itself, which is measured before the size is judged, so dropping the options that size the picture cannot undo it and the picture still carries the size that overflowed. A spacing is named in `source` all the same, since it is a value that sizes the picture and is therefore worth looking at. It is not a claim that it caused the overflow: a position or a kerning value belongs to one element rather than to the canvas, so nothing about it reaches `source`, and where one of those is the real cause the spacing beside it is named instead. Where no sizing option was written at all, `source` is empty. Either way the fix is to write a smaller value, whether that is the option named or the position or kerning that spread the composition.
 
+### `OUT_OF_RANGE_CAPTION_SPAN`
+
+A `caption-span` that counts past the last word. The count is kept as written, and the [caption](/handbook/writing/captions) covers the words there are. Its `source` is the option as written:
+
+```
+[caption-span=3]|B313{hi}//B291   →  the caption covers B313 and B291; "caption-span=3" is kept
+```
+
+A count that is no whole number of 1 or more (`0`, `1.5`, `abc`) is refused instead, with [`OUT_OF_RANGE_OPTION_VALUE`](#out-of-range-option-value) or [`INVALID_OPTION_VALUE`](#invalid-option-value).
+
 ## Misplaced Tokens
 
-These fire when a well-formed token is attached to a unit whose granularity does not match. The token is dropped, the content still renders, and a dropped token is not re-emitted by `toString()`.
+These fire when a well-formed token is attached to a unit whose granularity does not match. The token is dropped, the content still renders, and a dropped token is not re-emitted by `toString()`. [`MISPLACED_CAPTION`](#misplaced-caption) is the exception: it keeps nearly everything it reports.
 
 ### `MISPLACED_HEAD_MARKER`
 
@@ -413,6 +457,28 @@ B313;[color=red]>QSP   →  renders B313, space part and option dropped
 
 Write the space between words instead (`B313//B431`, or `B313/QSP/B431` for an explicit quarter-space). For a positionable blank inside a character, use `ZSA`: it is inkless content, so `B313;ZSA:10,0` keeps its part and position. One thing never triggers this warning: a space beside only unknown codes (`TSP;ZZ9`) is kept, because the character's content is uncertain until those codes resolve. If a mutation strips a character down to a lone `SP`, it drops to an empty character for the same reason.
 
+### `MISPLACED_CAPTION`
+
+A [caption](/handbook/writing/captions), or an option that places or styles one, where no caption can be drawn. A caption belongs to a word, or to the whole picture. One written on a character or a part, or on a word that holds no character, is **kept**: it is saved as written, draws nothing, and is reported each time it is read. The same goes for the five options that place and style a caption (`caption-position`, `caption-offset`, `caption-fallback`, `caption-size`, `caption-color`) on a character or a part, and for `caption-span` in the global bracket, since it counts words from the word its caption is written on.
+
+```
+B313{a}/B291                  →  saved as [caption=a]B313/B291, no caption drawn
+[caption=a]B313               →  kept on the character, no caption drawn
+B313;[caption=a]>B81          →  kept on the part, no caption drawn
+B313//{hi}                    →  kept on a word that holds no character, nothing drawn
+[caption-size=4]B313          →  kept on the character, not acted on
+[caption-span=2]||B313//B291  →  kept in the global bracket, not acted on
+```
+
+A `{...}` block on a code handed to `addGlyph()`, `addPart()` or a `replace` call is kept on that character or part in the same way. The `source` of a kept caption is the option it is stored as (`caption=a`, `caption-span=2`).
+
+One case is left out instead: a block written where a character belongs, with no character written there. Its `source` is the block as written (`{hi}`):
+
+```
+{hi}/B313                     →  renders B313, the block is left out
+B313/{hi}                     →  renders B313, the block is left out
+```
+
 ## Duplicates
 
 ### `MULTIPLE_HEAD_MARKERS`
@@ -517,6 +583,23 @@ It reports more-than-one rather than value-lost, so two keys carrying the same v
 
 The warning follows the drawing, and how closely depends on the layer. For the **background** it follows the individual rect, because which rects are painted is settled before anything is drawn: `[background=beige;background-zone--top--fill=blue]||B291` paints one rect covering the picture and no zones, so nothing collides and the beige is undisturbed. For the **grid** it follows the layer switch, so `[grid-color=red;grid-line--stroke=blue]||B291` without `grid` says nothing, while a line that a crop removed is still named: `[grid;crop-bottom=5;grid-earth-color=red;grid-line--earth--stroke=blue]||B291` names `grid-line--earth` although the crop left no earth line to paint. That is deliberate. Which lines a crop leaves is known only at render, and a warning about a written option is more useful than a warning that goes quiet whenever the picture is cropped.
 
+### `MULTIPLE_CAPTIONS`
+
+One place given more than one [caption](/handbook/writing/captions). A word, or the whole picture, takes one: a caption written as an option beats a `{...}` block, and the first block written wins. A block that loses is left out of both saves, and its `source` is the block as written:
+
+```
+B313{a}{b}             →  caption a; "{b}" is left out
+[caption=a]|B313{b}    →  caption a, saved as B313{a}; "{b}" is left out
+```
+
+It is also reported for a counted caption that reaches a word with a caption of its own. Both are kept as written, and the counted one, named in `source` as `caption=a`, is not drawn, since one word takes one caption:
+
+```
+[caption-span=2]|B313{a}//B291{b}   →  b is drawn under B291, a is not drawn
+```
+
+And it is reported where a program puts two captions on one word: `mergeWithNext()` keeps the first word's caption and reports the second's (`B313{a}//B431{b}` merged gives `B313/B431{a}`), and where a program or JSON puts a captioned word right after another captioned word with no space between them, a save writes the two as one word, so it leaves out the later caption and reports it.
+
 ### `DUPLICATE_KEY`
 
 Two elements carry the same user-assigned `key` (for example in object input passed to the constructor). Keys identify elements for `getElementByKey()`, so they must be unique. Auto-generated keys never collide.
@@ -532,6 +615,14 @@ B291;ZZ9               →  warns, toString() still returns 'B291;ZZ9'
 ```
 
 A token that is not even a valid code shape (for example `!B81`) cannot be represented. It is malformed syntax rather than content, so the **whole character** is dropped from render and from both `toString()` and `toJSON()`, also with `UNKNOWN_CODE`. (Only the *bad* part is not dropped in isolation: keeping the rest, `B291;!B81` -> `B291`, could silently form a different valid character.)
+
+An [inline text](/handbook/writing/inline-text) is read only where a character starts, and only with its closing `!`. Anywhere else a `!` token is one of these, and its whole character is dropped the same way:
+
+```
+!Karl                  →  no closing "!": warns, the character is dropped
+B513;!Karl!            →  a text after ";": warns, the character is dropped
+[color=red]>!Karl!     →  a text behind a part bracket: warns, the character is dropped
+```
 
 ### `UNKNOWN_LAYER`
 
@@ -552,6 +643,20 @@ The test is a target this library **knows**, not one it happens to be drawing. `
 Like `UNKNOWN_CODE`, the key is **kept** in serialized output: `foo` may be a target this library emits later, and dropping the key would lose what you wrote. To put the attribute on the symbol, write it without a prefix (an attribute that describes the image, such as `aria-label`, then goes on the root `<svg>`, and the message says which). A value from JavaScript with no text form (`{ 'foo--x': null }`) is reported the same way but not kept, since it has nothing to save.
 
 Written below global scope (`[foo--x=1]B291`), the key is reported with this code too, but dropped rather than kept, because a prefixed key cannot act there unless it names `element-background` (see [`MISPLACED_LAYER_OPTION`](#misplaced-layer-option)). The message then says that the attribute without a prefix goes on the element you wrote it on, not on the symbol. A key that names `element-background` but no attribute, `[element-background--=x]B291`, is reported and kept, as at global scope.
+
+## Missing Resources
+
+### `MISSING_LETTER_SHAPES`
+
+A letter in a text that nothing could draw: it has no built-in letter shape, no text drawer drew it, and no device font did (the device's own font draws only in a browser page). The text is kept as written, each such letter is drawn as an empty box, and the warning is given once for each [inline text](/handbook/writing/inline-text), [caption](/handbook/writing/captions) or run of X letters, naming each such letter once. Its `source` is the text as written, or the caption as the option it is stored as:
+
+```
+!Γεια!      →  four boxes; source "!Γεια!"
+Xλ          →  one box; source "Xλ"
+B313{Γ}     →  one box in the caption; source "caption=Γ"
+```
+
+The message says which letters and where they stand: `No letter shape for "Γ", "ε", "ι", "α" in an inline text: each is drawn as an empty box.` In a browser page the same inputs are drawn in the device's font with no warning, and a [text drawer](/reference/api-documentation#settextdrawer-drawer) draws them anywhere. See [How Text Is Drawn](/handbook/writing/text-drawing).
 
 ## Refused Because the Name Is the Library's
 
@@ -598,7 +703,18 @@ spaced.toString(); // '//' — the word became a space; ;;B81 was dropped, with 
 
 ### `UNSUPPORTED_TEXT_BLOCKS`
 
-A `{...}` text block in the input. Text blocks parse but do not render yet and are dropped from `toString()` output, so every block warns until text rendering ships. Several blocks in one input additionally have undefined parse behavior (the content between braces can merge across blocks). A `{` inside a quoted option value is plain text and never counts.
+Nothing reports this code any more. It was given for a `{...}` block before captions were drawn; such a block is now a drawn [caption](/handbook/writing/captions). It stays in the vocabulary, and in the `WarningCode` type, for programs that name it.
+
+### `UNSUPPORTED_LINE_BREAK`
+
+A line break in a [caption](/handbook/writing/captions) or an [inline text](/handbook/writing/inline-text). Text is drawn on one line, so the break is drawn as a space, and it is kept as written in both saves. A line break is any of the seven characters that always end a line: line feed, vertical tab, form feed, carriage return, next line (U+0085), line separator (U+2028) and paragraph separator (U+2029). The `source` is the inline text as written, or the caption as the option it is stored as:
+
+```js
+new BlissSVGBuilder('B313{a\nb}').warnings[0].source;  // 'caption=a\nb'
+new BlissSVGBuilder('!a\nb!').warnings[0].source;      // '!a\nb!'
+```
+
+A tab or a no-break space in an inline text is drawn as a space too, and is not reported.
 
 ## No-op Mutations
 

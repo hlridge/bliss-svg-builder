@@ -35,6 +35,15 @@ The DSL has four composition levels:
 | `//` | Separate words in a sentence | [Words & Sentences](/handbook/writing/words-sentences) |
 | `///` | Extra word space (each `/` adds more) | [Words & Sentences](/handbook/writing/words-sentences) |
 
+## Text and Captions
+
+| Mark | Purpose | Covered in |
+|------|---------|------------|
+| `!text!` | Write a text as one character, where a character starts | [Inline Text](/handbook/writing/inline-text) |
+| `{caption}` | Write a caption for the word it ends | [Captions](/handbook/writing/captions) |
+
+<Demo code="B313{hi}//B513/!Karl!" title="A caption, then an inline text" />
+
 ## Option Scopes
 
 | Separator | Scope | Example | Priority |
@@ -73,11 +82,13 @@ See [Positioning](/handbook/appearance/positioning) for full details.
 ```
 SENTENCE = [GLOBAL_OPTS||] WORD [// WORD]*
 
-WORD = [WORD_OPTS|] CHARACTER [/ CHARACTER]*
+WORD = [WORD_OPTS|] CHARACTER [/ CHARACTER]* [{CAPTION}]
 
-CHARACTER = [CHAR_OPTS] PART [; PART]*
+CHARACTER = [CHAR_OPTS] (PART | TEXT) [; PART]*
 
 PART = [PART_OPTS>] CODE [:X,Y]
+
+TEXT = !text! [:X,Y]
 
 GLOBAL_OPTS = [opt=val;opt=val...]
 WORD_OPTS = [opt=val;opt=val...]
@@ -99,6 +110,8 @@ KERNING = RK:value | AK:value (used in CHARACTER position)
 | `B431;B81` | Character with indicator |
 | `B313/B1103;;B81` | Word-level indicator (on head glyph) |
 | `H:0,8` | Shape at position |
+| `B513/!Karl!` | Character, then an inline text |
+| `B313{hi}` | Word with a caption |
 | `[color=red]\|\|` | Global option |
 | `[color=blue]\|` | Word option |
 | `[color=green]` | Character option |

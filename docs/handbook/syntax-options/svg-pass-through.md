@@ -43,7 +43,7 @@ The SVG names this covers are the ones SVG defines for the elements the library 
 
 A global option styles the whole symbol. When you want a different part of the output, prefix the attribute with the name of the thing you mean, using a double dash.
 
-**The rule is one sentence: every class the library writes is addressable, by that same name with the `bliss-` prefix removed.** The group with `class="bliss-grid"` is `grid--`, the sky line with `class="bliss-grid-line bliss-grid-line--sky"` is `grid-line--sky--`, and the root `<svg>`, which carries `class="bliss-root"`, is `root--`. The table below is the whole vocabulary, and the library derives it from the classes its own drawing writes rather than keeping it by hand, so it cannot drift from the markup, and a class added in a later release is targetable the moment it exists. A class of your own, added with the `class` option, is not a target: it names your rule, not one of ours.
+**The rule is one sentence: every class the library writes is addressable, by that same name with the `bliss-` prefix removed.** The group with `class="bliss-grid"` is `grid--`, the sky line with `class="bliss-grid-line bliss-grid-line--sky"` is `grid-line--sky--`, and the root `<svg>`, which carries `class="bliss-root"`, is `root--`. The table below is the whole vocabulary, and the library derives it from the classes its own drawing writes rather than keeping it by hand, so it cannot drift from the markup. One class is not a target: `bliss-captions`, on the group that holds the [captions](/handbook/writing/captions), so `[captions--opacity=0.5]||` is reported as [`UNKNOWN_LAYER`](/reference/warning-codes#unknown-layer). A class of your own, added with the `class` option, is not a target: it names your rule, not one of ours.
 
 | Target | Where it lands |
 |--------|----------------|
@@ -249,10 +249,15 @@ The root `<svg>` carries the document's own attributes: the size and `viewBox`, 
     <rect class="bliss-element-background bliss-element-background--box" .../>  <!-- only with a background on a word, character or part -->
     <!-- character paths -->
   </g>
+  <g class="bliss-captions" fill="none" stroke="none" ...>  <!-- only with a caption -->
+    <g fill="#000000"><path .../></g>
+  </g>
 </svg>
 ```
 
 With a global `href`, the content group sits inside an `<a>` element, after a transparent rectangle that covers the picture (see [Links with href](#links-with-href)).
+
+A [caption](/handbook/writing/captions) sits after the content group and outside it, so a global attribute or link, and a word's attributes, link and background, do not reach it. Its colour comes from `caption-color`, or else from `color`.
 
 The backgrounds of words, characters and parts sit inside the content group, before any line, so a global effect such as `opacity` or `transform` reaches them as part of the artwork.
 
@@ -269,8 +274,9 @@ These are all the classes the library writes:
 - `bliss-grid` on the grid group, `bliss-grid-line` on every line, and `bliss-grid-line--minor`, `--medium`, `--major` by family, with `--sky` and `--earth` on the two reference lines, which carry `--major` as well
 - `bliss-content` on the group holding the artwork
 - `bliss-element-background` on every background of a word, character or part, with `bliss-element-background--box` on a box and `bliss-element-background--ink` on a halo
+- `bliss-captions` on the group that holds the captions
 
-Anything else the library draws, including the character paths and the `<g>` around a word, character or part, carries no class of ours. These names are stable from this release on, so it is safe to write CSS and query selectors against them, and each one doubles as a target: remove `bliss-` and put the attribute after a `--`.
+Anything else the library draws, including the character paths and the `<g>` around a word, character or part, carries no class of ours. These names are stable from this release on, so it is safe to write CSS and query selectors against them, and each one but `bliss-captions` doubles as a target: remove `bliss-` and put the attribute after a `--`.
 
 A `class` you set is added to the element's own name rather than replacing it, so `[class=mine]||` produces `class="bliss-root mine"` and your stylesheet and ours can coexist.
 

@@ -10,9 +10,9 @@ Options can be set in the [DSL string](/handbook/syntax-options/options-system) 
 
 **A definition's own options** (its `defaultOptions`, or a built-in's own look such as the dotted line of `REFSQUARE`) belong to the part the code is: a character, word or global option does not override them, and a part bracket where the code is used does.
 
-**Scope:** the [Rendering](#rendering) and [Dots](#dots) options (plus [SVG pass-through attributes](/handbook/syntax-options/svg-pass-through)) cascade at every scope: global `[opts]||`, word `[opts]|`, character `[opts]`, part `[opts]>`. The [Backgrounds and Links](#backgrounds-and-links) options work at every scope too. Everything else on this page is canvas-wide and takes effect only at global scope; written at any other scope, in a bracket or from JavaScript, the key is dropped with a [`MISPLACED_GLOBAL_OPTION`](/reference/warning-codes#misplaced-global-option) warning.
+**Scope:** the [Rendering](#rendering) and [Dots](#dots) options (plus [SVG pass-through attributes](/handbook/syntax-options/svg-pass-through)) cascade at every scope: global `[opts]||`, word `[opts]|`, character `[opts]`, part `[opts]>`. The [Backgrounds and Links](#backgrounds-and-links) options work at every scope too. The [Captions](#captions) options work on a word and on the whole picture. Everything else on this page is canvas-wide and takes effect only at global scope; written at any other scope, in a bracket or from JavaScript, the key is dropped with a [`MISPLACED_GLOBAL_OPTION`](/reference/warning-codes#misplaced-global-option) warning.
 
-**Where a pass-through attribute lands:** at global scope it styles the symbol, on the group holding the artwork, and never reaches the grid or the paper. The attributes that describe the image (`role`, `aria-*`, `id`, `class`, `data-*`, `lang`, `tabindex`, `preserveAspectRatio`, `overflow`, and the root's own `viewBox`, `width` and `height`) go on the root `<svg>` instead, and `href` makes the whole picture a link. Prefix an attribute to target one part of the output instead: every class the library writes is a target, spelled without the `bliss-` prefix, and the attribute follows the last `--`, so `root--`, `background--`, `background-zone--top--`, `grid--`, `grid-line--sky--`, `content--` and `element-background--` are all keys you can write. At any other scope the attribute goes on the `<g>` wrapping that element, and a prefixed key there is dropped with a [`MISPLACED_LAYER_OPTION`](/reference/warning-codes#misplaced-layer-option) warning, however it was written, or with the refusal its name would get at global scope when it would get one there too. The one exception is `element-background--`, which is kept there and styles the backgrounds of that element and everything inside it. `xmlns` is refused behind a prefix, since it would move the subtree out of SVG. See [SVG pass-through attributes](/handbook/syntax-options/svg-pass-through).
+**Where a pass-through attribute lands:** at global scope it styles the symbol, on the group holding the artwork, and never reaches the grid or the paper. The attributes that describe the image (`role`, `aria-*`, `id`, `class`, `data-*`, `lang`, `tabindex`, `preserveAspectRatio`, `overflow`, and the root's own `viewBox`, `width` and `height`) go on the root `<svg>` instead, and `href` makes the whole picture a link. Prefix an attribute to target one part of the output instead: every class the library writes but `bliss-captions` is a target, spelled without the `bliss-` prefix, and the attribute follows the last `--`, so `root--`, `background--`, `background-zone--top--`, `grid--`, `grid-line--sky--`, `content--` and `element-background--` are all keys you can write. At any other scope the attribute goes on the `<g>` wrapping that element, and a prefixed key there is dropped with a [`MISPLACED_LAYER_OPTION`](/reference/warning-codes#misplaced-layer-option) warning, however it was written, or with the refusal its name would get at global scope when it would get one there too. The one exception is `element-background--`, which is kept there and styles the backgrounds of that element and everything inside it. `xmlns` is refused behind a prefix, since it would move the subtree out of SVG. See [SVG pass-through attributes](/handbook/syntax-options/svg-pass-through).
 
 ---
 
@@ -53,6 +53,22 @@ These work at every scope. `background` is not inherited; the other four are, an
 | `background-padding` | 1, 0.5 or 0.4 | 0 or more | How far a background reaches past what it surrounds, in grid units: 1 around a word's or a character's box, 0.5 around a part's, 0.4 around each line of a halo |
 | `link-area` | `box` | `box` or `ink` | Where a link on a word, character or part answers a click: its whole area, or its lines and 0.4 around them |
 | `link-padding` | 1, 0.5 or 0.4 | 0 or more | How far a link's area reaches, with the same defaults as `background-padding` |
+
+---
+
+## Captions
+
+A caption is a line of text under or over a word, or under or over the whole picture. These work on a word `[opts]|` and in the global bracket, where they are the defaults for every caption in the picture; `caption` there is one caption for the whole line, and `caption-span` works on a word only. A caption can also be written as a `{...}` block after its word (`B313{hi}`). See [Captions](/handbook/writing/captions).
+
+| Option | Default | Range | Description |
+|--------|---------|-------|-------------|
+| `caption` | - | Any text | The caption's text |
+| `caption-span` | `1` | A whole number, 1 or more | How many words the caption is written for, counted from its own word, word only |
+| `caption-position` | `bottom` | `bottom` or `top` | Under the symbols or over them |
+| `caption-offset` | `0` | A number | Moves the caption further out, or toward the symbols with a negative value |
+| `caption-fallback` | `push` | `push` or `stay` | Where a symbol is in the caption's way: `push` moves the caption outward until the symbol is no longer in its way, `stay` keeps it where it is |
+| `caption-size` | see [Captions](/handbook/writing/captions) | A number above 0 | The size of the caption's letters, in grid units |
+| `caption-color` | unset | Any color | The caption's colour. Unset, it is the picture's `caption-color`, then the word's `color`, then the picture's `color` |
 
 ---
 
@@ -193,7 +209,7 @@ Options cascade from least to most specific:
 Grid color/stroke options have their own hierarchy:
 - Bulk (`grid-color`) → Category (`grid-major-color`) → Specific (`grid-sky-color`)
 
-One bracket per scope: combine options with `;` (`[grid;grid-color=red]||`); a second bracket at the same scope is ignored with a [`MULTIPLE_OPTION_BRACKETS`](/reference/warning-codes#multiple-option-brackets) warning. Misplaced options are dropped with a warning and the content still renders; see [Option Placement Is Checked](/handbook/syntax-options/options-system#option-placement-is-checked).
+One bracket per scope: combine options with `;` (`[grid;grid-color=red]||`); a second bracket at the same scope is ignored with a [`MULTIPLE_OPTION_BRACKETS`](/reference/warning-codes#multiple-option-brackets) warning. Misplaced options are dropped with a warning and the content still renders, except a caption option, which is kept with a [`MISPLACED_CAPTION`](/reference/warning-codes#misplaced-caption) warning; see [Option Placement Is Checked](/handbook/syntax-options/options-system#option-placement-is-checked).
 
 ---
 

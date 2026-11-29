@@ -143,6 +143,13 @@ Options use **camelCase** keys with native JavaScript types. The DSL spells the 
 | `crop` | `crop` | number or string | `'auto'` |
 | `svgHeight` | `svg-height` | number | `100` |
 | `gridColor` | `grid-color` | string | `'#ccc'` |
+| `caption` | `caption` | string | `'hi'` |
+| `captionSpan` | `caption-span` | number | `2` |
+| `captionPosition` | `caption-position` | string | `'top'` |
+| `captionOffset` | `caption-offset` | number | `-1` |
+| `captionFallback` | `caption-fallback` | string | `'stay'` |
+| `captionSize` | `caption-size` | number | `4` |
+| `captionColor` | `caption-color` | string | `'gray'` |
 | `x` | `x` | number | `5` |
 | `y` | `y` | number | `3` |
 | `relativeKerning` | `relative-kerning` | number | `-1` |
@@ -172,6 +179,15 @@ dot.glyph(0).part(1).setOptions({ x: 2, y: 10 });   // toString(): 'B291;DOT:2,1
 
 const pair = new BlissSVGBuilder('B291/B291');
 pair.glyph(1).setOptions({ relativeKerning: -1 });  // toString(): 'B291/RK:-1/B291'
+```
+
+The seven `caption` options belong to a word, or to the whole picture: passed to the constructor, `caption` is one caption for the whole line, and on a word it is that word's caption, which `toString()` writes as a `{...}` block after it. `captionSpan` counts words from its own word, so it works on a word only. See [Captions](/handbook/writing/captions):
+
+```js
+new BlissSVGBuilder('B313//B291', { caption: 'hi' }).toString(); // '[caption=hi]||B313//B291'
+
+const named = new BlissSVGBuilder('B313//B291');
+named.group(0).setOptions({ caption: 'hi' });                    // toString(): 'B313{hi}//B291'
 ```
 
 ### Type Conventions

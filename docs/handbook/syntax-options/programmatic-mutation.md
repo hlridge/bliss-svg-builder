@@ -459,7 +459,7 @@ builder.group(0).splitAt(2);
 // now equivalent to 'B313/B1103//B431'
 ```
 
-The handle stays on the first half (the original group). Access the second half via `builder.group(1)`. The first half retains the original options object. The second half receives a shallow copy with the same values.
+The handle stays on the first half (the original group). Access the second half via `builder.group(1)`. The first half retains the original options object. The second half receives a shallow copy with the same values, except the word's [caption](/handbook/writing/captions): the caption, its `captionSpan` and the five options that place and style it stay with the first half alone. So splitting `[caption-color=red;color=blue]|B313/B1103{hi}` after its first character gives `[caption-color=red;color=blue]|B313{hi}//[color=blue]|B1103`.
 
 A word-level (`;;`) indicator overlay stays with the first half while the character it is drawn on stays there, and the second half gets none. A split at or before that character drops the overlay and adds a `DROPPED_WORD_INDICATOR` entry to `builder.warnings`, so the indicator never jumps to another character. A head marker (`^`) that lands in the second half is dropped. Splitting `B313/B431;;B81` at 1 gives `B313;;B81//B431`; splitting `B313/B1103^;;B86` at 1 gives `B313//B1103`, with the warning.
 
@@ -473,7 +473,7 @@ builder.group(0).mergeWithNext();
 // now equivalent to 'B313/B431'
 ```
 
-The merged word keeps the first word's options. The absorbed word's options are discarded. If there is no next word group, or the next word group is [empty](#empty-slots), `mergeWithNext()` is a no-op (an empty group itself absorbs its next word normally).
+The merged word keeps the first word's options. The absorbed word's options are discarded, except a [caption](/handbook/writing/captions): where only the absorbed word has one, the merged word takes it, with the absorbed word's caption options in place of its own (`B313//[caption-color=red]|B431{b}` merges to `[caption-color=red]|B313/B431{b}`). Where both words have one, the first word's is kept, and the absorbed word's is reported with [`MULTIPLE_CAPTIONS`](/reference/warning-codes#multiple-captions): `B313{a}//B431{b}` merges to `B313/B431{a}`. If there is no next word group, or the next word group is [empty](#empty-slots), `mergeWithNext()` is a no-op (an empty group itself absorbs its next word normally).
 
 Likewise, the merged word keeps the first word's word-level (`;;`) indicator overlay. A `;;` overlay on the absorbed word is dropped, and a `DROPPED_WORD_INDICATOR` entry is added to `builder.warnings` so the loss is visible.
 

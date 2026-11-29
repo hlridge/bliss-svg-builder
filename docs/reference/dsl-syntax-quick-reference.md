@@ -66,7 +66,16 @@ Many Bliss words carry a *semantic root* indicator: `B97` (thing) or `B6436` (ab
 
 Use `;;!` to strip the semantic root as well: the word then displays only the indicators you provide.
 
-There is no character-level strip form. `;` composes literally, so there is nothing for it to strip: `B431;!B81` is not valid syntax (the `!B81` token is malformed, so the whole character is dropped with a warning). To replace a glyph's own indicators programmatically, use `glyph.applyIndicators(code)` or `applyIndicators(code, { stripSemantic: true })`, see [Programmatic Mutation](/handbook/syntax-options/programmatic-mutation#indicator-operations).
+There is no character-level strip form. `;` composes literally, so there is nothing for it to strip: `B431;!B81` is not valid syntax (the `!B81` token is malformed, so the whole character is dropped with a warning). A `!` where a character starts, closed by a second `!`, is an [inline text](#text-and-captions) instead. To replace a glyph's own indicators programmatically, use `glyph.applyIndicators(code)` or `applyIndicators(code, { stripSemantic: true })`, see [Programmatic Mutation](/handbook/syntax-options/programmatic-mutation#indicator-operations).
+
+## Text and Captions
+
+| Mark | Example | Meaning |
+|------|---------|---------|
+| `!text!` | `B513/!Karl!` | An [inline text](/handbook/writing/inline-text): one character holding the text, read where a character starts |
+| `{caption}` | `B313{hi}` | A [caption](/handbook/writing/captions) for the word it ends, the same as `[caption=hi]\|B313` |
+
+An inline text takes options, a position and further parts like any character (`[color=red]!Karl!`, `!Karl!:2,0`, `!Karl!;B81`). A caption block goes at the end of its word, after any `;;` indicator (`B313;;B86{hi}`); a caption for the whole line is written `[caption=hi]||B313//B291`.
 
 ## Option Scope Separators
 
@@ -84,6 +93,7 @@ An option bracket binds to a single unit of its scope, and the builder checks th
 - A **character** option on a code that expands to a whole word, or a **part** option (`[opts]>`) on one, is dropped with a `MISPLACED_CHARACTER_OPTION` / `MISPLACED_PART_OPTION` warning; the word still renders. A **word** option (`[opts]|`) on a code that expands to multiple words is dropped with `MISPLACED_GROUP_OPTION`, and all the words render. A bracket **without `>` in a `;`-part slot** (`B291;[color=red]B81`) is a misplaced character option: it is dropped with `MISPLACED_CHARACTER_OPTION` and the part renders bare (a part takes `[opts]>`).
 - **Canvas-wide options** (`margin`, `crop`, `grid` and `grid-*`, `background-top/-mid/-bottom`, `center`, `min-width`, `char-space`, `word-space`, `external-glyph-space`, `svg-*`, `error-placeholder`) configure the whole SVG, so they only work at global scope (`[opts]||`). At word, character, or part scope they are dropped with a `MISPLACED_GLOBAL_OPTION` warning; the content still renders.
 - **One bracket per scope.** `[grid][grid-color=red]||B313` warns `MULTIPLE_OPTION_BRACKETS` and applies only the first bracket. Combine options in one bracket instead: `[grid;grid-color=red]||B313`.
+- **Caption options** work on a word and in the global bracket. On a character or a part (`[caption=hi]B313`) a caption option is kept and saved, draws nothing, and warns `MISPLACED_CAPTION`.
 
 A dropped option does not come back: `toString()` re-emits only what actually applies.
 
@@ -139,6 +149,8 @@ A value containing `;`, `[`, `]`, `|`, a quote, or leading/trailing spaces is wr
 | Word-level indicator | `B313/B1103;;B81` | Indicator on head glyph |
 | Styled | `[color=red]\|\|B313` | Red character |
 | Positioned | `H:0,8` | Heart at (0,8) |
+| Inline text | `B513/!Karl!` | A character, then a text |
+| Caption | `B313{hi}` | A word with a caption under it |
 
 ## Hierarchy (Outer to Inner)
 
@@ -155,7 +167,7 @@ SENTENCE
 [global]||[word]|[char][part]>CODE:x,y
 ```
 
-Each part is optional. Use only what you need. (The character and part brackets are separate scopes, so `[char][part]>CODE` is one bracket per scope, not a duplicate.)
+Each part is optional. Use only what you need. (The character and part brackets are separate scopes, so `[char][part]>CODE` is one bracket per scope, not a duplicate.) A character can hold an [inline text](#text-and-captions) in place of its first code (`[char]!text!:x,y`, with no part bracket), and a word can end in a `{caption}`.
 
 ## Warnings
 

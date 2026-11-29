@@ -53,7 +53,7 @@ const rebuilt = new BlissSVGBuilder(snapshot);
 rebuilt.svgCode; // identical output
 ```
 
-An object you build by hand is read in the shape `toJSON()` writes: a composition `{ groups }`, a word `{ glyphs }`, a character `{ parts }`, a part `{ codeName }`. A `groups` or `glyphs` list you leave out is read as empty, so `{ options: { color: 'red' } }` is an empty composition in red. Something of the wrong shape where a word, a character or a part belongs is left out and reported with [`MALFORMED_ELEMENT`](/reference/warning-codes#malformed-element).
+An object you build by hand is read in the shape `toJSON()` writes: a composition `{ groups }`, a word `{ glyphs }`, a character `{ parts }`, a part `{ codeName }`, or `{ text }` for an [inline text](/handbook/writing/inline-text). A `groups` or `glyphs` list you leave out is read as empty, so `{ options: { color: 'red' } }` is an empty composition in red. Something of the wrong shape where a word, a character or a part belongs is left out and reported with [`MALFORMED_ELEMENT`](/reference/warning-codes#malformed-element).
 
 ## SVG Output
 
@@ -173,6 +173,19 @@ flat.groups[0].glyphs[0].parts.map(p => p.codeName);      // ['B313', 'B81']
 Options behavior:
 - Pass `{ omitOptions: true }` to save the composition [without its options](#saving-without-options), the same ones `toString()` leaves out: no options bag keeps one, and characters, words and the composition lose their `x` and `y`, while a part keeps its own. Two things stay: a character's kerning, which saved JSON always keeps in its options bag, and the options a code brings by its definition (the dotted line of `REFSQUARE`, or a custom definition's own options on the parts it is decomposed into).
 
+Text and caption behavior:
+- An [inline text](/handbook/writing/inline-text) is a character whose first part is `{ text }` in place of a `codeName`, and the character has no `codeName` of its own. Only the first part of a character can be a text.
+- A [caption](/handbook/writing/captions) is an option of its word, `caption`, with `captionSpan` and the five options that place and style it (`captionPosition`, `captionOffset`, `captionFallback`, `captionSize`, `captionColor`) beside it. A caption for the whole line is in the composition's own `options`.
+- In object input, a word's `text` field, where an earlier `toJSON()` kept a `{...}` block, is read as its `options.caption` and never written back; `options.caption` wins where both are given.
+
+```js
+new BlissSVGBuilder('B513/!Karl!').toJSON().groups[0].glyphs[1];
+// { parts: [{ text: 'Karl' }] }
+
+new BlissSVGBuilder('B313{hi}').toJSON().groups[0].options;
+// { caption: 'hi' }
+```
+
 ### Indicators in the tree
 
 Character-level indicators (`;`) appear as parts within their parent glyph, marked with `isIndicator: true`. A word-level indicator (`;;`) is stored on its group as a `wordIndicators` overlay and resolved onto the head glyph only at render time, so by default the parts tree shows the base glyphs unchanged and the overlay lives in the group's `wordIndicators` field. Flatten it onto the head with `{ flattenIndicators: true }` if you need the indicator as an actual part.
@@ -245,7 +258,7 @@ Both forms render an identical image; passing either back into the constructor r
 
 ### Saving without options
 
-An option is anything `toString()` writes inside a `[...]` bracket, at any scope. Pass `{ omitOptions: true }` to leave the options out and keep the content: every code, part and separator, word-level indicators, the head marker, a part's coordinates and kerning.
+An option is anything `toString()` writes inside a `[...]` bracket, at any scope, and a caption, which is a word option also where it is written as a `{...}` block after its word. Pass `{ omitOptions: true }` to leave the options out and keep the content: every code, part and separator, inline texts, word-level indicators, the head marker, a part's coordinates and kerning. So `B313{hi}` comes back as `B313`.
 
 ```js
 const builder = new BlissSVGBuilder('[color=red;grid]||[stroke-width=0.8;x=2]|B291;[color=green]>C8:3,4/RK:2/[x=2]B313');
@@ -408,7 +421,7 @@ snap.children[0].children[0].isGlyph;            // true
 snap.children[0].children[0].children[0].isPart; // true
 ```
 
-Content flags (`isShape`, `isBlissGlyph`, `isExternalGlyph`, `isIndicator`, `isHeadGlyph`, `isSpaceGroup`) are orthogonal to level. For example, an inline composite character has `isGlyph: true` and `isBlissGlyph: false`.
+Content flags (`isShape`, `isBlissGlyph`, `isExternalGlyph`, `isText`, `isIndicator`, `isHeadGlyph`, `isSpaceGroup`) are orthogonal to level. For example, an inline composite character has `isGlyph: true` and `isBlissGlyph: false`, and an [inline text](/handbook/writing/inline-text) (`!Karl!`) has `isText: true` and `isExternalGlyph: true` on its character, while its parts have `isText: false`.
 
 ### `stats`
 
@@ -610,7 +623,7 @@ builder.removeOptions('grid');
 builder.toString(); // 'B313'
 ```
 
-`setOptions` takes what the constructor's options argument takes, flat options or `{ defaults, overrides }`, and stores what passing the same keys to the constructor would. Repeated calls merge, and the last value of a key wins. `x` and `y` move the whole composition. Kerning (`relativeKerning`, `absoluteKerning`) belongs to a character, so it is dropped with [`MISPLACED_KERNING_OPTION`](/reference/warning-codes#misplaced-kerning-option).
+`setOptions` takes what the constructor's options argument takes, flat options or `{ defaults, overrides }`, and stores what passing the same keys to the constructor would. Repeated calls merge, and the last value of a key wins. `x` and `y` move the whole composition. Kerning (`relativeKerning`, `absoluteKerning`) belongs to a character, so it is dropped with [`MISPLACED_KERNING_OPTION`](/reference/warning-codes#misplaced-kerning-option). A `caption` here is one [caption](/handbook/writing/captions) for the whole line (`[caption=hi]||`), while `captionSpan`, which counts words from a word, is kept and reported with [`MISPLACED_CAPTION`](/reference/warning-codes#misplaced-caption).
 
 `removeOptions` reads a name as an element's [`.removeOptions()`](#removeoptions-keys) does, and naming `x` or `y` removes the composition's position, however it was set. Once the last global option goes, the string has no `[...]||` prefix.
 
@@ -774,14 +787,15 @@ builder.group(0).headGlyph();
 Returns the input code that produces this element. The exact meaning depends on level:
 
 - **Part level** (`builder.glyph(0).part(0).codeName`): the structural lookup key the user would write (e.g. `'B81'`, `'H'`, `'Xa'`, `'TSP'`, `'Xα'`, `'Xhαllo'`). A part written through a bare alias of one code reports the code the alias resolves to, as the alias written alone does: with `MYCODE` defined `{ codeString: 'B431' }`, `glyph(0).part(1).codeName` of `B313;MYCODE` is `'B431'`.
-- **Glyph level** (`builder.glyph(0).codeName`): the live identity, set only when the glyph is actually a glyph: B-codes (`'B431'`), single X-codes (`'Xa'`, `'Xα'` — built-in alphabet OR single-character text fallback, X-prefix preserved), or `define()`d `type: 'glyph'` aliases (`'LOVE'`). Returns `''` for composites (`H;C8`), bare shape primitives written alone (`H`), and multi-character text fallback (`Xhαllo` renders as one glyph but has no identity code of its own; its code lives on its part).
+- **Glyph level** (`builder.glyph(0).codeName`): the live identity, set only when the glyph is actually a glyph: B-codes (`'B431'`), single X-codes (`'Xa'`, `'Xα'`: one letter, with a built-in shape or without, X prefix kept), or `define()`d `type: 'glyph'` aliases (`'LOVE'`). Returns `''` for composites (`H;C8`), bare shape primitives written alone (`H`), a run of X letters that is one character (`Xhαllo`, whose `α` has no built-in shape, is one character with no identity code of its own; its code lives on its part), and an [inline text](/handbook/writing/inline-text) (`!Karl!`), which has no code at all.
 - **Group level** (`builder.group(0).codeName`): always `''`. Groups are containers without identity.
 
 ```js
 new BlissSVGBuilder('B431').glyph(0).codeName;   // 'B431'
 new BlissSVGBuilder('Xa').glyph(0).codeName;     // 'Xa'
-new BlissSVGBuilder('Xα').glyph(0).codeName;     // 'Xα'  (single-char fallback)
+new BlissSVGBuilder('Xα').glyph(0).codeName;     // 'Xα'  (one letter, with no built-in shape)
 new BlissSVGBuilder('Xhαllo').glyph(0).codeName; // ''   (no code of its own)
+new BlissSVGBuilder('!Karl!').glyph(0).codeName; // ''   (an inline text)
 new BlissSVGBuilder('H').glyph(0).codeName;      // ''   (shape primitive)
 new BlissSVGBuilder('H').glyph(0).part(0).codeName; // 'H'
 new BlissSVGBuilder('Xα').glyph(0).part(0).codeName; // 'Xα'
@@ -792,7 +806,7 @@ new BlissSVGBuilder('Xhαllo').glyph(0).part(0).codeName; // 'Xhαllo'
 
 #### `.char`
 
-Returns the rendered Unicode character for an external glyph (`'a'` for `Xa`, `'α'` for `Xα`). Returns `''` for B-codes, composites, shape primitives, multi-character text fallback, and non-glyph levels.
+Returns the rendered Unicode character for an external glyph (`'a'` for `Xa`, `'α'` for `Xα`). Returns `''` for B-codes, composites, shape primitives, a run of X letters that is one character (`Xhαllo`), an inline text (`!Karl!`), and non-glyph levels.
 
 ```js
 builder.glyph(0).char;  // 'a' for Xa, 'α' for Xα, '' otherwise
@@ -845,7 +859,7 @@ const key = builder.glyph(0).key;
 const handle = builder.getElementByKey(key);
 ```
 
-#### `.isShape`, `.isBlissGlyph`, `.isExternalGlyph`, `.isHeadGlyph`, `.isSpaceGroup`
+#### `.isShape`, `.isBlissGlyph`, `.isExternalGlyph`, `.isText`, `.isHeadGlyph`, `.isSpaceGroup`
 
 Content flags mirroring the same-named fields on snapshots. Each returns `false` when not applicable to the handle's level (e.g., `.isHeadGlyph` is `false` on group and part handles):
 
@@ -853,6 +867,15 @@ Content flags mirroring the same-named fields on snapshots. Each returns `false`
 builder.glyph(0).isBlissGlyph;          // true for B-code characters
 builder.group(0).headGlyph().isHeadGlyph; // true on the head glyph
 builder.element(1).isSpaceGroup;        // true for auto-inserted spaces
+```
+
+`.isText` is `true` on an [inline text](/handbook/writing/inline-text) character, and `false` on every other element, its own parts included. Such a character also has `.isExternalGlyph` `true`, and an empty `codeName` and `char`:
+
+```js
+const named = new BlissSVGBuilder('B513/!Karl!');
+named.glyph(1).isText;          // true
+named.glyph(1).isExternalGlyph; // true
+named.glyph(1).part(0).isText;  // false
 ```
 
 ### Dimensions
@@ -1086,7 +1109,7 @@ builder.group(0).splitAt(2);
 // now: [B313/B1103] [SP] [B431]
 ```
 
-The first half keeps the original options object. The second half receives a shallow copy. The word-level (`;;`) indicators stay with the first half while the character they are drawn on stays there; a split at or before that character drops them and adds a `DROPPED_WORD_INDICATOR` warning, so an indicator never jumps to another character (`B313/B431;;B81` split at 1 gives `B313;;B81//B431`, while `B313/B1103^;;B86` split at 1 gives `B313//B1103`). A `^` head marker that lands in the second half is dropped, and that half finds its own head. Throws if `glyphIndex` is out of range (must be between 1 and `glyphs.length - 1` inclusive):
+The first half keeps the original options object. The second half receives a shallow copy, without the [caption](/handbook/writing/captions): the caption, its `captionSpan` and the five options that place and style it stay with the first half alone. The word-level (`;;`) indicators stay with the first half while the character they are drawn on stays there; a split at or before that character drops them and adds a `DROPPED_WORD_INDICATOR` warning, so an indicator never jumps to another character (`B313/B431;;B81` split at 1 gives `B313;;B81//B431`, while `B313/B1103^;;B86` split at 1 gives `B313//B1103`). A `^` head marker that lands in the second half is dropped, and that half finds its own head. Throws if `glyphIndex` is out of range (must be between 1 and `glyphs.length - 1` inclusive):
 
 ```js
 builder.group(0).splitAt(0);  // Error: would produce empty left half
@@ -1105,7 +1128,7 @@ builder.group(0).mergeWithNext();
 // now: [B313/B431]
 ```
 
-The merged word keeps the first group's options. The absorbed group's options are discarded. Glyph-level options on absorbed glyphs are preserved.
+The merged word keeps the first group's options. The absorbed group's options are discarded, except a [caption](/handbook/writing/captions): where only the absorbed group has one, the merged word takes it, with every caption option from that group in place of its own (`B313//[caption-color=red]|B431{b}` merges to `[caption-color=red]|B313/B431{b}`). Where both have one, the first group's is kept, with its own caption options, and the absorbed one is reported with [`MULTIPLE_CAPTIONS`](/reference/warning-codes#multiple-captions). Glyph-level options on absorbed glyphs are preserved.
 
 No-op when there is no next word group, when the next word group is [empty](#empty-slots-are-deliberate) (empties are never absorbed, though an empty group absorbs its next word normally), or when called on a space group or non-group handle.
 
@@ -1128,7 +1151,7 @@ builder.glyph(0).setOptions({
 
 A non-object `opts` throws a `TypeError`; an empty `{}` is a no-op (see [error handling](#error-handling)).
 
-A key that cannot act at the element's level is dropped with the warning the same key gets in a bracket there, and is not saved: a canvas-wide option such as `margin` ([`MISPLACED_GLOBAL_OPTION`](/reference/warning-codes#misplaced-global-option)), kerning anywhere but a character ([`MISPLACED_KERNING_OPTION`](/reference/warning-codes#misplaced-kerning-option)), or a key naming a part of the picture such as `grid--opacity` ([`MISPLACED_LAYER_OPTION`](/reference/warning-codes#misplaced-layer-option)). A prefixed key whose name would be refused at global scope too, such as `nosuch--fill` or `content--onclick`, is reported with that refusal instead. An `element-background--` key is the exception: it is kept and styles the backgrounds of that element and everything inside it (see [Classes and Keys](/handbook/appearance/backgrounds-accessibility#classes-and-keys)). The same holds for the options of the adding and replacing methods.
+A key that cannot act at the element's level is dropped with the warning the same key gets in a bracket there, and is not saved: a canvas-wide option such as `margin` ([`MISPLACED_GLOBAL_OPTION`](/reference/warning-codes#misplaced-global-option)), kerning anywhere but a character ([`MISPLACED_KERNING_OPTION`](/reference/warning-codes#misplaced-kerning-option)), or a key naming a part of the picture such as `grid--opacity` ([`MISPLACED_LAYER_OPTION`](/reference/warning-codes#misplaced-layer-option)). A prefixed key whose name would be refused at global scope too, such as `nosuch--fill` or `content--onclick`, is reported with that refusal instead. An `element-background--` key is the exception: it is kept and styles the backgrounds of that element and everything inside it (see [Classes and Keys](/handbook/appearance/backgrounds-accessibility#classes-and-keys)). A caption option (`caption`, `captionSpan` and the five that place and style a caption) on a character or a part is another: it is kept and saved, draws nothing, and is reported with [`MISPLACED_CAPTION`](/reference/warning-codes#misplaced-caption), as a `{...}` block on a code handed to an adding or replacing method is (`addGlyph('B291{x}')` adds `[caption=x]B291`). The same holds for the options of the adding and replacing methods.
 
 #### `.removeOptions(...keys)`
 
@@ -1337,7 +1360,7 @@ For adding characters from external font systems. Requires providing your own SV
 | `char` | `string` | yes | Rendered Unicode character (e.g. `'a'` for the external glyph registered as `'Xa'`) |
 | `y` | `number` | no | The top of the glyph's ink, if `getPath` draws below the point it is given (with `height`, the ink's extent). Automatic crops and a part's own background and link area use it; the path itself is not moved |
 | `height` | `number` | no | Glyph height |
-| `kerningRules` | `object` | no | Kerning pair adjustments |
+| `kerningRules` | `object` | no | Kerning pair adjustments: the gap from this glyph to the glyph that follows it, keyed by that glyph's `char`. A positive value pulls the pair together, a negative one moves it apart |
 
 **Auto-detection (no type, getPath-based):**
 - Has `getPath` + `char` → external glyph
@@ -1359,7 +1382,7 @@ An alias's options go on every part it draws, in every character of every word i
 
 - **Names must be visible and unreserved.** A name containing control or format characters (zero-width space, BOM, direction marks) is rejected, naming the code point. Reserved names are rejected too: `X` followed by letters (the external-character namespace: written input of that shape is always read as external text, so the definition would be unreachable) and the syntax markers `RK`, `AK`, `SP`. Unused B-codes (like `B99999`) may be defined, but future versions may claim new built-in codes, so custom names carry no collision guarantee.
 - **No word-level indicators in definitions.** A `codeString` cannot contain `;;`; apply word indicators at the use site (`WORD;;B81`).
-- **A glyph or shape is a single character.** Its `codeString` cannot contain `/`, and cannot be a letter run standing for several letters (`XOH` is shorthand for `XO/XH`); define a multi-character word as a bare code (omit `type`). A letter run that renders as one text element (`Xaλ`, where a letter has no embedded outline) is a single character, which a glyph may hold. A bare codeString may span whole words (`B291//C8`) and compose in sentences like the written form.
+- **A glyph or shape is a single character.** Its `codeString` cannot contain `/`, and cannot be a letter run standing for several letters (`XOH` is shorthand for `XO/XH`); define a multi-character word as a bare code (omit `type`). A letter run that is one character because a letter in it has no built-in shape (`Xaλ`, see [Latin & Cyrillic](/handbook/writing/latin-cyrillic#letters-beyond-the-built-in-set)) is a single character, which a glyph may hold. A bare codeString may span whole words (`B291//C8`) and compose in sentences like the written form.
 - **A glyph may hold letters; a shape holds only shapes.** A glyph's `codeString` may combine characters, shapes and letters (an `X` letter, or an external glyph you defined), so a character built from letters, such as B118, can be defined under a name of your own: `{ type: 'glyph', codeString: 'Xa;Xb:3.2353933,0;Xc:6.4707865,0' }` draws and spaces exactly as `B118` does. A glyph of one letter is spaced as that letter. A shape's `codeString` may hold only shapes: a character (`B291`) or a letter in any spelling (`Xa`, `Xλ`, `Xaλ`) is rejected.
 - **A glyph cannot bake in an indicator.** Define a base+indicator combination as a bare code, attach the indicator at the use site (`BASE;B81`), or flag a compound indicator glyph with `isIndicator: true`. This holds in every definition order: a later `define()` or patch that would turn an already-referenced code into an indicator is rejected as well, with an error naming the affected definition.
 - **`isIndicator` is valid only on a `type: 'glyph'` definition.** The flag marks a glyph as a compound indicator; on a bare alias, shape, or external glyph it is rejected (and `patchDefinition()` rejects it as an invalid property for those types). Indicator-ness still rides through an unflagged bare alias whose target is itself an indicator (`{ codeString: 'B81' }`).
@@ -1367,7 +1390,7 @@ An alias's options go on every part it draws, in every character of every word i
 - **A `codeString` must hold content a use can draw.** Each definition is read the way a use of it would be, and refused when that reading finds a coordinate the DSL cannot read (`C8:.`, `C8:1.2.3`; the error names `MALFORMED_COORDINATES`, the warning every use would give), a kerning marker standing as a part (`C8;RK:3`), or, for a glyph or shape, no character at all (`RK:3` alone). Every use of such a definition drew nothing for it. What a use warns about and drops while still drawing is left to the use site: an option key or value in a bracket (`[x=.]>B291`) and a kerning marker's value (`B291/RK:x/B313`). A bare code may be a lone marker: `{ codeString: 'RK:3' }` spaces two characters exactly like `RK:3`. A code not defined yet is not refused, since definitions can be registered in any order.
 - **Spaces spell out as `//` or explicit space codes.** The shorthand `SP` has meaning only in top-level input (punctuation context resolves it), so an `SP` segment in a stored codeString is normalized to `//` at registration.
 - **`defaultOptions` keys must be valid option names**, and cannot include the canvas-wide global-only options (`margin`, `grid`, `svg-title`, …) or a key that names a part of the picture (`grid--opacity`): those act on the whole SVG and would be inert on a definition. An `element-background--` key is allowed, since it styles the backgrounds the definition paints. Set them in the global bracket (`[opts]||`) or the builder options instead.
-- **`defaultOptions` cannot hold what belongs to one use of the character**: a position (`x`, `y`), kerning (`relativeKerning`, `absoluteKerning`, in either spelling) or `key`. A definition says what a character is, so these are written where the code is used: `MYCHAR:2,0` or `[x=2]MYCHAR`, `B313/RK:1/MYCHAR`, `[key=subject]MYCHAR`. A gap that depends on which character comes next belongs in `kerningRules` on the definition of the first.
+- **`defaultOptions` cannot hold what belongs to one use of the character**: a position (`x`, `y`), kerning (`relativeKerning`, `absoluteKerning`, in either spelling) or `key`. A definition says what a character is, so these are written where the code is used: `MYCHAR:2,0` or `[x=2]MYCHAR`, `B313/RK:1/MYCHAR`, `[key=subject]MYCHAR`. A gap that depends on which character comes next belongs in `kerningRules` on the definition of the first. Nor can it hold a [caption](/handbook/writing/captions) option (`caption`, `captionSpan` and the five that place and style a caption, in either spelling): a caption belongs to a word, so no use of the definition would act on it, and it is set on the word where the code is used (`[caption=...]|`).
 - **A character bracket at the start of a `codeString` is held to the same rules**, since it is the definition's [own options](#a-definition-s-own-options) too: `{ type: 'glyph', codeString: '[x=2]B291' }` is rejected as `defaultOptions: { x: 2 }` is, and so is a canvas-wide or target-prefixed key there. Over a word (`[color=red]B291/C8`, in a bare code) the bracket styles the first character, as written, and a use reports what it cannot apply.
 - References are checked: circular reference chains are rejected. A reference to a not-yet-defined code is allowed, so definitions can be registered in any order; the pending checks complete when the missing code is defined (see the indicator rule above).
 
@@ -1523,6 +1546,34 @@ BlissSVGBuilder.removeDefinition('B313');
 // Error: cannot remove built-in definitions
 ```
 
+## Text Drawer
+
+### `setTextDrawer(drawer)`
+
+Hands the library a function that draws text as a path, for the letters of an [inline text](/handbook/writing/inline-text), a [caption](/handbook/writing/captions) or a run of X letters that have no built-in shape. There is one drawer at a time, for every builder, like the definitions; `null` takes it away again. Where and when it is asked, and what comes after it, is in [How Text Is Drawn](/handbook/writing/text-drawing).
+
+The drawer (`TextDrawer` in TypeScript) is called as `drawer(text, size)`, with `size` the em size in grid units. It answers one `TextRunDrawing` for the whole run, or `null` for "cannot draw this text":
+
+| Property | Type | Description |
+|----------|------|-------------|
+| `path` | `string` | The run as one SVG path at the size asked for: the baseline at y = 0, y growing downward, the run starting at x = 0. Commands M, L, H, V, Q, T, C, S and Z, absolute or relative; a path that holds an arc (A) is read as "cannot draw" |
+| `advance` | `number` | How far the run advances, in the same units, 0 or more |
+
+It is asked first for the whole text and then, where it answers `null`, for each letter with no built-in shape. A drawer that throws, or answers anything but a `TextRunDrawing`, is read as answering `null`, so building a picture never throws what it throws. A drawer never answers a box of its own for a letter it does not have: it answers `null`, and the library draws the box and reports `MISSING_LETTER_SHAPES`.
+
+```js
+// A made-up path stands in for one drawn from a font
+const drawn = { 'Γεια': { path: 'M0,0L2,-3L4,0Z', advance: 4.5 } };
+BlissSVGBuilder.setTextDrawer((text, size) => drawn[text] ?? null);
+
+new BlissSVGBuilder('!Γεια!').warnings;          // []
+new BlissSVGBuilder('!Γειά!').warnings[0].code;  // 'MISSING_LETTER_SHAPES'
+
+BlissSVGBuilder.setTextDrawer(null);             // takes the drawer away
+BlissSVGBuilder.setTextDrawer('Γεια');
+// TypeError: setTextDrawer(): the text drawer is a function, or null to take it away, and a string is neither.
+```
+
 ## Import Patterns
 
 ```js
@@ -1567,7 +1618,7 @@ Each warning object has:
 | `message` | `string` | Human-readable description, quoting the offending input |
 | `source` | `string` | The problematic DSL code, exactly as written |
 
-`source` and `message` always quote the original input verbatim, including any bracketed options or `{text}` content the parser had to look past:
+`source` and `message` always quote the original input verbatim, including any bracketed options the parser had to look past. A [caption](/handbook/writing/captions) written after a word is not part of its code, so `bad{hi}` reports `bad`; a warning about a caption that is kept quotes the option it is stored as (`caption=hi`), and one about a `{...}` block that is left out quotes the block (`{hi}`):
 
 ```js
 new BlissSVGBuilder('bad[color=red]|B313').warnings;
@@ -1582,7 +1633,7 @@ new BlissSVGBuilder('B313').warnings; // []
 
 Warnings are recalculated on each rebuild, so fixing an issue via a handle mutation clears the corresponding warning.
 
-**Not exhaustive.** `warnings` surfaces recoverable parse and render problems, but a few mutation operations drop data without emitting one. For example, `mergeWithNext()` discards the absorbed word's options and `^` head marker silently (only its `;;` overlay warns `DROPPED_WORD_INDICATOR`). So treat `warnings` as a "something went wrong" signal, not a guarantee that an empty array means zero data loss across every mutation path.
+**Not exhaustive.** `warnings` surfaces recoverable parse and render problems, but a few mutation operations drop data without emitting one. For example, `mergeWithNext()` discards the absorbed word's options and `^` head marker silently (only its `;;` overlay warns `DROPPED_WORD_INDICATOR`, and a caption it cannot keep warns `MULTIPLE_CAPTIONS`). So treat `warnings` as a "something went wrong" signal, not a guarantee that an empty array means zero data loss across every mutation path.
 
 Every code the builder can emit, with its trigger and an example, is listed in the [Warning Codes reference](/reference/warning-codes). In TypeScript, `code` is typed as the `WarningCode` union.
 
@@ -1592,7 +1643,7 @@ The library distinguishes two kinds of failure: **throws** (structural problems 
 
 ### What throws
 
-The builder constructor, the definition API, the split operations, and the content mutation methods throw under specific conditions. Each is annotated with `@throws` in `index.d.ts` (visible in editor hover):
+The builder constructor, the definition API, `setTextDrawer()`, the split operations, and the content mutation methods throw under specific conditions. Each is annotated with `@throws` in `index.d.ts` (visible in editor hover):
 
 | Call | Throws when |
 |------|-------------|
@@ -1603,6 +1654,7 @@ The builder constructor, the definition API, the split operations, and the conte
 | add/insert/replace mutation methods | `code` spans more than one unit of the method's level, is empty at part level, or is a non-string (see [One unit per mutation call](#one-unit-per-mutation-call)) |
 | `removeDefinition(code)` | `code` is a built-in |
 | `patchDefinition(code, changes)` | not defined / built-in / non-object `changes` / a rule violation (see its section) |
+| `setTextDrawer(drawer)` | `drawer` is neither a function nor `null` (a `TypeError`) |
 
 ```js
 // Non-string, non-object input

@@ -94,7 +94,7 @@ A position (`x`, `y`) and a kerning value follow the same rule and report under 
 
 ## What Counts as an Option
 
-An option is anything `toString()` writes inside a `[...]` bracket, at any scope. That is what a save [without options](/reference/api-documentation#saving-without-options) leaves out, and what [`clearOptions()`](/handbook/syntax-options/programmatic-mutation#clearing-options) takes off an element.
+An option is anything `toString()` writes inside a `[...]` bracket, at any scope, and a [caption](/handbook/writing/captions), which is an option of its word also where `toString()` writes it as a `{...}` block after the word (`B313{hi}`). That is what a save [without options](/reference/api-documentation#saving-without-options) leaves out, and what [`clearOptions()`](/handbook/syntax-options/programmatic-mutation#clearing-options) takes off an element.
 
 A part's position and a character's kerning can be written as options (`[x=3]>C8`, `[relative-kerning=2]B313`), but they are saved in their own spelling outside the bracket (`C8:3`, `RK:2/B313`), so they belong to the content and stay. A character's, a word's or the composition's position has no other spelling (`[x=2]B313`), so it is an option like any other. A `key` and a [transient option](/reference/api-documentation#transient-options) are never saved at all, so neither counts as one here.
 
@@ -161,6 +161,7 @@ Each bracket binds to a single unit of its scope, and the builder verifies that 
 - A bracket without `>` inside a `;`-part slot (`B291;[color=red]B81`) is a character option by syntax where only a part option fits, so it warns `MISPLACED_CHARACTER_OPTION` and the part renders bare. To style the part, write `B291;[color=red]>B81`.
 - A word option (`[opts]|`) on a predefined code that expands to multiple words warns [`MISPLACED_GROUP_OPTION`](/reference/warning-codes#misplaced-group-option). Written multi-word content is different: in `[color=red]|B313//B431` the bracket binds the first word by syntax, which is valid.
 - Only one bracket is allowed per scope: `[grid][grid-color=red]||B313` applies just the first bracket and warns [`MULTIPLE_OPTION_BRACKETS`](/reference/warning-codes#multiple-option-brackets). Combine the options instead: `[grid;grid-color=red]||B313`.
+- A [caption](/handbook/writing/captions) option is the one that is kept where it does not fit. Written on a character or a part (`[caption=hi]B313`), or with `caption-span` in the global bracket, it is saved as written, draws nothing, and warns [`MISPLACED_CAPTION`](/reference/warning-codes#misplaced-caption).
 
 ## Cascading Rules
 
@@ -229,6 +230,16 @@ These built-in options can be applied at any scope:
 | `link-area`, `link-padding` | ✓ | ✓ | ✓ | ✓ |
 
 `background` is the one that is not inherited: in the global bracket it colors the whole picture, and on a word, character or part it paints behind that element alone (see [Backgrounds on Words, Characters and Parts](/handbook/appearance/backgrounds-accessibility#backgrounds-on-words-characters-and-parts)). The area and padding options are inherited like `color`, and in the global bracket they shape the backgrounds and links of words, characters and parts, never the picture's own background or a global link.
+
+The [caption](/handbook/writing/captions) options work on a word and on the whole picture:
+
+| Option | Global | Word | Character | Part |
+|--------|:------:|:----:|:---------:|:----:|
+| `caption` | ✓ | ✓ | - | - |
+| `caption-span` | - | ✓ | - | - |
+| `caption-position`, `caption-offset`, `caption-fallback`, `caption-size`, `caption-color` | ✓ | ✓ | - | - |
+
+In the global bracket, `caption` is one caption for the whole line, and the other five are the defaults for every caption in the picture, which a word's own value overrides.
 
 [SVG pass-through attributes](/handbook/syntax-options/svg-pass-through) (like `fill`, `opacity`, `stroke-dasharray`, etc.) also work at any scope.
 

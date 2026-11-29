@@ -62,6 +62,8 @@ When using external glyphs (X-codes for [Latin & Cyrillic](/handbook/writing/lat
 |--------|---------|-------|
 | `external-glyph-space` | `0.8` grid units | 0 or more |
 
+The same gap stands between an X letter and an [inline text](/handbook/writing/inline-text) beside it (`XA/!nna!`), while the letters inside an inline text keep their own distances, which `external-glyph-space` does not change.
+
 ## Kerning
 
 For precise control between specific characters, use kerning codes. Unlike `char-space` which affects all characters uniformly, kerning adjusts the space before a specific character:
