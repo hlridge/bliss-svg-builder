@@ -33,9 +33,9 @@ import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
 // recorded by writing it here; where it differs from the build, the test
 // stays red until the build follows it.
 const RULED = {
-  captionSize: null,
-  captionDistance: null,
-  pushTarget: null,
+  captionSize: 3.4,
+  captionDistance: 0.75,
+  pushTarget: 'band-edge',
   fallbackValues: null,
   safari: null,
 };
