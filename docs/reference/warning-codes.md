@@ -180,7 +180,7 @@ You get the same warning however the value reaches the option: in a composition 
 
 A value that *is* text but wrong for the option is kept instead, because you can read it and correct it. `[crop=nope]` and a bare `[background]` are each reported, ignored when drawing, saved with the composition, and reported again each time that composition is loaded. A bare `[key]` is kept and reported the same way while the composition holds it, but like any key it is not saved, so a saved composition loads without it.
 
-The [caption](/handbook/writing/captions) options keep a wrong value the same way. `caption-position` takes `bottom` or `top`, and `caption-fallback` takes `push` or `stay`, both in lower case; `caption-size`, `caption-offset` and `caption-span` need a number; and `caption` written with no value has no text to draw:
+The [caption](/handbook/writing/captions) options keep a wrong value the same way. `caption-position` takes `bottom` or `top`, and `caption-fallback` takes `push`, `stay`, `flip-push` or `flip-stay`, all in lower case; `caption-size`, `caption-offset` and `caption-span` need a number; and `caption` written with no value has no text to draw:
 
 ```
 [caption-position=left]||B313{hi}   →  warns, the caption stays under the word

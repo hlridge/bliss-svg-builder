@@ -1599,7 +1599,7 @@ export const KEYWORD_OPTION_VALUES = new Map([
   ['background-area', ['box', 'ink']],
   ['link-area', ['box', 'ink']],
   ['caption-position', ['bottom', 'top']],
-  ['caption-fallback', ['push', 'stay']],
+  ['caption-fallback', ['push', 'stay', 'flip-push', 'flip-stay']],
 ]);
 
 /**
@@ -1614,8 +1614,8 @@ export const KEYWORD_OPTION_VALUES = new Map([
  *
  * A value written without one is refused in words of its own, as the numeric
  * judge refuses it: a bare key arrives as `true`, which the author never wrote,
- * so quoting it would name a value nobody typed. The message is phrased for an
- * option of two words, which is every one there is.
+ * so quoting it would name a value nobody typed. The message reads as a
+ * sentence for an option of two words and for one of more.
  *
  * Returns null when the value is honoured, so the caller assigns it; otherwise
  * the warning to report, and the caller assigns nothing.
@@ -1623,13 +1623,15 @@ export const KEYWORD_OPTION_VALUES = new Map([
 export const judgeKeywordOptionValue = (key, rawValue) => {
   const words = KEYWORD_OPTION_VALUES.get(key);
   if (!words || words.includes(rawValue)) return null;
-  const takes = `"${key}" takes ${words.join(' or ')}`;
+  const several = words.length > 2;
+  const listed = several ? `${words.slice(0, -1).join(', ')} or ${words[words.length - 1]}` : words.join(' or ');
+  const takes = `"${key}" takes ${listed}`;
   const tail = 'so it was ignored: the option keeps the value it would have had without it.';
   return {
     code: WARNING_CODES.INVALID_OPTION_VALUE,
     message: isWrittenWithoutValue(rawValue)
       ? `${takes} and was written without one, ${tail}`
-      : `${takes}, and ${describeRefusedValue(rawValue)} is neither, ${tail}`,
+      : `${takes}, and ${describeRefusedValue(rawValue)} is ${several ? 'none of them' : 'neither'}, ${tail}`,
     source: rawValue === true ? key : `${key}=${textOfValue(rawValue)}`,
   };
 };
@@ -2227,6 +2229,14 @@ export const CAPTION_DISTANCE = 0.75;
  * is the edge of the band the picture keeps, as if no offset were written.
  */
 export const CAPTION_PUSH_TARGET = 'band-edge';
+
+/**
+ * What the offset of a caption means once a flip backup has moved it to the
+ * other side: `toward-symbols` counts the number from that side's edge the
+ * way it was counted from the asked one, so a negative number is toward the
+ * symbols on either side.
+ */
+export const CAPTION_FLIP_OFFSET = 'toward-symbols';
 
 /**
  * The room a row of captions takes above and below its baseline, as shares of

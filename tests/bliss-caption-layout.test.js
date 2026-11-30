@@ -19,6 +19,9 @@ import { placeCaptions } from '../src/lib/bliss-caption-layout.js';
  * - A word's own side and size; the outer edge of each side's stack.
  * - Where a caption is centred: on its word, its counted words, the line.
  * - The second reading of where a push ends (`clear-of-lines`).
+ * - The two flip backups, `flip-push` and `flip-stay`: the other side first,
+ *   then a push or a stay there; shared, alone, and with the whole-line
+ *   caption; and the second reading of the offset through a flip (`up-down`).
  *
  * Does NOT cover:
  * - Which captions are drawn at all, and the values read from the options,
@@ -158,6 +161,172 @@ describe('placeCaptions', () => {
     it('counts no word past the ones a count reaches', () => {
       const placed = place({ offset: -4, words: [word(0, 8, 16, { span: 2 }), word(16, 8, 16), word(32, 8, 18)] });
       expect(placed.words[0].backup).toBeNull();
+    });
+  });
+
+  describe('when a flip backup finds room on the other side', () => {
+    it.each(['flip-push', 'flip-stay'])('stands the row there, as far in as the offset says, with %s', (fallback) => {
+      const placed = place({ offset: -4, fallback, words: [word(0, 8, 18, { span: 1 })] });
+      expect(placed.words[0].baseline).toBeCloseTo(2.553, 9);
+      expect(placed.words[0].backup).toBe('flip');
+    });
+
+    it('has a stack at the top only', () => {
+      const placed = place({ offset: -4, fallback: 'flip-stay', words: [word(0, 8, 18, { span: 1 })] });
+      expect(placed.top).toBeCloseTo(0.0506, 9);
+      expect(placed.bottom).toBeNull();
+    });
+
+    it('goes from the top to the bottom the same way', () => {
+      const placed = place({ position: 'top', offset: -4, fallback: 'flip-push', words: [word(0, 2, 16, { span: 1 })] });
+      expect(placed.words[0].baseline).toBeCloseTo(19.2524, 9);
+      expect(placed.words[0].backup).toBe('flip');
+      expect(placed.bottom).toBeCloseTo(19.9494, 9);
+      expect(placed.top).toBeNull();
+    });
+
+    it.each(['flip-push', 'flip-stay'])('leaves the row on its side where nothing is in the way, with %s', (fallback) => {
+      const placed = place({ offset: -4, fallback, words: [word(0, 8, 16, { span: 1 })] });
+      expect(placed.words[0].baseline).toBeCloseTo(19.2524, 9);
+      expect(placed.words[0].backup).toBeNull();
+    });
+  });
+
+  describe('when a flip backup finds symbols in the way on the other side too', () => {
+    it('pushes the row out to the edge of the band there with flip-push', () => {
+      const placed = place({ offset: -4, fallback: 'flip-push', words: [word(0, 2, 18, { span: 1 })] });
+      expect(placed.words[0].baseline).toBeCloseTo(-1.447, 9);
+      expect(placed.words[0].backup).toBe('flip-push');
+      expect(placed.top).toBeCloseTo(-3.9494, 9);
+      expect(placed.bottom).toBeNull();
+    });
+
+    it('leaves the row where the offset puts it there with flip-stay', () => {
+      const placed = place({ offset: -4, fallback: 'flip-stay', words: [word(0, 2, 18, { span: 1 })] });
+      expect(placed.words[0].baseline).toBeCloseTo(2.553, 9);
+      expect(placed.words[0].backup).toBe('flip-stay');
+    });
+
+    it('counts a symbol exactly on the near edge of the other side as not in the way', () => {
+      const placed = place({ offset: -4, fallback: 'flip-push', words: [word(0, 4, 18, { span: 1 })] });
+      expect(placed.words[0].baseline).toBeCloseTo(2.553, 9);
+      expect(placed.words[0].backup).toBe('flip');
+    });
+
+    it('ends a flipped push at a symbol that reaches past the band there', () => {
+      const placed = place({
+        band: { top: 4, bottom: 20 }, offset: -4, fallback: 'flip-push', words: [word(0, 2, 18, { span: 1 })],
+      });
+      expect(placed.words[0].baseline).toBeCloseTo(0.553, 9);
+      expect(placed.words[0].backup).toBe('flip-push');
+    });
+
+    it('ends a flipped push just clear of the lines under that reading', () => {
+      const placed = place({
+        pushTarget: 'clear-of-lines', offset: -4, fallback: 'flip-push', words: [word(0, 2, 18, { span: 1 })],
+      });
+      expect(placed.words[0].baseline).toBeCloseTo(0.553, 9);
+    });
+  });
+
+  describe('when several captions share a flip', () => {
+    it('moves every caption of the line to the other side when only one word is in the way', () => {
+      const placed = place({
+        offset: -4, fallback: 'flip-stay', words: [word(0, 8, 16, { span: 1 }), word(16, 8, 18, { span: 1 })],
+      });
+      expect(placed.words.map((caption) => caption.baseline)).toEqual([placed.words[0].baseline, placed.words[0].baseline]);
+      expect(placed.words[0].baseline).toBeCloseTo(2.553, 9);
+      expect(placed.words.map((caption) => caption.backup)).toEqual(['flip', 'flip']);
+    });
+
+    it('counts every word of the row on the other side too', () => {
+      const placed = place({
+        offset: -4, fallback: 'flip-push', words: [word(0, 2, 16, { span: 1 }), word(16, 8, 18, { span: 1 })],
+      });
+      expect(placed.words.map((caption) => caption.baseline)).toEqual([placed.words[0].baseline, placed.words[0].baseline]);
+      expect(placed.words[0].baseline).toBeCloseTo(-1.447, 9);
+      expect(placed.words[1].backup).toBe('flip-push');
+    });
+
+    it('takes the whole-line caption along, in the row beyond the word captions', () => {
+      const placed = place({
+        offset: -4, fallback: 'flip-stay', lineCaption: true, words: [word(0, 8, 18, { span: 1 })],
+      });
+      expect(placed.words[0].baseline).toBeCloseTo(2.553, 9);
+      expect(placed.line.baseline).toBeCloseTo(0.0506 - 1.447, 9);
+      expect(placed.line.backup).toBe('flip');
+      expect(placed.top).toBeCloseTo(0.0506 - 3.9494, 9);
+      expect(placed.bottom).toBeNull();
+    });
+
+    it('stands a flipped whole-line caption beyond a caption its word put on that side', () => {
+      const placed = place({
+        offset: -4, fallback: 'flip-stay', lineCaption: true, words: [word(0, 8, 18, { span: 1, position: 'top' })],
+      });
+      expect(placed.words[0].baseline).toBeCloseTo(2.553, 9);
+      expect(placed.words[0].backup).toBeNull();
+      expect(placed.line.baseline).toBeCloseTo(0.0506 - 1.447, 9);
+      expect(placed.line.backup).toBe('flip');
+    });
+
+    it('flips a caption alone where its word wrote the backup', () => {
+      const placed = place({
+        offset: -4, words: [word(0, 8, 18, { span: 1, fallback: 'flip-stay' }), word(16, 8, 18, { span: 1 })],
+      });
+      expect(placed.words[0].baseline).toBeCloseTo(2.553, 9);
+      expect(placed.words[0].backup).toBe('flip');
+      expect(placed.words[1].baseline).toBeCloseTo(23.2524, 9);
+      expect(placed.words[1].backup).toBe('push');
+      expect(placed.top).toBeCloseTo(0.0506, 9);
+      expect(placed.bottom).toBeCloseTo(23.9494, 9);
+    });
+
+    it('lets the rows of the two sides cross where each side flips', () => {
+      const placed = place({
+        offset: -4,
+        fallback: 'flip-stay',
+        words: [word(0, 8, 18, { span: 1 }), word(16, 2, 16, { span: 1, position: 'top' })],
+      });
+      expect(placed.words[0].baseline).toBeCloseTo(2.553, 9);
+      expect(placed.words[1].baseline).toBeCloseTo(19.2524, 9);
+      expect(placed.words.map((caption) => caption.backup)).toEqual(['flip', 'flip']);
+    });
+
+    it('reaches out at the edge a flipped row has passed', () => {
+      const placed = place({ offset: -30, fallback: 'flip-stay', words: [word(0, 8, 16, { span: 1 })] });
+      expect(placed.words[0].baseline).toBeCloseTo(28.553, 9);
+      expect(placed.top).toBeCloseTo(26.0506, 9);
+      expect(placed.bottom).toBeCloseTo(29.25, 9);
+    });
+  });
+
+  describe('when the number keeps its up or down direction through a flip', () => {
+    it('stands the row as far up from the other edge as it stood from the asked one', () => {
+      const placed = place({
+        flipOffset: 'up-down', offset: -4, fallback: 'flip-stay', words: [word(0, 8, 18, { span: 1 })],
+      });
+      expect(placed.words[0].baseline).toBeCloseTo(-5.447, 9);
+      expect(placed.words[0].backup).toBe('flip');
+      expect(placed.top).toBeCloseTo(-7.9494, 9);
+    });
+
+    it('brings a number that pointed outward into the band on the other side', () => {
+      const cropped = { top: 0, bottom: 16 };
+      const outward = place({ band: cropped, offset: 1, fallback: 'flip-stay', words: [word(0, 8, 18, { span: 1 })] });
+      expect(outward.words[0].baseline).toBeCloseTo(-2.447, 9);
+      const downward = place({
+        band: cropped, flipOffset: 'up-down', offset: 1, fallback: 'flip-stay', words: [word(0, 8, 18, { span: 1 })],
+      });
+      expect(downward.words[0].baseline).toBeCloseTo(-0.447, 9);
+      expect(downward.words[0].backup).toBe('flip');
+    });
+
+    it('tests the other side at the place that direction gives', () => {
+      const placed = place({
+        flipOffset: 'up-down', offset: -4, fallback: 'flip-push', words: [word(0, 2, 18, { span: 1 })],
+      });
+      expect(placed.words[0].baseline).toBeCloseTo(-5.447, 9);
+      expect(placed.words[0].backup).toBe('flip');
     });
   });
 

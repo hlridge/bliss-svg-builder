@@ -82,9 +82,19 @@ With a negative offset, a symbol may reach into the caption's row. `B604` reache
 
 <Demo code="[caption-offset=-4;caption-fallback=stay]||B604{snow}" title="caption-fallback=stay" />
 
+`flip-push` and `flip-stay` first try the other side of the symbols, with the same offset. `B604` leaves the top zone empty, so the caption stands there:
+
+<Demo code="[caption-offset=-4;caption-fallback=flip-stay]||B604{snow}" title="caption-fallback=flip-stay: the caption goes to the side with room" />
+
+Where the other side has no room either, the second word says what happens there: `flip-push` moves the caption outward on that side, `flip-stay` leaves it over the lines. With a compact crop, `B367;B81` has its base in the way under it and its indicator in the way over it:
+
+<Demo code="[crop=compact;caption-offset=-4;caption-fallback=flip-push]||B367;B81{bury}" title="flip-push: the caption is pushed out over the symbol" />
+
+<Demo code="[crop=compact;caption-offset=-4;caption-fallback=flip-stay]||B367;B81{bury}" title="flip-stay: the caption stays over the indicator" />
+
 The test counts the lines and dots of the words a caption is for, as places with no width: the stroke width and the size of a dot never move a caption. A word that no caption is for is not counted. What has to be free is the caption's row and the fixed distance before it: a line that reaches into either is in the way, and a line exactly where that distance starts is not.
 
-On a picture with no crop, a symbol that keeps inside the band is in the way only with a negative offset. A shape placed outside the band (`C8:0,17`) can be in the way with an offset of 0 or more as well, and so can a symbol that reaches past a crop (see [Captions and crops](#captions-and-crops)). Where one of the words these captions are for is in the way, all captions that take the picture's values move together, so they stay on one row.
+On a picture with no crop, a symbol that keeps inside the band is in the way only with a negative offset. A shape placed outside the band (`C8:0,17`) can be in the way with an offset of 0 or more as well, and so can a symbol that reaches past a crop (see [Captions and crops](#captions-and-crops)). Where one of the words these captions are for is in the way, all captions that take the picture's values move together, so they stay on one row. With a flip value they change side together, and a caption for the whole line goes with them.
 
 ### Size and colour: `caption-size`, `caption-color`
 
@@ -311,11 +321,13 @@ These numbers are written by a script from the library's code, so they are the o
 | `caption-span` | `captionSpan` | a whole number, 1 or more | 1 |
 | `caption-position` | `captionPosition` | `bottom`, `top` | `bottom` |
 | `caption-offset` | `captionOffset` | a number of grid units, negative toward the symbols | 0 |
-| `caption-fallback` | `captionFallback` | `push`, `stay` | `push` |
+| `caption-fallback` | `captionFallback` | `push`, `stay`, `flip-push`, `flip-stay` | `push` |
 | `caption-size` | `captionSize` | a number of grid units, above 0 | 3.4 |
 | `caption-color` | `captionColor` | a colour | the colour of the caption's word |
 
 With `push`, a caption that has a symbol in its way is placed as an offset of 0 places it: at the edge of the band. Where a symbol reaches past that edge, the caption is placed as if the band ended at the symbol's furthest line.
+
+With `flip-push` or `flip-stay`, a caption that has a symbol in its way is first tried on the other side, with the offset counted there as it is on the side that was asked for: a negative number is toward the symbols on either side. Where that side has room, the caption stands there. Where it has none, `flip-push` places the caption as `push` does, on that side, and `flip-stay` leaves it where the offset puts it there.
 
 The heights are those of the picture as built with no other option: the viewBox, margins included.
 
@@ -332,4 +344,7 @@ The heights are those of the picture as built with no other option: the viewBox,
 | `[caption-offset=-4;caption-fallback=stay]\|\|B604{hi}` | the same with `stay` | 21.5 | 0 |
 | `[crop-bottom=4]\|\|B604{hi}` | a crop that the symbol reaches past (`push`) | 23.4494 | 5.9494 |
 | `[crop-bottom=4;caption-fallback=stay]\|\|B604{hi}` | the same with `stay` | 21.4494 | 3.9494 |
+| `[caption-offset=-4;caption-fallback=flip-stay]\|\|B604{hi}` | a caption one zone in that goes to the other side, where the symbol leaves room | 21.5 | 0 |
+| `[crop=compact;caption-offset=-4;caption-fallback=flip-push]\|\|B367;B81{hi}` | a symbol in the way on both sides (`flip-push`) | 21.4494 | 3.9494 |
+| `[crop=compact;caption-offset=-4;caption-fallback=flip-stay]\|\|B367;B81{hi}` | the same with `flip-stay` | 17.5 | 0 |
 <!-- caption-numbers:end -->

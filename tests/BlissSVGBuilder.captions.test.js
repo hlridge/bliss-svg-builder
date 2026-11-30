@@ -144,7 +144,42 @@ describe('BlissSVGBuilder captions', () => {
       expect(viewBoxOf(svgOf('[caption-size=0]||B313{hi}'))).toBe('-0.75 -0.75 9.5 25.4494');
       expect(viewBoxOf(svgOf('[caption-position=left]||B313{hi}'))).toBe('-0.75 -0.75 9.5 25.4494');
       expect(viewBoxOf(svgOf('[caption-offset=abc]||B313{hi}'))).toBe('-0.75 -0.75 9.5 25.4494');
-      expect(viewBoxOf(svgOf('[caption-offset=-4;caption-fallback=flip-push]||B604{hi}'))).toBe('-0.75 -0.75 9.5 25.4494');
+      expect(viewBoxOf(svgOf('[caption-offset=-4;caption-fallback=sideways]||B604{hi}'))).toBe('-0.75 -0.75 9.5 25.4494');
+    });
+
+    it.each(['flip-push', 'flip-stay'])('stands a caption that is in the way on the other side, where that side has room, with %s', (fallback) => {
+      const svg = svgOf(`[caption-offset=-4;caption-fallback=${fallback}]||B604{hi}`);
+      expect(viewBoxOf(svg)).toBe('-0.75 -0.75 9.5 21.5');
+      expect(baselineOf(captionsOf(svg)[0], 'hi')).toBeCloseTo(2.553, 4);
+    });
+
+    it('pushes a flipped caption out on the other side where that side has no room, with flip-push', () => {
+      // note: the compact crop keeps 4 to 20; the caption asked for under the
+      // symbol is in the way of its base, and at the top of its indicator
+      const svg = svgOf('[crop=compact;caption-offset=-4;caption-fallback=flip-push]||B367;B81{hi}');
+      expect(viewBoxOf(svg)).toBe('-0.75 -0.6994 9.5 21.4494');
+      expect(baselineOf(captionsOf(svg)[0], 'hi')).toBeCloseTo(2.553, 4);
+    });
+
+    it('leaves a flipped caption over the lines on the other side where that side has no room, with flip-stay', () => {
+      const svg = svgOf('[crop=compact;caption-offset=-4;caption-fallback=flip-stay]||B367;B81{hi}');
+      expect(viewBoxOf(svg)).toBe('-0.75 3.25 9.5 17.5');
+      expect(baselineOf(captionsOf(svg)[0], 'hi')).toBeCloseTo(6.553, 4);
+    });
+
+    it('flips a caption asked for at the top to the bottom the same way', () => {
+      const pushed = svgOf('[crop=compact;caption-position=top;caption-offset=-4;caption-fallback=flip-push]||B355;B86{hi}');
+      expect(viewBoxOf(pushed)).toBe('-0.75 -0.75 9.5 21.4494');
+      expect(baselineOf(captionsOf(pushed)[0], 'hi')).toBeCloseTo(19.2524, 4);
+      const stayed = svgOf('[crop=compact;caption-position=top;caption-offset=-4;caption-fallback=flip-stay]||B355;B86{hi}');
+      expect(viewBoxOf(stayed)).toBe('-0.75 -0.75 9.5 17.5');
+      expect(baselineOf(captionsOf(stayed)[0], 'hi')).toBeCloseTo(15.2524, 4);
+    });
+
+    it('flips the caption of one word alone where the word wrote the backup', () => {
+      const [first, second] = captionsOf(svgOf('[caption-offset=-4]||[caption-fallback=flip-stay]|B604{hi}//B604{hi}'));
+      expect(baselineOf(first, 'hi')).toBeCloseTo(2.553, 4);
+      expect(baselineOf(second, 'hi')).toBeCloseTo(23.2524, 4);
     });
   });
 

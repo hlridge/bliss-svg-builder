@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
 import {
   CAPTION_OPTION_KEYS, KNOWN_OPTION_KEYS, GLOBAL_ONLY_OPTION_KEYS,
-  CAPTION_DEFAULT_SIZE, CAPTION_DISTANCE, CAPTION_PUSH_TARGET,
+  CAPTION_DEFAULT_SIZE, CAPTION_DISTANCE, CAPTION_FLIP_OFFSET, CAPTION_PUSH_TARGET,
   CAPTION_ROW_ABOVE, CAPTION_ROW_BELOW, TEXT_EM_SIZE, TEXT_BOX_TOP,
 } from '../src/lib/bliss-constants.js';
 
@@ -139,7 +139,7 @@ describe('BlissSVGBuilder caption options', () => {
 
     it.each([
       ['caption-position', 'left', 'INVALID_OPTION_VALUE'],
-      ['caption-fallback', 'flip-push', 'INVALID_OPTION_VALUE'],
+      ['caption-fallback', 'sideways', 'INVALID_OPTION_VALUE'],
       ['caption-offset', 'abc', 'INVALID_OPTION_VALUE'],
       ['caption-size', '0', 'OUT_OF_RANGE_OPTION_VALUE'],
     ])('leaves a %s its own judge refuses (%s) to that refusal alone', (kebab, value, code) => {
@@ -160,14 +160,26 @@ describe('BlissSVGBuilder caption options', () => {
     it.each([
       ['caption-position', 'bottom'], ['caption-position', 'top'],
       ['caption-fallback', 'push'], ['caption-fallback', 'stay'],
+      ['caption-fallback', 'flip-push'], ['caption-fallback', 'flip-stay'],
     ])('honours %s=%s for the whole picture and on a word', (kebab, word) => {
       expect(new BlissSVGBuilder(`[${kebab}=${word}]||B313`).warnings).toEqual([]);
       expect(new BlissSVGBuilder(`[${kebab}=${word}]|B313`).warnings).toEqual([]);
     });
 
+    it.each(['flip-push', 'flip-stay'])('keeps caption-fallback=%s in both saves, at either level', (word) => {
+      for (const bar of ['||', '|']) {
+        const input = `[caption-fallback=${word}]${bar}B313`;
+        expect(bothSaves(new BlissSVGBuilder(input))).toEqual([input, input]);
+      }
+    });
+
+    it('reports a flip backup written on a character for its place, not for its value', () => {
+      expect(reports(new BlissSVGBuilder('[caption-fallback=flip-push]B313'))).toEqual([['MISPLACED_CAPTION', 'caption-fallback=flip-push']]);
+    });
+
     it.each([
       ['caption-position', 'left'], ['caption-position', 'TOP'], ['caption-position', 'push'],
-      ['caption-fallback', 'flip-push'], ['caption-fallback', 'flip-stay'], ['caption-fallback', 'top'],
+      ['caption-fallback', 'flip'], ['caption-fallback', 'FLIP-PUSH'], ['caption-fallback', 'top'],
     ])('reports %s=%s and keeps it in both saves, at either level', (kebab, word) => {
       // pins that a word outside the list stays in the saves: one added to the
       // list later starts working on a stored composition the day it is added
@@ -181,13 +193,13 @@ describe('BlissSVGBuilder caption options', () => {
     });
 
     it('names the words the key takes', () => {
-      const [fallback] = new BlissSVGBuilder('[caption-fallback=flip-push]||B313').warnings;
-      expect(fallback.message).toBe('"caption-fallback" takes push or stay, and "flip-push" is neither, so it was ignored: the option keeps the value it would have had without it.');
+      const [fallback] = new BlissSVGBuilder('[caption-fallback=flip]||B313').warnings;
+      expect(fallback.message).toBe('"caption-fallback" takes push, stay, flip-push or flip-stay, and "flip" is none of them, so it was ignored: the option keeps the value it would have had without it.');
       const [position] = new BlissSVGBuilder('[caption-position=left]|B313').warnings;
       expect(position.message).toBe('"caption-position" takes bottom or top, and "left" is neither, so it was ignored: the option keeps the value it would have had without it.');
     });
 
-    it.each([['caption-position', 'bottom or top'], ['caption-fallback', 'push or stay']])(
+    it.each([['caption-position', 'bottom or top'], ['caption-fallback', 'push, stay, flip-push or flip-stay']])(
       'refuses a bare %s as written without a word',
       (kebab, words) => {
         const builder = new BlissSVGBuilder(`[${kebab}]||B313`);
@@ -319,6 +331,10 @@ describe('BlissSVGBuilder caption options', () => {
       expect(CAPTION_DEFAULT_SIZE).toBe(3.4);
       expect(CAPTION_DISTANCE).toBe(0.75);
       expect(CAPTION_PUSH_TARGET).toBe('band-edge');
+    });
+
+    it('gives the proposed meaning of the offset through a flip', () => {
+      expect(CAPTION_FLIP_OFFSET).toBe('toward-symbols');
     });
 
     it('gives the share of a caption\'s size its row takes above and below the baseline', () => {

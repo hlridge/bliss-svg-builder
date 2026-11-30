@@ -29,6 +29,7 @@ import {
   CAPTION_DEFAULT_SIZE,
   CAPTION_DISTANCE,
   CAPTION_OPTION_KEYS,
+  CAPTION_FLIP_OFFSET,
   CAPTION_PUSH_TARGET,
   CAPTION_ROW_ABOVE,
   CAPTION_ROW_BELOW,
@@ -154,6 +155,34 @@ const pushTargetWords = () => {
   return target.words;
 };
 
+// What the offset means for a caption that a flip value has moved to the
+// other side, in words, for each meaning the code can name. As with the push
+// target, the words are written only after builds agree with them.
+const FLIP_OFFSETS = {
+  'toward-symbols': {
+    words: 'With `flip-push` or `flip-stay`, a caption that has a symbol in its way is first tried on the other side, '
+      + 'with the offset counted there as it is on the side that was asked for: a negative number is toward the symbols on either side. '
+      + 'Where that side has room, the caption stands there. Where it has none, `flip-push` places the caption as `push` does, on that side, '
+      + 'and `flip-stay` leaves it where the offset puts it there.',
+    // B604 leaves the top zone empty. B367;B81 under a compact crop has its
+    // base in the way at the bottom and its indicator in the way at the top.
+    holds: () => {
+      const blocked = '[crop=compact;caption-offset=-4';
+      return sameDrawing('[caption-offset=-4;caption-fallback=flip-stay]||B604{hi}', '[caption-position=top;caption-offset=-4]||B604{hi}')
+        && sameDrawing('[caption-offset=-4;caption-fallback=flip-push]||B604{hi}', '[caption-position=top;caption-offset=-4]||B604{hi}')
+        && sameDrawing(`${blocked};caption-fallback=flip-push]||B367;B81{hi}`, `${blocked};caption-position=top]||B367;B81{hi}`)
+        && sameDrawing(`${blocked};caption-fallback=flip-stay]||B367;B81{hi}`, `${blocked};caption-position=top;caption-fallback=stay]||B367;B81{hi}`);
+    },
+  },
+};
+
+const flipOffsetWords = () => {
+  const meaning = FLIP_OFFSETS[CAPTION_FLIP_OFFSET];
+  if (!meaning) throw new Error(`caption-numbers: no words for the flip offset "${CAPTION_FLIP_OFFSET}"; write them in FLIP_OFFSETS`);
+  check(meaning.holds(), `a flip places a caption as the words for "${CAPTION_FLIP_OFFSET}" say`);
+  return meaning.words;
+};
+
 // --- The block ---
 
 // A Markdown table. A `|` inside a cell (the `||` of a picture option) is
@@ -175,6 +204,9 @@ const MEASURED = [
   ['[caption-offset=-4;caption-fallback=stay]||B604{hi}', 'the same with `stay`'],
   ['[crop-bottom=4]||B604{hi}', 'a crop that the symbol reaches past (`push`)'],
   ['[crop-bottom=4;caption-fallback=stay]||B604{hi}', 'the same with `stay`'],
+  ['[caption-offset=-4;caption-fallback=flip-stay]||B604{hi}', 'a caption one zone in that goes to the other side, where the symbol leaves room'],
+  ['[crop=compact;caption-offset=-4;caption-fallback=flip-push]||B367;B81{hi}', 'a symbol in the way on both sides (`flip-push`)'],
+  ['[crop=compact;caption-offset=-4;caption-fallback=flip-stay]||B367;B81{hi}', 'the same with `flip-stay`'],
 ];
 
 const captionNumbers = () => {
@@ -227,6 +259,8 @@ const captionNumbers = () => {
     options,
     '',
     pushTargetWords(),
+    '',
+    flipOffsetWords(),
     '',
     'The heights are those of the picture as built with no other option: the viewBox, margins included.',
     '',

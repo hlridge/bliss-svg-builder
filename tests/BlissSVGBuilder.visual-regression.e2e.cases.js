@@ -682,6 +682,10 @@ const curatedCaseSpecs = [
   { code: '[crop=compact]||B313;B81{feeling}', file: 'opt-crop-compact-B313+B81{feeling}.svg' },
   { code: '[crop-bottom=4]||B604{hi}', file: 'opt-crop-bottom-4-B604{hi}.svg' },
   { code: '[crop-bottom=4;caption-fallback=stay]||B604{hi}', file: 'opt-crop-bottom-4-caption-fallback-stay-B604{hi}.svg' },
+  { code: '[caption-offset=-4;caption-fallback=flip-stay]||B604{snow}', file: 'opt-caption-offset-minus-4-caption-fallback-flip-stay-B604{snow}.svg' },
+  { code: '[crop=compact;caption-offset=-4;caption-fallback=flip-push]||B367;B81{bury}', file: 'opt-crop-compact-caption-offset-minus-4-caption-fallback-flip-push-B367+B81{bury}.svg' },
+  { code: '[crop=compact;caption-offset=-4;caption-fallback=flip-stay]||B367;B81{bury}', file: 'opt-crop-compact-caption-offset-minus-4-caption-fallback-flip-stay-B367+B81{bury}.svg' },
+  { code: '[crop=compact;caption-position=top;caption-offset=-4;caption-fallback=flip-push]||B355;B86{divine}', file: 'opt-crop-compact-caption-position-top-caption-offset-minus-4-caption-fallback-flip-push-B355+B86{divine}.svg' },
   { code: '[background=yellow]|B313{hi}', file: 'opt-word-background-yellow-B313{hi}.svg' },
   { code: '[margin-bottom=0]||B313{gypsy}', file: 'opt-margin-bottom-0-B313{gypsy}.svg' },
 ];

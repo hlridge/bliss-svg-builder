@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  CAPTION_DEFAULT_SIZE, CAPTION_DISTANCE, CAPTION_PUSH_TARGET,
+  CAPTION_DEFAULT_SIZE, CAPTION_DISTANCE, CAPTION_FLIP_OFFSET, CAPTION_PUSH_TARGET,
   CAPTION_ROW_ABOVE, CAPTION_ROW_BELOW, KEYWORD_OPTION_VALUES,
 } from '../src/lib/bliss-constants.js';
 import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
@@ -18,7 +18,8 @@ import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
  *   row of that size with its distance fits one zone of the grid.
  * - Gate 2: the distance before each row of captions.
  * - Gate 3: where a caption that is in the way of its symbols is pushed to.
- * - Gate 4: the words `caption-fallback` takes.
+ * - Gate 4: the words `caption-fallback` takes, and what the offset means
+ *   for a caption that a flip has moved to the other side.
  * - Gate 5: how text drawn by the browser fares in Safari.
  * - A caption stands clear of a symbol that reaches past what a crop kept.
  *
@@ -36,7 +37,8 @@ const RULED = {
   captionSize: 3.4,
   captionDistance: 0.75,
   pushTarget: 'band-edge',
-  fallbackValues: null,
+  fallbackValues: ['push', 'stay', 'flip-push', 'flip-stay'],
+  flipOffset: null,
   safari: null,
 };
 
@@ -65,6 +67,11 @@ describe('BlissSVGBuilder caption release gates', () => {
     it('takes the words for caption-fallback that were decided', () => {
       expect(RULED.fallbackValues, 'not ruled yet: gate 4').not.toBeNull();
       expect(KEYWORD_OPTION_VALUES.get('caption-fallback')).toEqual(RULED.fallbackValues);
+    });
+
+    it('counts the offset of a flipped caption the way that was decided', () => {
+      expect(RULED.flipOffset, 'not ruled yet: gate 4, the offset through a flip').not.toBeNull();
+      expect(CAPTION_FLIP_OFFSET).toBe(RULED.flipOffset);
     });
 
     it('has text drawn by the browser reported from Safari as working, or as refused by its own check', () => {

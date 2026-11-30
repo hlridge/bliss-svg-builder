@@ -66,7 +66,7 @@ A caption is a line of text under or over a word, or under or over the whole pic
 | `caption-span` | `1` | A whole number, 1 or more | How many words the caption is written for, counted from its own word, word only |
 | `caption-position` | `bottom` | `bottom` or `top` | Under the symbols or over them |
 | `caption-offset` | `0` | A number | Moves the caption further out, or toward the symbols with a negative value |
-| `caption-fallback` | `push` | `push` or `stay` | Where a symbol is in the caption's way: `push` moves the caption outward, clear of the symbol, `stay` keeps it where it is |
+| `caption-fallback` | `push` | `push`, `stay`, `flip-push` or `flip-stay` | Where a symbol is in the caption's way: `push` moves the caption outward, clear of the symbol, `stay` keeps it where it is. `flip-push` and `flip-stay` first try the other side of the symbols, then push or stay there |
 | `caption-size` | see [Captions](/handbook/writing/captions) | A number above 0 | The size of the caption's letters, in grid units |
 | `caption-color` | unset | Any color | The caption's colour. Unset, it is the picture's `caption-color`, then the word's `color`, then the picture's `color` |
 

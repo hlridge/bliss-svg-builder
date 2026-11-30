@@ -195,8 +195,10 @@ export interface BlissOptions {
   /**
    * What a caption does where a negative `captionOffset` puts it in the way
    * of its symbols: `push` moves it outward, `stay` leaves it over the lines.
+   * `flip-push` and `flip-stay` first try the other side of the symbols, and
+   * push or stay there where that side has no room either.
    */
-  captionFallback?: 'push' | 'stay';
+  captionFallback?: 'push' | 'stay' | 'flip-push' | 'flip-stay';
   /** The size a caption is drawn at, in grid units: a number above 0. */
   captionSize?: number;
   /** The color a caption is drawn in. */
