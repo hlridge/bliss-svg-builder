@@ -132,7 +132,7 @@ Before the text is placed, the browser is asked where its ink lies: the text is 
 
 **The picture then depends on the fonts of whatever shows it.** A picture with a `<text>` that is saved and shown later, on another device or by another program (an image converter, an editor), is drawn with the fonts there, and a text may then be longer or shorter than the room it was given. A text whose first letter is from a script written from right to left (Arabic, Hebrew) is laid out right to left, and only a browser places it right: outside a browser such a text may not stand inside its room.
 
-**A private tab or fingerprint protection.** Where the browser hides or scrambles what a canvas holds, the ink cannot be read back. The text is then placed by its length, with the font's own air at both ends, and stands up to 0.6 of a unit further from its neighbours. There is no warning. Where a page has no canvas at all, the text takes step 4.
+**A private tab or fingerprint protection.** Where the browser hides or scrambles what a canvas holds, the ink cannot be read back. The text is then placed by its length, with the font's own air at both ends, and stands further from its neighbours: a few tenths of a unit for Latin letters, and several units where the text begins or ends with a full-width mark such as `。`. There is no warning. Where a page has no canvas at all, the text takes step 4.
 
 **A measurement costs a little, once.** The first build with a text that has not been measured yet measures it: about half a millisecond for a short word, more for a long text. The answer is kept, so the next picture with the same text, at the same size, is not measured again. The library keeps a limited number of answers, and drops them when the fonts of the page change.
 
