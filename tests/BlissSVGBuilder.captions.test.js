@@ -12,7 +12,8 @@ import { pathInkBounds, transformPath } from '../src/lib/bliss-path-bounds.js';
  * - The box: the band the crop kept plus the rows that lie outside it, then
  *   the margins; a written viewBox wins; a crop keeps what it kept.
  * - A symbol that reaches past what a crop kept: drawn whole where a caption
- *   grows the picture, never cut.
+ *   grows the picture, and cut as the crop cuts alone on a side a flipped
+ *   caption left.
  * - Each caption value read from the word it is written on, then from the
  *   picture: side, offset, backup, size, color.
  * - The markup: one group after every symbol, one group for each caption,
@@ -206,6 +207,23 @@ describe('BlissSVGBuilder captions', () => {
       const svg = svgOf('[crop-bottom=4]||B604{hi}');
       expect(symbolsOf(svg)).toBe(symbolsOf(svgOf('B604')));
       expect(svg).not.toMatch(/clip-path|<clipPath|<svg[\s\S]+<svg/);
+    });
+
+    // A caption moves no crop: the side a flipped caption left has no caption,
+    // so the crop cuts a symbol there as it does on a picture with no caption.
+    it.each(['flip-push', 'flip-stay'])('draws the bottom a caption left as the crop draws it with no caption, with %s', (fallback) => {
+      const [, top, , height] = viewBoxOf(svgOf(`[crop-bottom=4;caption-fallback=${fallback}]||B604{hi}`)).split(' ').map(Number);
+      const [, plainTop, , plainHeight] = viewBoxOf(svgOf('[crop-bottom=4]||B604')).split(' ').map(Number);
+      expect(top + height).toBeCloseTo(plainTop + plainHeight, 4);
+      expect(top).toBeCloseTo(-4.6994, 4);
+    });
+
+    it.each(['flip-push', 'flip-stay'])('draws the top a caption left as the crop draws it with no caption, with %s', (fallback) => {
+      const flipped = `[crop-top=6;caption-position=top;caption-offset=-1;caption-fallback=${fallback}]||B313;B81{hi}`;
+      const [, top, , height] = viewBoxOf(svgOf(flipped)).split(' ').map(Number);
+      const [, plainTop] = viewBoxOf(svgOf('[crop-top=6]||B313;B81')).split(' ').map(Number);
+      expect(top).toBe(plainTop);
+      expect(top + height).toBeCloseTo(23.6994, 4);
     });
 
     it('counts the rows from the band a bottom crop kept', () => {
