@@ -94,7 +94,7 @@ Where the other side has no room either, the second word says what happens there
 
 The test counts the lines and dots of the words a caption is for, as places with no width: the stroke width and the size of a dot never move a caption. A word that no caption is for is not counted. What has to be free is the caption's row and the fixed distance before it: a line that reaches into either is in the way, and a line exactly where that distance starts is not.
 
-On a picture with no crop, a symbol that keeps inside the band is in the way only with a negative offset. A shape placed outside the band (`C8:0,17`) can be in the way with an offset of 0 or more as well, and so can a symbol that reaches past a crop (see [Captions and crops](#captions-and-crops)). Where one of the words these captions are for is in the way, all captions that take the picture's values move together, so they stay on one row. With a flip value they change side together, and a caption for the whole line goes with them.
+On a picture with no crop, a symbol that keeps inside the band is in the way only with a negative offset. A shape placed outside the band (`C8:0,17`) can be in the way with an offset of 0 or more as well, and so can a symbol that reaches past a crop (see [Captions and crops](#captions-and-crops)). Where one of the words these captions are for is in the way, all captions that take the picture's values move together, so they stay on one row. A caption whose word writes its own offset or fallback is placed by itself. With a flip value they change side together, and a caption for the whole line goes with them.
 
 ### Size and colour: `caption-size`, `caption-color`
 
@@ -151,6 +151,8 @@ With `stay` the caption is left at the crop, over the symbol:
 <Demo code="[crop-bottom=4;caption-fallback=stay]||B604{hi}" title="crop-bottom=4 with stay" />
 
 `caption-offset` still counts from the crop. A crop that takes only empty space on the caption's side moves the caption with it: the row starts the same distance outside what the crop kept. A crop on the side away from the caption leaves the caption where it was.
+
+A caption that a flip value moves to the other side grows the picture there, not on the side it left. That side is drawn as the crop draws it with no caption, so a symbol that reaches past the crop is cut there: `[crop-bottom=4;caption-fallback=flip-push]||B604{hi}` ends where `[crop-bottom=4]||B604` ends.
 
 ## What a save writes
 
