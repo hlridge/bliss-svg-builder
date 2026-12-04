@@ -71,9 +71,14 @@ const written = (number) => String(parseFloat(Number(number).toFixed(4)));
  * is set on the element itself, in its `style`, where it holds in every
  * browser engine (several of them do not hold as attributes). The language
  * is always written, empty where there is none: a text without one takes the
- * page's, and a browser chooses its font by it. The room the run was
- * measured to take is stated, so a program that draws the picture with other
- * fonts keeps the run inside it.
+ * page's, and a browser chooses its font by it.
+ *
+ * The length the run was measured to take is not stated (`textLength`). A
+ * browser that is told a length scales the text to it, and one engine takes
+ * the length the text has from the width of each letter alone while it draws
+ * the text with the pairs its font kerns: a kerned run that states its true
+ * length is shrunk there a second time, by as much as its kerning. Left to
+ * itself, every engine draws the run as long as its canvas measured it.
  *
  * @param {object} run
  * @param {string} run.text - As measured: no line breaks, nothing XML cannot hold.
@@ -82,7 +87,8 @@ const written = (number) => String(parseFloat(Number(number).toFixed(4)));
  * @param {number} run.size - The em size in grid units.
  * @param {string} run.lang - The language it was measured in, or ''.
  * @param {'ltr' | 'rtl'} run.direction
- * @param {number} run.advance - The measured length of the run.
+ * @param {number} run.advance - The measured length of the run, which a
+ *   right-to-left run starts at the far end of.
  * @param {string} run.fill - The colour, as it is written into an attribute.
  * @param {number} [run.outline] - A line width to draw the letters with as
  *   well, in the stroke the element inherits; filled only without one.
@@ -92,7 +98,6 @@ export function deviceTextElement({ text, x, y, size, lang, direction, advance, 
   // A right-to-left run starts at its right end.
   const start = direction === 'rtl' ? x + advance : x;
   const stroke = outline ? `stroke-width="${outline}"` : 'stroke="none"';
-  const room = advance > 0 ? ` textLength="${written(advance)}" lengthAdjust="spacingAndGlyphs"` : '';
   const language = escapeHtml(asXmlText(lang));
   const style = `font-family:${DEVICE_TEXT_FAMILY};font-size:${written(size)}px;font-style:normal;font-weight:400;font-stretch:100%;`
     + 'font-size-adjust:none;font-kerning:normal;font-variant:normal;font-feature-settings:normal;font-variation-settings:normal;'
@@ -102,7 +107,7 @@ export function deviceTextElement({ text, x, y, size, lang, direction, advance, 
     // these two, and one that does lifts or lowers the whole run.
     + 'alignment-baseline:baseline;baseline-shift:0;'
     + 'white-space:pre;-webkit-text-security:none;text-emphasis-style:none';
-  return `<text x="${written(start)}" y="${written(y)}" fill="${fill}" ${stroke} xml:space="preserve"${room}`
+  return `<text x="${written(start)}" y="${written(y)}" fill="${fill}" ${stroke} xml:space="preserve"`
     + ` lang="${language}" xml:lang="${language}" style="${style}">${escapeHtml(text)}</text>`;
 }
 

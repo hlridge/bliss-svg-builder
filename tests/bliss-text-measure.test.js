@@ -541,7 +541,7 @@ describe('deviceTextElement', () => {
 
   it('writes a text from the left end of its run, with everything that moves ink pinned on it', () => {
     expect(element(base)).toBe(
-      '<text x="10" y="16" fill="#000000" stroke="none" xml:space="preserve" textLength="10.1357" lengthAdjust="spacingAndGlyphs" lang="" xml:lang=""'
+      '<text x="10" y="16" fill="#000000" stroke="none" xml:space="preserve" lang="" xml:lang=""'
       + ` style="${STYLE_BEFORE_DIRECTION}direction:ltr${STYLE_AFTER_DIRECTION}">Karl</text>`,
     );
   });
@@ -563,8 +563,8 @@ describe('deviceTextElement', () => {
   it('writes its numbers with four decimals at most', () => {
     const written = element({ ...base, x: 1.23456789, y: 16.000049, size: 3.33333333, advance: 7.000051 });
     expect(written).toContain('<text x="1.2346" y="16" ');
-    expect(written).toContain(' textLength="7.0001" ');
     expect(written).toContain(';font-size:3.3333px;');
+    expect(element({ ...base, x: 1.23456789, advance: 7.000051, direction: 'rtl' })).toContain('<text x="8.2346" ');
   });
 
   it('writes the characters XML reads as markup as text', () => {
@@ -584,8 +584,16 @@ describe('deviceTextElement', () => {
     expect(element({ ...base, text: '  a  b  ' })).toContain('>  a  b  </text>');
   });
 
-  it('states no room for a text that has none', () => {
-    const written = element({ ...base, advance: 0 });
+  // regression: Safari takes the length a text has, for `textLength`, from
+  // the width of each letter alone, and draws the text with the pairs its
+  // font kerns. A kerned text that stated its measured length was shrunk a
+  // second time there: "Việt Nam" by 0.1 of a unit, "AVAVAVệ" by 1.9
+  // (Safari 27.2 on macOS and 26.2 on iOS, 2026-12-04).
+  it.each([
+    ['a text with a length', base.advance],
+    ['a text with none', 0],
+  ])('states no length for %s, so no browser stretches or shrinks what it measured', (name, advance) => {
+    const written = element({ ...base, advance });
     expect(written).not.toContain('textLength');
     expect(written).not.toContain('lengthAdjust');
     expect(written).toContain(' xml:space="preserve" lang="" ');
