@@ -38,7 +38,7 @@ const RULED = {
   captionDistance: 0.75,
   pushTarget: 'band-edge',
   fallbackValues: ['push', 'stay', 'flip-push', 'flip-stay'],
-  flipOffset: null,
+  flipOffset: 'toward-symbols',
   safari: null,
 };
 
