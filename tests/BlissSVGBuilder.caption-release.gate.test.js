@@ -39,7 +39,10 @@ const RULED = {
   pushTarget: 'band-edge',
   fallbackValues: ['push', 'stay', 'flip-push', 'flip-stay'],
   flipOffset: 'toward-symbols',
-  safari: null,
+  // The word of an ordinary Safari window, on a Mac and in the iPhone and iPad
+  // simulators (2026-12-04). A private window, and one with fingerprinting
+  // protection, say 'self-test-refuses'.
+  safari: 'works',
 };
 
 // The height of one zone of the grid, which a row of captions has to fit.
