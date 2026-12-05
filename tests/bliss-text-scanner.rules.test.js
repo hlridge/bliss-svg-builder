@@ -10,8 +10,10 @@ import { optionBracketsOf, isComparable } from './utils/option-bracket-oracle.js
  * test the reader and the writer share for the short spellings.
  *
  * Covers:
- * - Where `!` opens a text: only where a character may start, after any option
- *   brackets written there.
+ * - Where `!` opens a text: where a character may start, after any option
+ *   brackets written there, and where a part may start: after a single `;`
+ *   and after the `>` that scopes an option to a part. Never in the list a
+ *   `;;` opens.
  * - Where a text closes: the first `!` followed by `/`, `;`, `^`, `:`, `{` or
  *   the end of the input, whitespace skipped; empty and unclosed texts.
  * - Where a caption opens and closes: the first `}` followed by `/`, `{` or
@@ -58,19 +60,82 @@ describe('bliss-text-scanner rules', () => {
 
   describe('when a "!" stands anywhere else', () => {
     it.each([
-      ['B291;!Karl!'],
       ['B291;;!B86'],
       ['B291;B81;B97/C8;;!B86'],
       ['B313^!x!'],
       ['B313!'],
       ['B313!x!'],
-      ['[c=1]>!Karl!'],
       ['XHi!'],
       // note: the bracket does not stand where a character may start
       ['B313[c=1]!Karl!'],
       ['/[!a!'],
     ])('leaves %j without a text', (input) => {
       expect(textAndCaptions(input)).toEqual([]);
+    });
+  });
+
+  describe('when a "!" stands where a part may start', () => {
+    it.each([
+      ['H;!a!', ['a']],
+      ['B291;!Karl!', ['Karl']],
+      ['B313;!a!:3,0', ['a']],
+      ['!a!;!b!:3,0', ['a', 'b']],
+      ['H;!a!;!b!', ['a', 'b']],
+      ['H; !a!', ['a']],
+      [';!a!', ['a']],
+      ['[c=1]>!a!', ['a']],
+      ['[c=1]>!Karl!', ['Karl']],
+      ['[c=1] > !a!', ['a']],
+      ['>!a!', ['a']],
+      ['[a=1][c=1]>!a!', ['a']],
+      ['[a=1]>[c=1]>!a!', ['a']],
+      ['>[c=1]>!a!', ['a']],
+      ['H;[c=1]>!a!', ['a']],
+      ['H;>!a!', ['a']],
+      ['H;[c=1]!a!', ['a']],
+      ['B313/H;!a!', ['a']],
+      // note: a bracket or a code between two ';' keeps them apart, so neither pair opens a list
+      ['H;[c=1];!a!', ['a']],
+      ['H;B81;!a!', ['a']],
+    ])('opens a text in %j', (input, contents) => {
+      expect(textAndCaptions(input)).toEqual(contents.map((content) => ['text', content]));
+    });
+
+    it.each([
+      // note: one ">" scopes one bracket, and a bare one stands only first
+      ['>>!a!'],
+      ['[c=1]>>!a!'],
+      ['H>!a!'],
+      ['H;B81>!a!'],
+    ])('leaves %j without a text', (input) => {
+      expect(textAndCaptions(input)).toEqual([]);
+    });
+  });
+
+  describe('when a "!" stands in the list a ";;" opens', () => {
+    it.each([
+      ['B291;;!B81'],
+      ['B291; ;!B81'],
+      ['B291;\t;!B81'],
+      ['B291;\n;!B81'],
+      ['B291;;;!B81'],
+      ['B291;;!B81;!B86'],
+      // note: the list runs to the end of its character, so a single ";" in it opens nothing
+      ['B291;;B81;!a!'],
+      ['B291;;B81;[c=1]>!a!'],
+      ['H;!a'],
+    ])('leaves %j without a text', (input) => {
+      expect(textAndCaptions(input)).toEqual([]);
+    });
+
+    it('reads a text again in the character after the list', () => {
+      expect(textAndCaptions('B291;;!B81/!hi!')).toEqual([['text', 'hi']]);
+      expect(textAndCaptions('B291;;B81/H;!a!')).toEqual([['text', 'a']]);
+    });
+
+    it('reads the text before a list, and none in it', () => {
+      expect(textAndCaptions('!a!;;!B81')).toEqual([['text', 'a']]);
+      expect(textAndCaptions('H;!a!;;!B81')).toEqual([['text', 'a']]);
     });
   });
 

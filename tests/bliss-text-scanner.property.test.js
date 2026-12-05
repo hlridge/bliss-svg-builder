@@ -14,7 +14,8 @@ import { SEED } from './utils/property-arbitraries.js';
  *   marks, comes back as one region of that kind holding that content.
  * - Content that fits also comes back whole in every place a text or a caption
  *   can stand: before `/`, `//`, a caption block, and for a text before `;`,
- *   `^` and `:`.
+ *   `^` and `:`, where a character starts and where a part does (after a
+ *   single `;`, and behind the `>` of a part bracket).
  * - `closesWithCaption`: a block it accepts after a text comes back as the
  *   last region and leaves every region of that text as it was; after a plain
  *   code it answers what `fitsShortForm` answers.
@@ -92,7 +93,8 @@ describe('bliss-text-scanner laws', { tags: ['@property'] }, () => {
     it('comes back whole in every place a text can stand when it fits', () => {
       fc.assert(fc.property(contentArb, (content) => {
         fc.pre(fitsShortForm('text', content));
-        for (const written of [`B313/!${content}!/B291`, `!${content}!;B81`, `!${content}!^`, `!${content}!:1,2`]) {
+        for (const written of [`B313/!${content}!/B291`, `!${content}!;B81`, `!${content}!^`, `!${content}!:1,2`,
+          `H;!${content}!`, `H;!${content}!:1,2`, `[c=1]>!${content}!`, `>!${content}!`, `H;[c=1]>!${content}!;B81`]) {
           expect(regionsOfKind(written, 'text'), written).toEqual([content]);
         }
         expect(scanRegions(`!${content}!{x}`).map((region) => [region.kind, region.content]))

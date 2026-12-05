@@ -51,10 +51,15 @@ const closingMarksOf = (text) => {
  * whose content is not code.
  *
  * - `options`: an option bracket, `[...]`.
- * - `text`: an inline text, `!...!`. It opens only where a character may
- *   start: at the start of the input or after `/` or `|`, with any whole option
- *   brackets written there stepped over. It closes at the first `!` followed by
- *   `/`, `;`, `^`, `:`, `{` or the end of the input. An empty or unclosed one is
+ * - `text`: an inline text, `!...!`. It opens where a character may start
+ *   (at the start of the input or after `/` or `|`) and where a part may
+ *   start (after a single `;`), with any whole option brackets written there
+ *   stepped over, and the `>` that scopes one to a part: one `>` after a
+ *   bracket, or one written bare before everything else. It never opens in
+ *   the list a `;;` opens (two `;` with nothing but whitespace between
+ *   them), which runs to the end of its character: a `!` first in that list
+ *   has a meaning of its own. It closes at the first `!` followed by `/`,
+ *   `;`, `^`, `:`, `{` or the end of the input. An empty or unclosed one is
  *   no text, and its opening mark an ordinary character.
  * - `caption`: a caption block, `{...}`. It opens anywhere outside a bracket
  *   and a text, and closes at the first `}` followed by `/`, `{` or the end of
@@ -78,30 +83,67 @@ export function scanRegions(codeString) {
     regions.push({ kind, start, end: close + 1, content: text.slice(start + 1, close) });
     return close + 1;
   };
-  let characterMayStart = true;
+  // Whether a text may open here: nothing but option brackets, their scope
+  // mark and whitespace stands between here and where a character or a part
+  // starts.
+  let textMayOpen = true;
+  // What stands there already: a bracket last, and a scope mark at all. One
+  // `>` scopes one bracket, and a bare one stands only before everything else.
+  let afterBracket = false;
+  let scopeMarked = false;
+  // The `;` written in a row, whitespace skipped, and whether two of them
+  // have opened the list that runs to the end of this character.
+  let semicolons = 0;
+  let inIndicatorList = false;
+  const startsHere = (mayOpen) => {
+    textMayOpen = mayOpen;
+    afterBracket = false;
+    scopeMarked = false;
+  };
   let i = 0;
   while (i < text.length) {
     const character = text[i];
+    if (/\s/.test(character)) {
+      i++;
+      continue;
+    }
     if (character === '[') {
       OPTION_BRACKET_AT.lastIndex = i;
       const bracket = OPTION_BRACKET_AT.exec(text);
       if (bracket) {
-        // A bracket is stepped over: a character may start after it exactly
-        // where one could have started before it.
+        // A bracket is stepped over: a text may open after it exactly where
+        // one could have opened before it.
         i = addRegion('options', i, i + bracket[0].length - 1);
+        afterBracket = true;
+        semicolons = 0;
         continue;
       }
-    } else if (character === '!' && characterMayStart && textClose[i + 1] > i + 1) {
+    } else if (character === '!' && textMayOpen && textClose[i + 1] > i + 1) {
       i = addRegion('text', i, textClose[i + 1]);
-      characterMayStart = false;
+      startsHere(false);
+      semicolons = 0;
       continue;
     } else if (character === '{' && captionClose[i + 1] !== -1) {
       i = addRegion('caption', i, captionClose[i + 1]);
-      characterMayStart = false;
+      startsHere(false);
+      semicolons = 0;
       continue;
     }
-    if (character === '/' || character === '|') characterMayStart = true;
-    else if (!/\s/.test(character)) characterMayStart = false;
+    if (character === '/' || character === '|') {
+      inIndicatorList = false;
+      semicolons = 0;
+      startsHere(true);
+    } else if (character === ';') {
+      semicolons++;
+      if (semicolons > 1) inIndicatorList = true;
+      startsHere(!inIndicatorList);
+    } else if (character === '>' && textMayOpen && (afterBracket || !scopeMarked)) {
+      afterBracket = false;
+      scopeMarked = true;
+    } else {
+      startsHere(false);
+      semicolons = 0;
+    }
     i++;
   }
   return regions;
