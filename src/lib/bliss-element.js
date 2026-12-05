@@ -7,6 +7,7 @@
 import { blissElementDefinitions, builtInCodes, isSpaceGlyph } from "./bliss-element-definitions.js";
 import { TEXT_PART_CODE, INTERNAL_OPTIONS, PUBLICATION_MAP, ANCHOR_ATTRIBUTE_NAMES, BAND_HEIGHT, HIT_MARGIN, PART_HIT_MARGIN, INK_AREA_MARGIN, DEFAULT_STROKE_WIDTH, ELEMENT_CLASSES, BACKGROUND_AREA_ELEMENTS, isDocumentDefiningAttribute, isSafeAttributeName, generateKey, MAX_RECURSION_DEPTH, WARNING_CODES, writtenWidth, cssNumber } from "./bliss-constants.js";
 import { createTextFallbackGlyph, createTextShape } from "./bliss-shape-creators.js";
+import { letterGap } from "./bliss-text-run.js";
 import { basePartCount, classifyIndicatorKind } from "./indicator-utils.js";
 import { resolveHeadIndex, headScanCode } from "./bliss-head-glyph-exclusions.js";
 import { translateFilters, filterReach, splitDeclarations } from "./bliss-filters.js";
@@ -1013,7 +1014,7 @@ export class BlissElement {
     this.#parentElement = parentElement;
     this.#previousElement = previousElement;
     this.#level = level;
-    this.#sharedOptions = sharedOptions || { charSpace: 2, wordSpace: 8, externalGlyphSpace: 0.8 };
+    this.#sharedOptions = sharedOptions || { charSpace: 2, wordSpace: 8, letterSpace: 0 };
 
     // Assign key: user-provided key takes precedence, otherwise auto-generate
     this.#key = this.#blissObj.key || generateKey();
@@ -1318,10 +1319,12 @@ export class BlissElement {
           if (this.isExternalGlyph && this.#previousElement.isExternalGlyph && !this.#isEmptyGlyph) {
             // A pair of letters is kerned in reading order: by the rule the
             // first letter holds for the one that follows it. Own-key test for
-            // the reason given below.
+            // the reason given below. How far apart the two then stand is the
+            // text run's rule, asked here so that a word of letter characters
+            // and a run laid out as one text cannot differ.
             const letterRules = this.#previousElement.kerningRules;
             const pairKerning = Object.hasOwn(letterRules, this.#char) ? letterRules[this.#char] : 0;
-            this.#previousElement.#advanceX = this.#previousElement.width + this.#sharedOptions.externalGlyphSpace - pairKerning;
+            this.#previousElement.#advanceX = this.#previousElement.width + letterGap(pairKerning, this.#sharedOptions.letterSpace);
           }
 
           const kerningKey = this.#kerningKeyAfter(this.#previousElement.kerningRules);
@@ -1399,11 +1402,11 @@ export class BlissElement {
       } else {
         // Part level (level >= 3)
         const elementDefinition = this.#blissObj.codeName?.startsWith('XTXT_')
-          ? (() => { const g = createTextFallbackGlyph(this.#blissObj.codeName.slice(5), this.#sharedOptions.textEnv); g.isShape = true; return g; })()
+          ? (() => { const g = createTextFallbackGlyph(this.#blissObj.codeName.slice(5), this.#sharedOptions.textEnv, this.#sharedOptions.letterSpace); g.isShape = true; return g; })()
           // An inline text has no code to look a shape up by: its shape is
           // made from the text it holds.
           : this.#blissObj.codeName === TEXT_PART_CODE
-            ? createTextShape(this.#blissObj.text, this.#sharedOptions.textEnv)
+            ? createTextShape(this.#blissObj.text, this.#sharedOptions.textEnv, this.#sharedOptions.letterSpace)
             : blissElementDefinitions[this.#blissObj.codeName];
         const isPredefinedElement = !!elementDefinition && !!elementDefinition.getPath;
         const isCompositeElement = !!this.#blissObj.parts && this.#blissObj.parts.length > 0;

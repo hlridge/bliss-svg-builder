@@ -70,8 +70,10 @@ describe('BlissSVGBuilder github issue examples', () => {
   // scenario: #38's first case also names XMM-M; that input is the run #39 is
   // about and is pinned with #39 below.
   describe("when GH #38's external characters are spaced", () => {
-    it('spaces two outlined letters (XM/XM) 0.8 apart, the external-glyph space', () => {
-      expect(gapAfterFirstGlyph(render('XM/XM'))).toBeCloseTo(0.8, 6);
+    it('spaces two outlined letters (XM/XM) the letter gap apart, not the character gap', () => {
+      // note: the issue's 0.8 was the letter gap of its day; with nothing set
+      // the gap is now the font's own room between two letter boxes
+      expect(gapAfterFirstGlyph(render('XM/XM'))).toBeCloseTo(272 / 356, 6);
     });
 
     it('rebuilds [color=red]>Xm/XV/XA byte-identically from both toString() and toJSON()', () => {

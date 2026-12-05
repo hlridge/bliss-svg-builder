@@ -84,6 +84,7 @@ const CARRIER = {
   'sdot-extra-width': { code: 'SDOT' },
   'char-space': { code: 'B291/B291' },
   'word-space': { code: 'B291//B291' },
+  'letter-space': { code: 'Xm/XV/XA' },
   'external-glyph-space': { code: 'Xm/XV/XA' },
   'grid-stroke-width': { code: 'B291', dsl: 'grid;', js: { grid: true } },
   'grid-major-stroke-width': { code: 'B291', dsl: 'grid;', js: { grid: true } },

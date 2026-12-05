@@ -271,7 +271,7 @@ describe('BlissSVGBuilder text drawer', () => {
       BlissSVGBuilder.setTextDrawer(null);
       const letterWidth = charactersOf(new BlissSVGBuilder('!a!'))[0].width;
       const builder = builtWith(drawGamma, '!aΓa!');
-      const start = parseFloat((letterWidth + 0.8).toFixed(4));
+      const start = parseFloat((letterWidth + 272 / 356).toFixed(4));
       expect(builder.svgCode).toContain(`M${start},14h3v2h-3z`);
     });
 
@@ -279,7 +279,7 @@ describe('BlissSVGBuilder text drawer', () => {
       BlissSVGBuilder.setTextDrawer(null);
       const letterWidth = charactersOf(new BlissSVGBuilder('!a!'))[0].width;
       const builder = builtWith(drawGamma, '!aΓa!');
-      expect(charactersOf(builder)[0].width).toBeCloseTo(letterWidth + 0.8 + 3 + 0.8 + letterWidth, 10);
+      expect(charactersOf(builder)[0].width).toBeCloseTo(letterWidth + 272 / 356 + 3 + 272 / 356 + letterWidth, 10);
     });
 
     it('reports no letter as missing, and draws no box', () => {
@@ -291,7 +291,7 @@ describe('BlissSVGBuilder text drawer', () => {
     it('draws a box for the letter the function has no drawing for, and names that letter alone', () => {
       const builder = builtWith(drawGamma, '!Γε!');
       expect(builder.svgCode).toContain('d="M0,14h3v2h-3z"');
-      expect(builder.svgCode).toContain('<path d="M3.8,12h2v4h-2z"/>');
+      expect(builder.svgCode).toContain('<path d="M3.764,12h2v4h-2z"/>');
       expect(missingLetterWarnings(builder).map((warning) => warning.message))
         .toEqual(['No letter shape for "ε" in an inline text: each is drawn as an empty box.']);
     });

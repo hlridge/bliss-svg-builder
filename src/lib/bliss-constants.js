@@ -5,6 +5,7 @@
  */
 
 import { svgAttributeSpelling } from "./bliss-svg-attribute-names.js";
+import { letterBoxCuts } from "../external-font-data/liberation-sans-svg-path-data.js";
 
 // Replaced at build time by Vite's define (also available in Vitest and VitePress).
 // Falls back to empty string when imported outside Vite (e.g. bare Node).
@@ -16,7 +17,7 @@ export const LIB_VERSION = typeof __LIB_VERSION__ !== 'undefined' ? __LIB_VERSIO
  */
 export const KNOWN_OPTION_KEYS = new Set([
   'stroke-width', 'dot-extra-width', 'sdot-extra-width', 'dot-width', 'sdot-width',
-  'char-space', 'word-space', 'external-glyph-space',
+  'char-space', 'word-space', 'letter-space', 'external-glyph-space',
   'margin', 'margin-top', 'margin-bottom', 'margin-left', 'margin-right',
   'min-width', 'center',
   'crop', 'crop-top', 'crop-bottom', 'crop-left', 'crop-right',
@@ -352,7 +353,7 @@ export const GEOMETRY_OPTION_KEYS = new Set([
  * carries: the four `viewBox` terms and the `width`/`height` pair. A superset
  * of `GEOMETRY_OPTION_KEYS`, which answers the narrower question of what a
  * hand-written `viewBox` displaces: `svg-height` sizes the root without
- * touching the viewBox, and the three spacings widen the composition the
+ * touching the viewBox, and the spacings widen the composition the
  * viewBox is measured from. A caption's offset and size grow the box by the
  * rows the captions stand on. An overflow report names whichever of these was
  * written, so the author is told which values to reduce.
@@ -360,7 +361,7 @@ export const GEOMETRY_OPTION_KEYS = new Set([
 export const SIZE_OPTION_KEYS = new Set([
   ...GEOMETRY_OPTION_KEYS,
   'svg-height',
-  'char-space', 'word-space', 'external-glyph-space',
+  'char-space', 'word-space', 'letter-space', 'external-glyph-space',
   'caption-offset', 'caption-size',
 ]);
 
@@ -843,7 +844,7 @@ export const GLOBAL_ONLY_OPTION_KEYS = new Set([
   'grid-minor-stroke-width', 'grid-sky-stroke-width', 'grid-earth-stroke-width',
   'grid-shift',
   'background-top', 'background-mid', 'background-bottom',
-  'center', 'min-width', 'char-space', 'word-space', 'external-glyph-space',
+  'center', 'min-width', 'char-space', 'word-space', 'letter-space', 'external-glyph-space',
   'svg-title', 'svg-desc', 'svg-height', 'error-placeholder'
 ]);
 
@@ -1194,7 +1195,10 @@ export const WARNING_CODES = Object.freeze({
  * an empty warnings array. Honour the value or refuse it; never substitute one
  * quietly.
  *
- * These 32 are exactly the numeric members of KNOWN_OPTION_KEYS. The two
+ * `keyword` is one word the option takes beside a number, where it has one:
+ * it is honoured as written, and the refusal of any other value names it.
+ *
+ * These 33 are exactly the numeric members of KNOWN_OPTION_KEYS. The two
  * numeric options NOT here are `relative-kerning` and `absolute-kerning`, which
  * are absent from that set as well (the parser promotes them rather than
  * dispatching on them) and carry their own gate, MALFORMED_KERNING_VALUE. They
@@ -1208,7 +1212,8 @@ export const NUMERIC_OPTION_POLICY = new Map([
   ['sdot-width',               { kind: 'length', noun: 'dot',      fallback: 'the dot-sizing walk in bliss-element.js' }],
   ['char-space',               { kind: 'length', noun: 'spacing',  fallback: '2, in #sharedOptions' }],
   ['word-space',               { kind: 'length', noun: 'spacing',  fallback: '8, in #sharedOptions' }],
-  ['external-glyph-space',     { kind: 'length', noun: 'spacing',  fallback: '0.8, in #sharedOptions' }],
+  ['letter-space',             { kind: 'offset', noun: 'spacing',  keyword: 'default', fallback: "0, the font's own spacing, in #sharedOptions" }],
+  ['external-glyph-space',     { kind: 'length', noun: 'spacing',  fallback: 'as letter-space: the older name is stored under it where its value is honoured' }],
   ['margin',                   { kind: 'offset', noun: 'margin',   fallback: '0.75, in #svgCode' }],
   ['margin-top',               { kind: 'offset', noun: 'margin',   fallback: '0.75, in #svgCode' }],
   ['margin-bottom',            { kind: 'offset', noun: 'margin',   fallback: '0.75, in #svgCode' }],
@@ -1380,6 +1385,8 @@ const isWrittenWithoutValue = (rawValue) => (
 export const judgeNumericOptionValue = (key, rawValue) => {
   const policy = NUMERIC_OPTION_POLICY.get(key);
   if (!policy) return null;
+  if (policy.keyword !== undefined && rawValue === policy.keyword) return null;
+  const needs = policy.keyword === undefined ? 'a number' : `a number or "${policy.keyword}"`;
   const tail = `so it was ignored: the ${policy.noun} keeps the value it would have had without it.`;
   // Guarded rather than interpolated: this judge now sees the RAW value on every
   // route, and a template literal throws on a symbol and on the three objects
@@ -1390,7 +1397,7 @@ export const judgeNumericOptionValue = (key, rawValue) => {
   if (isWrittenWithoutValue(rawValue)) {
     return {
       code: WARNING_CODES.INVALID_OPTION_VALUE,
-      message: `"${key}" needs a number and was written without one, ${tail}`,
+      message: `"${key}" needs ${needs} and was written without one, ${tail}`,
       source,
     };
   }
@@ -1404,7 +1411,7 @@ export const judgeNumericOptionValue = (key, rawValue) => {
   if (Number.isNaN(written)) {
     return {
       code: WARNING_CODES.INVALID_OPTION_VALUE,
-      message: `"${key}" needs a number and ${describeRefusedValue(rawValue)} is not one, ${tail}`,
+      message: `"${key}" needs ${needs} and ${describeRefusedValue(rawValue)} is not one, ${tail}`,
       source,
     };
   }
@@ -2121,8 +2128,12 @@ export const isScopeRefusal = (warning) =>
 export const admitOptions = (writtenEntries, warn, scope) => {
   const admitted = [];
   const noteSpelling = warn ? optionSpellingWatcher(warn) : () => {};
-  for (const [writtenKey, value] of writtenEntries) {
-    const key = canonicalOptionKey(writtenKey);
+  // Each name is resolved once, before anything is judged: whether the bag
+  // writes letter-space decides what its older name does, wherever in the bag
+  // each stands.
+  const entries = Array.from(writtenEntries, ([writtenKey, value]) => [writtenKey, canonicalOptionKey(writtenKey), value]);
+  const writesLetterSpace = entries.some(([, key]) => key === 'letter-space');
+  for (const [writtenKey, key, value] of entries) {
     const refusal = (scope ? scopeRefusal(key, value, scope) : null)
       ?? admissionRefusal(key, value, scope);
     if (refusal) {
@@ -2134,10 +2145,53 @@ export const admitOptions = (writtenEntries, warn, scope) => {
     // form, so no save writes it and it displaces nothing, but without a report:
     // reporting it would scold a common way of saying off.
     if (BOOLEAN_OPTION_KEYS.has(key) && !hasAuthoredTextForm(value)) continue;
+    // The older name of letter-space is stored under the new one, here, where
+    // every bag is first filled: nothing past this stage knows two names.
+    const letterSpace = key === OLDER_LETTER_SPACE_KEY ? letterSpaceOfOlderName(value) : null;
+    if (letterSpace !== null) {
+      if (writesLetterSpace) warn?.(olderLetterSpaceNameIgnored(value));
+      else {
+        noteSpelling(writtenKey, 'letter-space', value);
+        admitted.push(['letter-space', letterSpace]);
+      }
+      continue;
+    }
     noteSpelling(writtenKey, key, value);
     admitted.push([key, value]);
   }
   return admitted;
+};
+
+/**
+ * The older name of `letter-space`. Its number was the room between the boxes
+ * of two letters, where a letter's box is its font width less a cut at each
+ * end; `letter-space` is how much wider than the font's own spacing the
+ * letters stand. So the older number, less both cuts, is the new one, and a
+ * document that wrote the older name keeps its spacing exactly.
+ */
+const OLDER_LETTER_SPACE_KEY = 'external-glyph-space';
+
+/**
+ * The `letter-space` value a value of the older name stands for, in the type
+ * it was written in (text stays text, a number a number), or null for a value
+ * the older name refuses: that one is kept under the older name as written,
+ * and the options pass reports it there on every load.
+ */
+const letterSpaceOfOlderName = (value) => {
+  if (judgeNumericOptionValue(OLDER_LETTER_SPACE_KEY, value) !== null) return null;
+  const letterSpace = Number(value) - letterBoxCuts;
+  return typeof value === 'number' ? letterSpace : String(letterSpace);
+};
+
+// Where one bag writes both names, the new one wins whichever came first: the
+// older name is read for documents that have nothing else.
+const olderLetterSpaceNameIgnored = (value) => {
+  const source = `${OLDER_LETTER_SPACE_KEY}=${textOfValue(value)}`;
+  return {
+    code: WARNING_CODES.MULTIPLE_OPTION_SPELLINGS,
+    message: `"${source}" is ignored: "${OLDER_LETTER_SPACE_KEY}" is the older name of "letter-space", and where both are written "letter-space" wins.`,
+    source,
+  };
 };
 
 /**

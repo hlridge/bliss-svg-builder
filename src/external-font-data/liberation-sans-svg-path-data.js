@@ -16,6 +16,11 @@ const defaultLeftSideBearing = 107;
 const defaultRightSideBearing = 165;
 const fontUnitToGridUnitDivisor = 356;
 
+// What is cut from a letter's font width, both ends together, in grid units: the
+// room the font itself leaves between the boxes of two letters that follow
+// each other.
+const letterBoxCuts = (defaultLeftSideBearing + defaultRightSideBearing) / fontUnitToGridUnitDivisor;
+
 function getGridUnitWidth(width) {
   return (width - defaultLeftSideBearing - defaultRightSideBearing) / fontUnitToGridUnitDivisor;
 }
@@ -2197,4 +2202,4 @@ const textOnlyKerning = {
 };
 
 export { textOnlyLetterShapes, textOnlyKerning };
-export { alphabetData };
+export { alphabetData, letterBoxCuts };

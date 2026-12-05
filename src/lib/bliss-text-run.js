@@ -4,17 +4,34 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { alphabetData, textOnlyLetterShapes, textOnlyKerning } from '../external-font-data/liberation-sans-svg-path-data.js';
+import { alphabetData, textOnlyLetterShapes, textOnlyKerning, letterBoxCuts } from '../external-font-data/liberation-sans-svg-path-data.js';
 import { pathInkBounds, transformPath } from './bliss-path-bounds.js';
 import { deviceTextElement } from './bliss-text-measure.js';
 import {
   TEXT_EM_SIZE, TEXT_BASELINE, LETTER_OUTLINE_LIFT, LINE_BREAK_PATTERN, descendsBelowTextBaseline,
 } from './bliss-constants.js';
 
-// The room between two letters of a text. The same number as the default of
-// external-glyph-space, and fixed here: that option spaces X letters, and a
-// text must draw the same whatever draws it.
-const LETTER_GAP = 0.8;
+/**
+ * The room between the boxes of two letters that follow each other. A
+ * letter's box is its font width less a cut at each end, so with nothing
+ * else said the room is the two cuts: the letters then stand at the font's
+ * own spacing, each a full font width after the one before. The pair's
+ * kerning closes the room, the letter spacing widens it (or narrows it, where
+ * negative), and all of it follows the size.
+ *
+ * The one rule for how far a letter stands from the letter before it: a run
+ * laid out here and two letter characters of the element tree both ask it.
+ *
+ * @param {number} [kerning] - What the first letter's rule takes off for the second.
+ * @param {number} [letterSpace] - The letter spacing, in grid units at the built-in size.
+ * @param {number} [scale] - The size of the run over the built-in size.
+ * @returns {number}
+ */
+export const letterGap = (kerning = 0, letterSpace = 0, scale = 1) => (letterBoxCuts + letterSpace - kerning) * scale;
+
+// The letter spacing a caption is laid out with: its letters stand a fixed
+// 0.8 from box to box, whatever spacing the texts of the picture have.
+export const CAPTION_LETTER_SPACE = 0.8 - letterBoxCuts;
 
 // The box drawn for a letter nothing can draw, at the built-in size.
 const BOX_WIDTH = 2;
@@ -109,31 +126,45 @@ const boxItem = (scale) => ({
   piece: { kind: 'box', width: BOX_WIDTH * scale, height: BOX_HEIGHT * scale },
 });
 
-// Two built-in letters stand as two X letters do: width, gap, less the pair's
-// kerning. Next to a box or a drawer's piece the gap is from ink to ink: a
-// font's advance and this letter spacing cannot be mixed, ink can.
-const place = (items, scale) => {
+// Two built-in letters stand by the rule of letterGap, box to box. Next to a
+// box or a drawer's piece the same room is left from ink to ink: a font's
+// advance and this letter spacing cannot be mixed, ink can.
+const place = (items, scale, letterSpace) => {
   let previous = null;
   for (const item of items) {
     if (previous === null) {
       item.x = 0;
     } else if (previous.shape && item.shape) {
-      item.x = previous.x + previous.width + (LETTER_GAP - pairKerning(previous.shape, item.shape)) * scale;
+      item.x = previous.x + previous.width + letterGap(pairKerning(previous.shape, item.shape), letterSpace, scale);
     } else {
-      item.x = previous.x + previous.right + LETTER_GAP * scale - item.left;
+      item.x = previous.x + previous.right + letterGap(0, letterSpace, scale) - item.left;
     }
     previous = item;
   }
 };
 
-const layoutOf = (items, descends, missing) => ({
-  pieces: items.filter((item) => item.piece).map((item) => ({ ...item.piece, x: item.x })),
-  advance: items.length === 0 ? 0 : items[items.length - 1].x + items[items.length - 1].width,
-  inkLeft: items.length === 0 ? 0 : Math.min(...items.map((item) => item.x + item.left)),
-  inkRight: items.length === 0 ? 0 : Math.max(...items.map((item) => item.x + item.right)),
-  descends,
-  missing,
-});
+// The box of a run of built-in letters is the font's width of the run less
+// one cut at each end: from where its first letter's box starts to where its
+// last one's ends. A run with anything else in it stands by its ink.
+const layoutOf = (items, letters, descends, missing) => {
+  const advance = items.length === 0 ? 0 : items[items.length - 1].x + items[items.length - 1].width;
+  const inkLeft = items.length === 0 ? 0 : Math.min(...items.map((item) => item.x + item.left));
+  const inkRight = items.length === 0 ? 0 : Math.max(...items.map((item) => item.x + item.right));
+  return {
+    pieces: items.filter((item) => item.piece).map((item) => ({ ...item.piece, x: item.x })),
+    letters: letters.map((letter, index) => ({
+      letter: letter === NO_BREAK_SPACE ? ' ' : letter,
+      x: items[index].x,
+      advance: index + 1 < items.length ? items[index + 1].x - items[index].x : items[index].width,
+    })),
+    box: items.every((item) => item.shape) ? { left: 0, right: advance } : { left: inkLeft, right: inkRight },
+    advance,
+    inkLeft,
+    inkRight,
+    descends,
+    missing,
+  };
+};
 
 // A run the device's own font draws, as one piece. A space at either end is
 // counted by its width, as it is among the built-in letters: the measured ink
@@ -143,11 +174,15 @@ const deviceLayout = (run, size, measured, descends) => {
   const spaceFirst = /^\s/.test(text);
   const spaceLast = /\s$/.test(text);
   const [spaceLeft, spaceRight] = direction === 'rtl' ? [spaceLast, spaceFirst] : [spaceFirst, spaceLast];
+  const inkLeft = spaceLeft ? 0 : measured.inkLeft;
+  const inkRight = spaceRight ? advance : measured.inkRight;
   return {
     pieces: [{ kind: 'device', text, x: 0, length: advance, size, lang, direction }],
+    letters: [],
+    box: { left: inkLeft, right: inkRight },
     advance,
-    inkLeft: spaceLeft ? 0 : measured.inkLeft,
-    inkRight: spaceRight ? advance : measured.inkRight,
+    inkLeft,
+    inkRight,
     descends,
     missing: [],
   };
@@ -174,21 +209,32 @@ const deviceLayout = (run, size, measured, descends) => {
  *   Measures a text as the device's own font draws it: its length and its
  *   ink edges from the left end of the run, with the text as it was measured
  *   where that is not the text asked for. Null where it cannot.
+ * @param {number} [letterSpace] - The letter spacing: how much wider than the
+ *   font's own spacing the letters stand, in grid units at the built-in size
+ *   (negative: narrower). See letterGap.
  * @returns {{
  *   pieces: Array<{kind: 'path', d: string, x: number}
  *     | {kind: 'box', x: number, width: number, height: number}
  *     | {kind: 'device', text: string, x: number, length: number, size: number,
  *       lang: string, direction: 'ltr' | 'rtl'}>,
+ *   letters: Array<{letter: string, x: number, advance: number}>,
+ *   box: {left: number, right: number},
  *   advance: number, inkLeft: number, inkRight: number,
  *   descends: boolean, missing: string[]
  * }} `pieces`: what to draw, each from its own origin at `x`; a box stands on
- *   the baseline. `inkLeft` and `inkRight`: the edges of what is drawn, a
+ *   the baseline. `letters`: one entry for each letter, in reading order:
+ *   the letter as it is drawn (a no-break space, like a tab or a line break,
+ *   as a space), where its box starts and how far the next letter's starts from there (its
+ *   own box's width for the last); empty for a run a drawer or the device's
+ *   font draws whole. `box`: what a neighbour of the run stands by: for a
+ *   run of built-in letters the font's width of the run less one cut at each
+ *   end, for any other run its ink edges. `inkLeft` and `inkRight`: the edges of what is drawn, a
  *   space at either end counted by its width. `descends`: whether a letter
  *   reaches under the baseline, from the built-in data alone (a letter with
  *   no built-in shape counts as descending), so the answer is the same
  *   whatever draws the run. `missing`: the letters drawn as boxes, each once.
  */
-export function layoutTextRun(text, size, env = {}) {
+export function layoutTextRun(text, size, env = {}, letterSpace = 0) {
   const scale = size / TEXT_EM_SIZE;
   const run = String(text).replace(DRAWN_AS_SPACE, ' ');
   const letters = lettersOf(run);
@@ -207,7 +253,7 @@ export function layoutTextRun(text, size, env = {}) {
     const drawn = drawerFor(run);
     if (drawn !== null) {
       const item = { ...drawnItem(drawn), x: 0 };
-      return layoutOf([item], descends, []);
+      return layoutOf([item], [], descends, []);
     }
     const measured = env.measurer?.(run, size) ?? null;
     if (measured !== null) return deviceLayout(run, size, measured, descends);
@@ -221,8 +267,8 @@ export function layoutTextRun(text, size, env = {}) {
     missing.add(letter);
     return boxItem(scale);
   });
-  place(items, scale);
-  return layoutOf(items, descends, [...missing]);
+  place(items, scale, letterSpace);
+  return layoutOf(items, letters, descends, [...missing]);
 }
 
 // What a drawer answered, where it is a drawing the layout can use: a path

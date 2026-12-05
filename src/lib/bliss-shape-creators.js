@@ -29,11 +29,13 @@ export function hasPathData(char) {
  * @param {object} [env] - What can draw a letter with no built-in shape; see
  *   layoutTextRun. Left out where only what the glyph is, not how it is
  *   drawn, is asked for.
+ * @param {number} [letterSpace] - The letter spacing of the document; see
+ *   layoutTextRun.
  * @return {object} A glyph object compatible with createExternalGlyph.
  */
-export function createTextFallbackGlyph(str, env) {
+export function createTextFallbackGlyph(str, env, letterSpace) {
   return {
-    ...createTextShape(str, env),
+    ...createTextShape(str, env, letterSpace),
     isExternalGlyph: true,
     // Single-char fallback IS a single glyph: `char` + `glyphCode`,
     // parallel to single X-codes.
@@ -672,10 +674,12 @@ export function createExternalGlyph(char) {
  * @param {string} text - The text as written.
  * @param {object} [env] - What can draw a letter with no built-in shape; see
  *   layoutTextRun.
+ * @param {number} [letterSpace] - The letter spacing of the document; see
+ *   layoutTextRun.
  * @return {object} What a part needs to be drawn: getPath, width, y, height.
  */
-export function createTextShape(text, env) {
-  const layout = layoutTextRun(text, TEXT_EM_SIZE, env);
+export function createTextShape(text, env, letterSpace) {
+  const layout = layoutTextRun(text, TEXT_EM_SIZE, env, letterSpace);
   const bottom = layout.descends
     ? Math.round((TEXT_BASELINE + TEXT_DESCENT_SHARE * TEXT_EM_SIZE) * 100) / 100
     : TEXT_BASELINE;

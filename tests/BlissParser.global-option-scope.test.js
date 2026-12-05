@@ -37,7 +37,7 @@ import { GLOBAL_ONLY_OPTION_KEYS } from '../src/lib/bliss-constants.js';
  * - Quoted option values with special characters, see
  *   `BlissSVGBuilder.option-value-quoting.test.js` (Chunk 11).
  *
- * The 36-key matrix exceeds the ~30-test soft cap as one it.each data table
+ * The 37-key matrix exceeds the ~30-test soft cap as one it.each data table
  * (the guide's sanctioned inline-table form); splitting it would separate the
  * set pin from the behavior it pins.
  */
@@ -54,7 +54,7 @@ describe('BlissParser global option scope', () => {
     'grid-minor-stroke-width', 'grid-sky-stroke-width', 'grid-earth-stroke-width',
     'grid-shift',
     'background-top', 'background-mid', 'background-bottom',
-    'center', 'min-width', 'char-space', 'word-space', 'external-glyph-space',
+    'center', 'min-width', 'char-space', 'word-space', 'letter-space', 'external-glyph-space',
     'svg-title', 'svg-desc', 'svg-height', 'error-placeholder',
   ];
   // `crop` is deliberately NOT here. It takes 'auto', 'auto-vertical',
@@ -512,7 +512,9 @@ describe('BlissParser global option scope', () => {
     it.each(CURATED_KEYS)('keeps %s at the global level', (key) => {
       const valid = build(`${bracketFor(key)}||B291`);
       expect(valid.warnings).toEqual([]);
-      expect(valid.toString()).toContain(key);
+      // note: external-glyph-space is the older name of letter-space, and is
+      // saved under the new one
+      expect(valid.toString()).toContain(key === 'external-glyph-space' ? 'letter-space' : key);
       const roundTripped = build(valid.toString());
       expect(roundTripped.warnings).toEqual([]);
       expect(roundTripped.svgCode).toBe(valid.svgCode);

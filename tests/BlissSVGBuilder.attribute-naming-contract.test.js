@@ -125,7 +125,13 @@ describe('the attribute naming contract', () => {
         .toEqual(expect.arrayContaining(['strokeWidth', 'marginTop', 'gridSkyColor', 'svgHeight']));
     });
 
-    it.each(CURATED_CAMEL_SPELLINGS)('publishes %s under that spelling, however it was written', (camel) => {
+    it('publishes the older name externalGlyphSpace as letterSpace, however it was written', () => {
+      for (const written of ['externalGlyphSpace', 'external-glyph-space']) {
+        expect(optionKeys(render(`[${written}=1]||B291`).toJSON())).toEqual(['letterSpace']);
+      }
+    });
+
+    it.each(CURATED_CAMEL_SPELLINGS.filter((camel) => camel !== 'externalGlyphSpace'))('publishes %s under that spelling, however it was written', (camel) => {
       const kebab = camel.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
       for (const written of [camel, kebab]) {
         expect(optionKeys(render(`[${written}=1]||B291`).toJSON())).toEqual([camel]);

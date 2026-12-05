@@ -54,6 +54,16 @@ export interface BlissOptions {
   sdotWidth?: number;
   charSpace?: number;
   wordSpace?: number;
+  /**
+   * How much wider than the font's own spacing the letters of a text stand,
+   * in grid units; a negative number is narrower. `'default'` and `0` are the
+   * font's own spacing.
+   */
+  letterSpace?: number | 'default';
+  /**
+   * The older name of `letterSpace`, still read: the room between two letter
+   * boxes, which is `letterSpace` plus 272/356. Saved as `letterSpace`.
+   */
   externalGlyphSpace?: number;
 
   // Margins (builder-level)
@@ -807,7 +817,7 @@ export interface GlyphDefinition {
    * shape (`Xaλ`) is a single character and is accepted.
    *
    * It may combine characters, shapes and letters: a copy of B118,
-   * `Xa;Xb:3.2353933,0;Xc:6.4707865,0`, draws and spaces as `B118` does, and a
+   * `Xa;Xb:3.1994382,0;Xc:6.3988764,0`, draws and spaces as `B118` does, and a
    * glyph of one letter is spaced as that letter.
    *
    * A character bracket at its start (`[color=red]B291`, no `>` after it)

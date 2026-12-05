@@ -89,10 +89,10 @@ describe('BlissSVGBuilder letter bottom', () => {
   describe('when the bottom is cropped automatically', () => {
     it.each([
       ['[crop=auto]||Xa', '-0.75 10.25 3.9354 6.5'],
-      ['[crop=auto]||XKarl', '-0.75 10.25 11.0742 6.5'],
-      ['[crop=auto]||B118', '-0.75 10.25 10.0831 6.5'],
+      ['[crop=auto]||XKarl', '-0.75 10.25 10.9663 6.5'],
+      ['[crop=auto]||B118', '-0.75 10.25 10.0112 6.5'],
       ['[crop-bottom=auto]||Xa', '-0.75 -0.75 3.9354 17.5'],
-      ['[crop-bottom=auto]||B972', '-0.75 -0.75 12.6365 17.5'],
+      ['[crop-bottom=auto]||B972', '-0.75 -0.75 12.5646 17.5'],
     ])('ends the box of %s at the earthline', (input, box) => {
       expect(viewBox(input)).toBe(box);
     });
@@ -108,9 +108,9 @@ describe('BlissSVGBuilder letter bottom', () => {
   describe('when the bottom is not cropped', () => {
     it.each([
       ['Xa', '-0.75 -0.75 3.9354 21.5'],
-      ['XKarl', '-0.75 -0.75 11.0742 21.5'],
-      ['B118', '-0.75 -0.75 10.0831 21.5'],
-      ['B972', '-0.75 -0.75 12.6365 21.5'],
+      ['XKarl', '-0.75 -0.75 10.9663 21.5'],
+      ['B118', '-0.75 -0.75 10.0112 21.5'],
+      ['B972', '-0.75 -0.75 12.5646 21.5'],
       ['Xg', '-0.75 -0.75 3.9354 21.5'],
     ])('leaves the box of %s where it was', (input, box) => {
       expect(viewBox(input)).toBe(box);

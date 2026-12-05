@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
-import { layoutTextRun } from '../src/lib/bliss-text-run.js';
+import { layoutTextRun, CAPTION_LETTER_SPACE } from '../src/lib/bliss-text-run.js';
 import { pathInkBounds } from '../src/lib/bliss-path-bounds.js';
 
 /**
@@ -28,7 +28,7 @@ import { pathInkBounds } from '../src/lib/bliss-path-bounds.js';
 
 const LONG = 'a long caption here';
 const widthOf = (text, size = 3.4) => {
-  const { inkLeft, inkRight } = layoutTextRun(text, size);
+  const { inkLeft, inkRight } = layoutTextRun(text, size, {}, CAPTION_LETTER_SPACE);
   return inkRight - inkLeft;
 };
 const viewBoxOf = (builder) => builder.svgCode.match(/viewBox="([^"]*)"/)[1].split(' ').map(Number);

@@ -13,7 +13,7 @@ import { ElementHandle, assertCodeArg, assertKeyArgs, assertOptsArg } from "./el
 import { filterToIndicators, getBareCode, lookupEffectiveDefinition, mergeWordIndicatorsOntoHead, resolveEffectiveDefinition, resolveWordIndicatorOverlay, SINGLE_CODE_TOKEN, wordIndicatorNode } from "./indicator-utils.js";
 import { resolveHeadIndex, headScanCode } from "./bliss-head-glyph-exclusions.js";
 import { translateFilters, filterReach, numberFilters, fillFilterIds } from "./bliss-filters.js";
-import { guardedTextDrawer, layoutTextRun, textRunPaths, textRunDeviceText, withoutEndSpaces } from "./bliss-text-run.js";
+import { guardedTextDrawer, layoutTextRun, textRunPaths, textRunDeviceText, withoutEndSpaces, CAPTION_LETTER_SPACE } from "./bliss-text-run.js";
 import { deviceRunMeasurer } from "./bliss-text-measure.js";
 import { placeCaptions } from "./bliss-caption-layout.js";
 
@@ -585,10 +585,20 @@ class BlissSVGBuilder {
       else processed.wordSpace = Number(rawOptions['word-space']);
     }
 
+    // `default` is the font's own spacing, which is what the tree lays out
+    // with nothing handed to it.
+    if ('letter-space' in rawOptions) {
+      const refusal = judgeNumericOptionValue('letter-space', rawOptions['letter-space']);
+      if (refusal) this.#warnings.push(refusal);
+      else if (rawOptions['letter-space'] !== 'default') processed.letterSpace = Number(rawOptions['letter-space']);
+    }
+
+    // The older name of letter-space. A value it honours was stored as
+    // letter-space where the bag was filled, so one that is still here is one
+    // it refuses: kept as written, and reported on every load.
     if ('external-glyph-space' in rawOptions) {
       const refusal = judgeNumericOptionValue('external-glyph-space', rawOptions['external-glyph-space']);
       if (refusal) this.#warnings.push(refusal);
-      else processed.externalGlyphSpace = Number(rawOptions['external-glyph-space']);
     }
 
     // The margin family. A margin is an OFFSET in the policy table, so a
@@ -1245,7 +1255,7 @@ class BlissSVGBuilder {
       const written = BlissSVGBuilder.#writtenCaption(options);
       const text = written === undefined ? '' : withoutEndSpaces(textOfValue(options.caption));
       if (text === '') return null;
-      const layout = layoutTextRun(text, size, this.#textEnv);
+      const layout = layoutTextRun(text, size, this.#textEnv, CAPTION_LETTER_SPACE);
       if (measured) this.#reportMissingLetters(layout.missing, written, 'a caption');
       // Path data holds an N or an I only where a number ran past what a
       // double carries (NaN, Infinity). A run too wide for one needs no test
@@ -2453,11 +2463,11 @@ class BlissSVGBuilder {
     this.#reportLineCaptions(blissObj);
     this.#captions = this.#resolveCaptions(blissObj);
 
-    const { charSpace, wordSpace, externalGlyphSpace, errorPlaceholder, ...remainingOptions } = blissObj.options ?? {};
+    const { charSpace, wordSpace, letterSpace, errorPlaceholder, ...remainingOptions } = blissObj.options ?? {};
     this.#sharedOptions = {
       charSpace: charSpace ?? 2,
       wordSpace: wordSpace ?? 8,
-      externalGlyphSpace: externalGlyphSpace ?? 0.8,
+      letterSpace: letterSpace ?? 0,
       warnings: this.#warnings,
       textEnv: this.#textEnv,
       errorPlaceholder: errorPlaceholder === true,
@@ -5589,7 +5599,7 @@ class BlissSVGBuilder {
     const warnings = [];
     const character = new BlissElement({ parts }, {
       level: 2,
-      sharedOptions: { charSpace: 2, wordSpace: 8, externalGlyphSpace: 0.8, warnings },
+      sharedOptions: { charSpace: 2, wordSpace: 8, letterSpace: 0, warnings },
     });
     return warnings.length === 0 ? character.snapshot() : null;
   }

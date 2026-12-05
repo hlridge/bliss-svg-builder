@@ -29,7 +29,10 @@ import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
  *   and the measurer here are fakes.
  */
 
-const GAP = 0.8;
+// The room between the boxes of two letters with no letter spacing given: the
+// font's own, which is the two cuts a letter's box is narrower than its font
+// width by (136 font units each, 356 to a grid unit).
+const GAP = 272 / 356;
 const widthOf = (char) => (alphabetData[`X${char}`] ?? textOnlyLetterShapes[`X${char}`]).width;
 const inkOf = ({ d, x }) => {
   const box = pathInkBounds(d);
@@ -424,7 +427,9 @@ describe('layoutTextRun', () => {
 
   describe('when the text is empty', () => {
     it('draws nothing and takes no room', () => {
-      expect(run('')).toEqual({ pieces: [], advance: 0, inkLeft: 0, inkRight: 0, descends: false, missing: [] });
+      expect(run('')).toEqual({
+        pieces: [], letters: [], box: { left: 0, right: 0 }, advance: 0, inkLeft: 0, inkRight: 0, descends: false, missing: [],
+      });
     });
   });
 

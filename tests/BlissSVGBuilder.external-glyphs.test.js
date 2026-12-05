@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { BlissSVGBuilder } from '../src/index.js';
 
+// The letter gap with nothing set: the font's own room between two letter boxes.
+const LETTER_GAP = 272 / 356;
+
 /**
  * Pins the external-glyph rendering contract: characters in the X-prefix DSL
  * that resolve to hardcoded SVG path data render as `<path stroke="none">`
@@ -353,7 +356,7 @@ describe('BlissSVGBuilder external glyphs', () => {
       // external-glyph-space is 0.8; char-space is 2, so the regression this
       // pins is a 1.2-unit widening of every gap after the affected glyph.
       expect(glyphGap(rebuilt)).toBeCloseTo(glyphGap(direct), 6);
-      expect(glyphGap(rebuilt)).toBeCloseTo(0.8, 6);
+      expect(glyphGap(rebuilt)).toBeCloseTo(LETTER_GAP, 6);
     });
 
     it('adds nothing to the JSON of a Bliss character, which carries no metadata at risk', () => {
@@ -404,8 +407,8 @@ describe('BlissSVGBuilder external glyphs', () => {
       for (const input of ['XM/Xhαllo', 'Xhαllo/XM']) {
         const b = new BlissSVGBuilder(input);
         const rebuilt = new BlissSVGBuilder(b.toJSON());
-        expect(glyphGap(b)).toBeCloseTo(0.8, 6);
-        expect(glyphGap(rebuilt)).toBeCloseTo(0.8, 6);
+        expect(glyphGap(b)).toBeCloseTo(LETTER_GAP, 6);
+        expect(glyphGap(rebuilt)).toBeCloseTo(LETTER_GAP, 6);
       }
     });
 
@@ -420,7 +423,7 @@ describe('BlissSVGBuilder external glyphs', () => {
       expect(authored.warnings.map((warning) => [warning.code, warning.source]))
         .toEqual([['MISSING_LETTER_SHAPES', 'Xhαllo']]);
       expect(authored.groups[0].children[1].isExternalGlyph).toBe(true);
-      expect(glyphGap(authored)).toBeCloseTo(0.8, 6);
+      expect(glyphGap(authored)).toBeCloseTo(LETTER_GAP, 6);
     });
 
     it('keeps external spacing when the fallback glyph also carries a part-scope option', () => {
@@ -436,7 +439,7 @@ describe('BlissSVGBuilder external glyphs', () => {
       ]) {
         expect(glyphGap(new BlissSVGBuilder(optioned))).toBeCloseTo(glyphGap(new BlissSVGBuilder(plain)), 6);
       }
-      expect(glyphGap(new BlissSVGBuilder('[color=red]>Xhαllo/XM'))).toBeCloseTo(0.8, 6);
+      expect(glyphGap(new BlissSVGBuilder('[color=red]>Xhαllo/XM'))).toBeCloseTo(LETTER_GAP, 6);
       const b = new BlissSVGBuilder('[color=red]>Xhαllo/XM');
       expect(new BlissSVGBuilder(b.toJSON()).svgCode).toBe(b.svgCode);
     });
@@ -449,7 +452,7 @@ describe('BlissSVGBuilder external glyphs', () => {
       // the gap is the plain letter gap.
       const direct = new BlissSVGBuilder('Xa/[color=red]>XV');
       expect(glyphGap(direct)).toBeCloseTo(glyphGap(new BlissSVGBuilder('Xa/XV')), 6);
-      expect(glyphGap(direct)).toBeCloseTo(0.8, 6);
+      expect(glyphGap(direct)).toBeCloseTo(LETTER_GAP, 6);
       expect(new BlissSVGBuilder(direct.toJSON()).svgCode).toBe(direct.svgCode);
       const json = direct.toJSON().groups[0].glyphs[1];
       expect(Object.keys(json.kerningRules)).toHaveLength(56);
@@ -461,7 +464,7 @@ describe('BlissSVGBuilder external glyphs', () => {
       // would be the plain 0.8.
       const direct = new BlissSVGBuilder('[color=red]>XV/Xa');
       expect(glyphGap(direct)).toBeCloseTo(glyphGap(new BlissSVGBuilder('XV/Xa')), 6);
-      expect(glyphGap(direct)).not.toBeCloseTo(0.8, 6);
+      expect(glyphGap(direct)).not.toBeCloseTo(LETTER_GAP, 6);
       expect(new BlissSVGBuilder(direct.toJSON()).svgCode).toBe(direct.svgCode);
     });
 

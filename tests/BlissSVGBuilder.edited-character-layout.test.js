@@ -44,7 +44,7 @@ describe('BlissSVGBuilder edited character layout', () => {
       ['remove takes the shape off the first digit', 'B9;B303/B10', (b) => b.glyph(0).part(1).remove(), 'B9/B10', 1],
       ['remove takes the shape off the second digit', 'B9/B10;B303', (b) => b.glyph(1).part(1).remove(), 'B9/B10', 1],
       ['replacePart makes the second base part of a digit an indicator', 'B9;B303/B10', (b) => b.glyph(0).replacePart(1, 'B86'), 'B9;B86/B10', 1],
-      ['remove takes the shape off a letter', 'Xa;C8/Xb', (b) => b.glyph(0).part(1).remove(), 'Xab', 0.8],
+      ['remove takes the shape off a letter', 'Xa;C8/Xb', (b) => b.glyph(0).part(1).remove(), 'Xab', 272 / 356],
     ])('gives the spacing back after %s, and both saves reload as drawn', (_label, input, edit, saved, gap) => {
       // pins the character carrying its base code's spacing while a second
       // base part turns it off, so the layout can turn it on again; dropped

@@ -233,8 +233,8 @@ describe('BlissElement sibling positioning', () => {
 
       expect(firstGlyph.char).toBe('T');
       expect(secondGlyph.char).toBe('A');
-      expect(firstGlyph.advanceX).toBeCloseTo(3.1230337078651687);
-      expect(secondGlyph.x).toBeCloseTo(3.1230337078651687);
+      expect(firstGlyph.advanceX).toBeCloseTo(3.087078651685393);
+      expect(secondGlyph.x).toBeCloseTo(3.087078651685393);
     });
 
     test('applies custom kerning rules to reduce the advance before the next glyph', () => {
@@ -281,8 +281,8 @@ describe('BlissElement sibling positioning', () => {
       });
       const [firstGlyph, secondGlyph] = element.snapshot().children[0].children;
 
-      expect(firstGlyph.advanceX).toBe(2.8);
-      expect(secondGlyph.offsetX).toBe(2.8);
+      expect(firstGlyph.advanceX).toBeCloseTo(2 + 272 / 356, 10);
+      expect(secondGlyph.offsetX).toBeCloseTo(2 + 272 / 356, 10);
     });
 
     test('ignores custom kerning rules when the previous glyph is external', () => {

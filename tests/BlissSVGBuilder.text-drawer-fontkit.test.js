@@ -139,7 +139,7 @@ describe('BlissSVGBuilder text drawer fontkit', () => {
 
     it('leaves the boxes and the warning in the picture', () => {
       const builder = builtWith(drawText, '!你好!');
-      expect(builder.svgCode).toContain('<path d="M0,12h2v4h-2zM2.8,12h2v4h-2z"/>');
+      expect(builder.svgCode).toContain('<path d="M0,12h2v4h-2zM2.764,12h2v4h-2z"/>');
       expect(missingLetterWarnings(builder).map((warning) => warning.message))
         .toEqual(['No letter shape for "你", "好" in an inline text: each is drawn as an empty box.']);
     });

@@ -81,10 +81,10 @@ describe('BlissSVGBuilder x-run characters', () => {
     // two-letter lookahead left XM-M to the part slot, which draws the same
     // text but spaces it as a Bliss character, 2 apart
     it.each(['XM/XAnna-Karin', 'XM/XM-M', 'XM-M/XM'])(
-      'spaces %s 0.8 apart, the external-glyph space',
+      'spaces %s the letter gap apart, not the character gap',
       (input) => {
         const pair = render(input);
-        expect(gapAfterFirstGlyph(pair)).toBeCloseTo(0.8, 6);
+        expect(gapAfterFirstGlyph(pair)).toBeCloseTo(272 / 356, 6);
         expect(pair.toString()).toBe(input);
       },
     );

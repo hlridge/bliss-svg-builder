@@ -78,8 +78,8 @@ describe('BlissSVGBuilder inline text', () => {
 
     it('stands a letter gap from an X letter on either side', () => {
       const [first, text, last] = charsOf('XK/!arl!/XK');
-      expect(text.x - (first.x + first.width)).toBeCloseTo(0.8, 10);
-      expect(last.x - (text.x + text.width)).toBeCloseTo(0.8, 10);
+      expect(text.x - (first.x + first.width)).toBeCloseTo(272 / 356, 10);
+      expect(last.x - (text.x + text.width)).toBeCloseTo(272 / 356, 10);
     });
   });
 
@@ -214,7 +214,7 @@ describe('BlissSVGBuilder inline text', () => {
 
   describe('when a letter has no built-in shape', () => {
     it('draws an empty box for each, a letter gap apart, on the earthline', () => {
-      expect(linePaths('!Γεια!')).toEqual(['M0,12h2v4h-2zM2.8,12h2v4h-2zM5.6,12h2v4h-2zM8.4,12h2v4h-2z']);
+      expect(linePaths('!Γεια!')).toEqual(['M0,12h2v4h-2zM2.764,12h2v4h-2zM5.5281,12h2v4h-2zM8.2921,12h2v4h-2z']);
       expect(letterPaths('!Γεια!')).toEqual([]);
     });
 
@@ -247,7 +247,7 @@ describe('BlissSVGBuilder inline text', () => {
 
     it('starts the box a letter gap after the ink of the letter before it', () => {
       const boxLeft = parseFloat(linePaths('!aΓ!')[0].slice(1));
-      expect(Math.abs(boxLeft - letterInk('!aΓ!').maxX - 0.8)).toBeLessThan(0.00021);
+      expect(Math.abs(boxLeft - letterInk('!aΓ!').maxX - 272 / 356)).toBeLessThan(0.00021);
     });
 
     it('reports the box in the width, and the descender line', () => {
@@ -329,9 +329,9 @@ describe('BlissSVGBuilder inline text', () => {
   });
 
   describe('when external-glyph-space is set', () => {
-    it('leaves the letters of a text where they are', () => {
-      expect(letterPaths('[external-glyph-space=2]||!Karl!')).toEqual(letterPaths('!Karl!'));
-      expect(charsOf('[external-glyph-space=2]||!Karl!')[0].width).toBe(charsOf('!Karl!')[0].width);
+    it('spaces the letters of a text by it, as it spaces X letters', () => {
+      const wide = charsOf('[external-glyph-space=2]||!Karl!')[0].width;
+      expect(wide - charsOf('!Karl!')[0].width).toBeCloseTo(3 * (2 - 272 / 356), 10);
     });
 
     it('moves an X letter beside the text', () => {

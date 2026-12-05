@@ -98,7 +98,11 @@ describe('BlissSVGBuilder option spelling', () => {
       expect(b.warnings).toEqual([]);
     });
 
-    it.each(CURATED_CAMEL_SPELLINGS)('gives %s back in the curated spelling', (camel) => {
+    it('gives the older name externalGlyphSpace back as letter-space, its number less both cuts', () => {
+      expect(render('[externalGlyphSpace=1]||B291').toString()).toBe(`[letter-space=${1 - 272 / 356}]||B291`);
+    });
+
+    it.each(CURATED_CAMEL_SPELLINGS.filter((camel) => camel !== 'externalGlyphSpace'))('gives %s back in the curated spelling', (camel) => {
       // The render comparison above cannot see this: two builds agreeing says
       // nothing about which spelling was stored, and the serializer reads the
       // stored bag.

@@ -23,7 +23,9 @@ import { alphabetData } from '../src/external-font-data/liberation-sans-svg-path
  * - The same pairs inside an inline text, see `bliss-text-run.test.js`.
  */
 
-const LETTER_GAP = 0.8;
+// The letter gap with nothing set: the font's own room between two letter
+// boxes (each box is its font width less 136 of 356 font units at each end).
+const LETTER_GAP = 272 / 356;
 const ruleOf = (first, second) => alphabetData[`X${first}`].kerningRules?.[second];
 
 const gaps = (input) => {
@@ -91,6 +93,15 @@ describe('BlissSVGBuilder letter kerning', () => {
     it('applies its rule to the letter that follows it, not to the one before', () => {
       expect(gaps('LK_WIDE/Xa')[0]).toBeCloseTo(LETTER_GAP - 0.5, 10);
       expect(gaps('Xa/LK_WIDE')[0]).toBeCloseTo(LETTER_GAP, 10);
+    });
+
+    it('stands among built-in letters by the gap external-glyph-space sets, less its own rule', () => {
+      expect(gaps('[external-glyph-space=1]||Xa/LK_WIDE/Xa')).toEqual([1, 1 - 0.5].map((gap) => expect.closeTo(gap, 10)));
+    });
+
+    it('stands among built-in letters wider by the letter-space written', () => {
+      expect(gaps('[letter-space=0.5]||Xa/LK_WIDE/Xa'))
+        .toEqual([LETTER_GAP + 0.5, LETTER_GAP + 0.5 - 0.5].map((gap) => expect.closeTo(gap, 10)));
     });
 
     it('leaves the plain gap before a letter named as something every object has', () => {

@@ -130,7 +130,7 @@ describe('BlissSVGBuilder inline text storage', () => {
 
     it('takes the width of its ink and draws its letters as a filled path', () => {
       const builder = new BlissSVGBuilder(karlAlone());
-      expect(builder.snapshot().width).toBeCloseTo(9.4816, 3);
+      expect(builder.snapshot().width).toBeCloseTo(9.3737, 3);
       expect(builder.snapshot().width).toBe(new BlissSVGBuilder('!Karl!').snapshot().width);
       expect(builder.svgCode).toContain('<path stroke="none" fill="#000000" d="M');
       expect(builder.svgCode).not.toContain('<text');

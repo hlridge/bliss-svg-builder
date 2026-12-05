@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
-import { layoutTextRun } from '../src/lib/bliss-text-run.js';
+import { layoutTextRun, CAPTION_LETTER_SPACE } from '../src/lib/bliss-text-run.js';
 import { pathInkBounds, transformPath } from '../src/lib/bliss-path-bounds.js';
 
 /**
@@ -47,7 +47,7 @@ const captionsOf = (svg) => [...captionLayer(svg).matchAll(/<g fill="([^"]*)">(.
 
 // The ink of a text laid out from x 0 on a baseline at y 0.
 const runInk = (text, size = 3.4) =>
-  pathInkBounds(layoutTextRun(text, size).pieces.map((piece) => transformPath(piece.d, 1, piece.x, 0)).join(''));
+  pathInkBounds(layoutTextRun(text, size, {}, CAPTION_LETTER_SPACE).pieces.map((piece) => transformPath(piece.d, 1, piece.x, 0)).join(''));
 const baselineOf = (caption, text, size) => caption.ink.maxY - runInk(text, size).maxY;
 const centreOf = (caption) => (caption.ink.minX + caption.ink.maxX) / 2;
 

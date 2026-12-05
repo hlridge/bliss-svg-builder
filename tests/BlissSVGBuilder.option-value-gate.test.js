@@ -552,7 +552,7 @@ describe('BlissSVGBuilder option value gate', () => {
       ]);
       const expected = [...KNOWN_OPTION_KEYS].filter((k) => !NON_NUMERIC.has(k));
       expect([...NUMERIC_OPTION_POLICY.keys()].sort()).toEqual(expected.sort());
-      expect(NUMERIC_OPTION_POLICY.size).toBe(32);
+      expect(NUMERIC_OPTION_POLICY.size).toBe(33);
     });
 
     it('carries the exact kind and noun for every key', () => {
@@ -571,6 +571,7 @@ describe('BlissSVGBuilder option value gate', () => {
         'sdot-width': 'length/dot',
         'char-space': 'length/spacing',
         'word-space': 'length/spacing',
+        'letter-space': 'offset/spacing',
         'external-glyph-space': 'length/spacing',
         margin: 'offset/margin',
         'margin-top': 'offset/margin',
