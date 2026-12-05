@@ -128,9 +128,10 @@ describe('BlissSVGBuilder inline text storage', () => {
       expect(new BlissSVGBuilder('XKarl').query((element) => element.isText)).toEqual([]);
     });
 
-    it('takes the width of its ink and draws its letters as a filled path', () => {
+    it('takes the width of its run\'s box and draws its letters as a filled path', () => {
       const builder = new BlissSVGBuilder(karlAlone());
-      expect(builder.snapshot().width).toBeCloseTo(9.3737, 3);
+      // K, a, r and l are 3642 font units wide together, less 136 at each end.
+      expect(builder.snapshot().width).toBeCloseTo((3642 - 272) / 356, 10);
       expect(builder.snapshot().width).toBe(new BlissSVGBuilder('!Karl!').snapshot().width);
       expect(builder.svgCode).toContain('<path stroke="none" fill="#000000" d="M');
       expect(builder.svgCode).not.toContain('<text');

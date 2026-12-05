@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
 import { TEXT_EM_SIZE, WARNING_CODES } from '../src/lib/bliss-constants.js';
+import { layoutTextRun } from '../src/lib/bliss-text-run.js';
 
 /**
  * Pins the call that hands the builder a function to draw text with
@@ -46,6 +47,9 @@ const builtWith = (drawer, input) => {
   return new BlissSVGBuilder(input);
 };
 const charactersOf = (builder) => builder.elements.children[0].children;
+// The ink of a run of built-in letters: what a letter of it takes in a run
+// that stands ink to ink.
+const inkWidthOf = (text) => layoutTextRun(text, TEXT_EM_SIZE).inkRight - layoutTextRun(text, TEXT_EM_SIZE).inkLeft;
 const missingLetterWarnings = (builder) =>
   builder.warnings.filter((warning) => warning.code === WARNING_CODES.MISSING_LETTER_SHAPES);
 
@@ -268,16 +272,14 @@ describe('BlissSVGBuilder text drawer', () => {
     const drawGamma = (text) => (text === 'Γ' ? SQUARE : null);
 
     it('stands its ink a letter gap after the letter before it', () => {
-      BlissSVGBuilder.setTextDrawer(null);
-      const letterWidth = charactersOf(new BlissSVGBuilder('!a!'))[0].width;
+      const letterWidth = inkWidthOf('a');
       const builder = builtWith(drawGamma, '!aΓa!');
       const start = parseFloat((letterWidth + 272 / 356).toFixed(4));
       expect(builder.svgCode).toContain(`M${start},14h3v2h-3z`);
     });
 
     it('stands the letter after it a letter gap from its ink', () => {
-      BlissSVGBuilder.setTextDrawer(null);
-      const letterWidth = charactersOf(new BlissSVGBuilder('!a!'))[0].width;
+      const letterWidth = inkWidthOf('a');
       const builder = builtWith(drawGamma, '!aΓa!');
       expect(charactersOf(builder)[0].width).toBeCloseTo(letterWidth + 272 / 356 + 3 + 272 / 356 + letterWidth, 10);
     });

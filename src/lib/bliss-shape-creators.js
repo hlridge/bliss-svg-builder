@@ -660,9 +660,12 @@ export function createExternalGlyph(char) {
  * The shape of an inline text: the whole run as one shape, at the size of the
  * built-in letters.
  *
- * Its box is its ink: x runs from 0 at the first ink to the last, so a
- * neighbour stands a character gap from what is seen, not from a side
- * bearing. Its top is the letters' top. Its bottom is the earthline, or one
+ * Its box is the run's (see layoutTextRun). A run of built-in letters
+ * stands by the font's width of the run less one cut at each end, as the
+ * same letters written as X letters do, so its ink may reach out of its box
+ * or stop short of it. Any other run stands by its ink: x runs from 0 at the
+ * first ink to the last, so a neighbour stands a character gap from what is
+ * seen. Its top is the letters' top. Its bottom is the earthline, or one
  * descender line for any run with a letter that descends, whichever letter:
  * the same text then takes the same room whatever draws it.
  *
@@ -686,7 +689,7 @@ export function createTextShape(text, env, letterSpace) {
 
   return {
     getPath: (x, y, options = {}) => {
-      const left = x - layout.inkLeft;
+      const left = x - layout.box.left;
       const baseline = y + TEXT_BASELINE;
       const { letters: letterPath, boxes: boxPath } = textRunPaths(layout, left, baseline);
       const fill = options.color || "#000000";
@@ -701,7 +704,7 @@ export function createTextShape(text, env, letterSpace) {
       // follows.
       return `"/>${filled}${deviceText}<path d="${boxPath}`;
     },
-    width: layout.inkRight - layout.inkLeft,
+    width: layout.box.right - layout.box.left,
     y: TEXT_BOX_TOP,
     height: bottom - TEXT_BOX_TOP,
   };

@@ -6,13 +6,14 @@ import { TEXT_EM_SIZE } from '../src/lib/bliss-constants.js';
 import { flattenLetterPath } from './utils/flatten-path.js';
 
 /**
- * Pins the picture an inline text (`!Karl!`) makes: one character whose box
- * is its ink, drawn with the built-in letter shapes, an empty box for a
+ * Pins the picture an inline text (`!Karl!`) makes: one character that
+ * stands by the box of its run (for built-in letters the room the same X
+ * letters take), drawn with the built-in letter shapes, an empty box for a
  * letter that has none.
  *
  * Covers:
  * - Where the text stands beside its neighbours (a character gap from its
- *   ink on either side, a word gap between words, a letter gap from an X
+ *   box on either side, a word gap between words, a letter gap from an X
  *   letter).
  * - The same letter shapes and distances as the X letters of the same word.
  * - What the character reports: its width, its top and bottom, what it is.
@@ -46,7 +47,9 @@ const alignedPoints = (input) => {
   return points.map((point) => ({ x: point.x - left, y: point.y }));
 };
 const run = (text) => layoutTextRun(text, TEXT_EM_SIZE);
-const inkWidth = (text) => run(text).inkRight - run(text).inkLeft;
+// What a text of built-in letters stands by: the font's width of the run
+// less one cut at each end, as the same X letters do.
+const boxWidth = (text) => run(text).box.right - run(text).box.left;
 const missingWarnings = (input) => build(input).warnings.filter((warning) => warning.code === 'MISSING_LETTER_SHAPES');
 
 describe('BlissSVGBuilder inline text', () => {
@@ -59,21 +62,24 @@ describe('BlissSVGBuilder inline text', () => {
   });
 
   describe('when a text stands beside a character', () => {
-    it('starts its ink exactly a character gap after the character before it', () => {
-      // B513 is 4 wide, so the K's ink starts at 6
-      expect(Math.abs(letterInk('B513/!Karl!').minX - 6)).toBeLessThan(0.00011);
+    it('starts its box a character gap after the character before it, its ink where the X letters\' ink starts', () => {
+      // B513 is 4 wide, so the text starts at 6
+      expect(charsOf('B513/!Karl!')[1].x).toBe(6);
+      expect(Math.abs(letterInk('B513/!Karl!').minX - letterInk('B513/XKarl').minX)).toBeLessThan(0.00011);
       expect(build('B513/!Karl!').warnings).toEqual([]);
     });
 
-    it('starts the character after it exactly a character gap after its ink', () => {
+    it('starts the character after it a character gap after its box, where it stands after the X letters', () => {
       const [text, symbol] = charsOf('!Karl!/B513');
       expect(text.x).toBe(0);
-      expect(symbol.x).toBeCloseTo(inkWidth('Karl') + 2, 10);
-      expect(Math.abs(symbol.x - letterInk('!Karl!/B513').maxX - 2)).toBeLessThan(0.00011);
+      expect(symbol.x).toBeCloseTo(boxWidth('Karl') + 2, 10);
+      expect(symbol.x).toBeCloseTo(charsOf('XKarl/B513')[4].x, 10);
     });
 
-    it('starts its ink at the origin when it stands first', () => {
-      expect(Math.abs(letterInk('!Karl!').minX)).toBeLessThan(0.00011);
+    it('starts its box at the origin when it stands first, its ink where the X letters\' ink starts', () => {
+      // K has 0.09 of room in its box before its ink
+      expect(letterInk('!Karl!').minX).toBeCloseTo(0.09, 2);
+      expect(Math.abs(letterInk('!Karl!').minX - letterInk('XKarl').minX)).toBeLessThan(0.00011);
     });
 
     it('stands a letter gap from an X letter on either side', () => {
@@ -96,7 +102,7 @@ describe('BlissSVGBuilder inline text', () => {
       const plain = build('B313//B513//B291').groups;
       expect(withText[1].x - (withText[0].x + withText[0].width)).toBe(plain[1].x - (plain[0].x + plain[0].width));
       expect(withText[2].x - (withText[1].x + withText[1].width)).toBeCloseTo(plain[2].x - (plain[1].x + plain[1].width), 10);
-      expect(withText[1].width).toBeCloseTo(inkWidth('New York'), 10);
+      expect(withText[1].width).toBeCloseTo(boxWidth('New York'), 10);
     });
   });
 
@@ -123,11 +129,11 @@ describe('BlissSVGBuilder inline text', () => {
   });
 
   describe('when asking the character what it is', () => {
-    it('reports its ink width as its width', () => {
+    it('reports the width of its run\'s box as its width, the room the X letters take', () => {
       const [text] = charsOf('!Karl!');
-      const ink = letterInk('!Karl!');
-      expect(text.width).toBeCloseTo(inkWidth('Karl'), 10);
-      expect(Math.abs(text.width - (ink.maxX - ink.minX))).toBeLessThan(0.00021);
+      const letters = charsOf('XKarl');
+      expect(text.width).toBeCloseTo(boxWidth('Karl'), 10);
+      expect(text.width).toBeCloseTo(letters[3].x + letters[3].width, 10);
     });
 
     it('reports the box of a letter, 11 to 16', () => {
@@ -156,7 +162,7 @@ describe('BlissSVGBuilder inline text', () => {
 
     it('widens by a space written last', () => {
       const [spaced, symbol] = charsOf('!Hi !/B313');
-      expect(spaced.width).toBeCloseTo(inkWidth('Hi '), 10);
+      expect(spaced.width).toBeCloseTo(boxWidth('Hi '), 10);
       expect(spaced.width - charsOf('!Hi!')[0].width).toBeGreaterThan(0.834);
       expect(symbol.x).toBeCloseTo(spaced.width + 2, 10);
     });
@@ -171,12 +177,12 @@ describe('BlissSVGBuilder inline text', () => {
 
   describe('when the picture is cropped to its content', () => {
     it('ends the box at the earthline for a text that does not descend', () => {
-      const width = parseFloat((inkWidth('Karl') + 1.5).toFixed(4));
+      const width = parseFloat((boxWidth('Karl') + 1.5).toFixed(4));
       expect(build('[crop=auto]||!Karl!').svgCode).toContain(`viewBox="-0.75 10.25 ${width} 6.5"`);
     });
 
     it('ends the box at the descender line for one that does', () => {
-      const width = parseFloat((inkWidth('gypsy') + 1.5).toFixed(4));
+      const width = parseFloat((boxWidth('gypsy') + 1.5).toFixed(4));
       expect(build('[crop=auto]||!gypsy!').svgCode).toContain(`viewBox="-0.75 10.25 ${width} 7.68"`);
     });
   });
@@ -301,7 +307,7 @@ describe('BlissSVGBuilder inline text', () => {
       expect(text.bounds.minX).toBe(2);
       expect(afterLetter.x - letter.bounds.maxX).toBe(2);
       expect(afterText.x - text.bounds.maxX).toBeCloseTo(2, 10);
-      expect(Math.abs(letterInk('!Karl!:2,0/B313').minX - 2)).toBeLessThan(0.00011);
+      expect(Math.abs(letterInk('!Karl!:2,0/B313').minX - letterInk('XK:2,0/B313').minX)).toBeLessThan(0.00011);
     });
 
     it('moves down by its coordinates, as an X letter moves', () => {
@@ -313,7 +319,7 @@ describe('BlissSVGBuilder inline text', () => {
     it('moves by a kerning written before it, as an X letter moves', () => {
       expect(charsOf('B313/RK:-1/XK')[1].x).toBe(9);
       expect(charsOf('B313/RK:-1/!Karl!')[1].x).toBe(9);
-      expect(Math.abs(letterInk('B313/RK:-1/!Karl!').minX - 9)).toBeLessThan(0.00011);
+      expect(Math.abs(letterInk('B313/RK:-1/!Karl!').minX - letterInk('B313/RK:-1/XK').minX)).toBeLessThan(0.00011);
     });
   });
 

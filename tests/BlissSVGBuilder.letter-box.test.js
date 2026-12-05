@@ -87,5 +87,60 @@ describe('BlissSVGBuilder letter box', () => {
       expect(before).toBeCloseTo(room, 2);
       expect(after).toBeCloseTo(room, 2);
     });
+
+    it.each(['H', 'o', 'A'])('stands the text !%s! from both lines as the X letter stands', (letter) => {
+      const text = roomAround(`!${letter}!`);
+      const xLetter = roomAround(`X${letter}`);
+      expect(text.before).toBeCloseTo(xLetter.before, 3);
+      expect(text.after).toBeCloseTo(xLetter.after, 3);
+    });
+  });
+
+  describe('when an inline text holds built-in letters only', () => {
+    it.each(['Karl', 'Anna', 'AVA', 'Hello', 'job'])('takes the frame of the same X letters: %s', (word) => {
+      expect(viewBoxOf(`!${word}!`)).toBe(viewBoxOf(`X${word}`));
+    });
+
+    it('takes their frame between two symbols too', () => {
+      expect(viewBoxOf('B313/!Karl!/B291')).toBe(viewBoxOf('B313/XKarl/B291'));
+    });
+
+    // A text's letters are written with four decimals throughout and an X
+    // letter's start is rounded once, so the two may differ in the last digit.
+    it.each([
+      ['!Karl!', 'XKarl'],
+      ['!Anna!', 'XAnna'],
+      ['B313/!Karl!/B291', 'B313/XKarl/B291'],
+    ])('draws every letter of %s where %s draws it', (text, xLetters) => {
+      const drawn = startsOf(text);
+      const expected = startsOf(xLetters);
+      expect(drawn).toHaveLength(expected.length);
+      const apart = drawn.map(([x, y], index) => Math.max(Math.abs(x - expected[index][0]), Math.abs(y - expected[index][1])));
+      expect(Math.max(...apart)).toBeLessThan(0.00011);
+    });
+
+    it('lets a margin of 0 cut from !AVA! what it cuts from XAVA', () => {
+      // An A reaches out of its box at both sides.
+      expect(viewBoxOf('[margin=0]||!AVA!')).toBe(viewBoxOf('[margin=0]||XAVA'));
+      expect(startsOf('[margin=0]||!AVA!')[0][0]).toBeCloseTo(startsOf('[margin=0]||XAVA')[0][0], 3);
+    });
+
+    it('reports the width of the run\'s box as the character\'s width, not the width of its ink', () => {
+      const [text] = new BlissSVGBuilder('!AVA!').groups[0].children;
+      const xLetters = new BlissSVGBuilder('XAVA').groups[0].children;
+      expect(text.width).toBeCloseTo(xLetters[2].x + xLetters[2].width, 10);
+    });
+  });
+
+  describe('when an X run holds a hyphen', () => {
+    // Such a run is one character; every letter of it has a built-in shape.
+    it('draws its first letters where the same X letters without the hyphen are drawn', () => {
+      const without = startsOf('XAnna');
+      const withHyphen = startsOf('XAnna-Karin').slice(0, without.length);
+      // A and a are two outlines each.
+      expect(without).toHaveLength(6);
+      const apart = withHyphen.map(([x], index) => Math.abs(x - without[index][0]));
+      expect(Math.max(...apart)).toBeLessThan(0.00011);
+    });
   });
 });
