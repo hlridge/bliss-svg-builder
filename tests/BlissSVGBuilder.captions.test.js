@@ -65,12 +65,14 @@ describe('BlissSVGBuilder captions', () => {
     it('centres the letters on the word', () => {
       const [first, second] = captionsOf(svgOf('B313{hi}//B291{there}'));
       expect(centreOf(first)).toBeCloseTo(4, 4);
-      expect(centreOf(second)).toBeCloseTo(20, 4);
+      // a caption's outline is rounded where it is kept and again where it is
+      // placed: a written number is within one unit of the fourth decimal
+      expect(Math.abs(centreOf(second) - 20)).toBeLessThan(0.00011);
     });
 
     it('draws the letters at the caption size', () => {
       const [caption] = captionsOf(svgOf('B313{hi}'));
-      expect(caption.ink.maxX - caption.ink.minX).toBeCloseTo(runInk('hi').maxX - runInk('hi').minX, 4);
+      expect(Math.abs((caption.ink.maxX - caption.ink.minX) - (runInk('hi').maxX - runInk('hi').minX))).toBeLessThan(0.00011);
       expect(caption.ink.maxY - caption.ink.minY).toBeCloseTo(runInk('hi').maxY - runInk('hi').minY, 4);
     });
 

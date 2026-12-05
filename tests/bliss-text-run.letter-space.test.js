@@ -15,7 +15,8 @@ import { alphabetData, textOnlyLetterShapes } from '../src/external-font-data/li
  * - A letter spacing added in every gap, scaled with the size; a negative one.
  * - The space as a letter with the font's width.
  * - The run's box: the font's width of the run, less one cut at each end,
- *   and where it starts from the point the outlines are written from.
+ *   and where it starts from the font's origin, which the outlines are
+ *   written from.
  * - `letterGap`, the rule the element tree asks for two letter characters.
  * - The spacing a caption asks for, which gives its fixed gap.
  *
@@ -136,11 +137,11 @@ describe('layoutTextRun letter space', () => {
       expect(box.right - box.left).toBeCloseTo(fontWidth - BOTH_CUTS, 10);
     });
 
-    it('starts the box the cut less 107 font units after the point the first outline is written from', () => {
+    it('starts the box the cut after the font\'s origin, which the first outline is written from', () => {
       const layout = run('Karl');
       expect(layout.pieces[0].x).toBe(0);
-      // The cut is 136 font units; the data keeps both numbers to seven decimals.
-      expect(layout.box.left).toBeCloseTo((136 - 107) / FONT_UNITS, 6);
+      // The cut is 136 font units; the data keeps it to seven decimals.
+      expect(layout.box.left).toBeCloseTo(136 / FONT_UNITS, 6);
     });
 
     it('starts the box as far in, by the size', () => {
@@ -148,12 +149,17 @@ describe('layoutTextRun letter space', () => {
       expect(half.box.left).toBeCloseTo(run('Karl').box.left / 2, 10);
     });
 
-    // pins the outlines to a point of their own: with the box\'s start in its
-    // place, every caption letter would move a last digit when the cut moves
-    it('measures a letter\'s ink from 107 font units after the font\'s origin, not from its box', () => {
+    // pins the outlines to the font\'s origin: written from the box\'s start,
+    // every caption letter would move a last digit whenever the cut moves
+    it('measures a letter\'s ink from the font\'s own origin, not from its box', () => {
       const inFont = pathInkBounds(alphabetData.XH.getPath());
-      expect(run('H').inkLeft).toBeCloseTo(inFont.minX - 107 / FONT_UNITS, 6);
-      expect(run('H').inkRight).toBeCloseTo(inFont.maxX - 107 / FONT_UNITS, 6);
+      expect(run('H').inkLeft).toBe(inFont.minX);
+      expect(run('H').inkRight).toBe(inFont.maxX);
+    });
+
+    it('writes a letter\'s outline from the font\'s own origin', () => {
+      const written = pathInkBounds(run('H').pieces[0].d);
+      expect(written.minX).toBeCloseTo(pathInkBounds(alphabetData.XH.getPath()).minX, 4);
     });
 
     it('ends the box at the end of the last letter\'s own box', () => {

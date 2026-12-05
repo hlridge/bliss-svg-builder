@@ -54,7 +54,9 @@ describe('BlissSVGBuilder caption rooms', () => {
     it('stands the caption over the room, from the picture\'s left edge', () => {
       const [caption] = captionsOf(build(`B313{${LONG}}//B291`));
       expect(caption.minX).toBeCloseTo(0, 4);
-      expect(caption.maxX).toBeCloseTo(widthOf(LONG), 4);
+      // a caption's outline is rounded where it is kept and again where it is
+      // placed: a written number is within one unit of the fourth decimal
+      expect(Math.abs(caption.maxX - widthOf(LONG))).toBeLessThan(0.00011);
     });
 
     it('widens the picture by the extra', () => {
@@ -65,7 +67,7 @@ describe('BlissSVGBuilder caption rooms', () => {
       const builder = build(`B291//B313{${LONG}}`);
       expect(wordXs(builder)[1]).toBeCloseTo(16 + extra / 2, 4);
       expect(viewBoxOf(builder)[2]).toBeCloseTo(25.5 + extra, 4);
-      expect(captionsOf(builder)[0].maxX).toBeCloseTo(24 + extra, 4);
+      expect(Math.abs(captionsOf(builder)[0].maxX - (24 + extra))).toBeLessThan(0.00011);
     });
 
     it('keeps two wide captions next to each other apart', () => {
@@ -149,7 +151,7 @@ describe('BlissSVGBuilder caption rooms', () => {
       const wider = `${LONG} and then some more words`;
       const builder = build(`[caption=${wider}]||B313{${LONG}}`);
       const [word, line] = captionsOf(builder);
-      expect((word.minX + word.maxX) / 2).toBeCloseTo((line.minX + line.maxX) / 2, 4);
+      expect(Math.abs((word.minX + word.maxX) / 2 - (line.minX + line.maxX) / 2)).toBeLessThan(0.00011);
       expect(line.minX).toBeCloseTo(0, 4);
       expect(viewBoxOf(builder)[2]).toBeCloseTo(widthOf(wider) + 1.5, 4);
     });
@@ -170,7 +172,7 @@ describe('BlissSVGBuilder caption rooms', () => {
       const builder = build('[caption=hello]||');
       const [caption] = captionsOf(builder);
       expect(caption.minX).toBeCloseTo(0, 4);
-      expect(caption.maxX).toBeCloseTo(widthOf('hello'), 4);
+      expect(Math.abs(caption.maxX - widthOf('hello'))).toBeLessThan(0.00011);
       expect(viewBoxOf(builder)[2]).toBeCloseTo(widthOf('hello') + 1.5, 4);
     });
   });

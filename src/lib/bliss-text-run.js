@@ -33,13 +33,6 @@ export const letterGap = (kerning = 0, letterSpace = 0, scale = 1) => (letterBox
 // 0.8 from box to box, whatever spacing the texts of the picture have.
 export const CAPTION_LETTER_SPACE = 0.8 - letterBoxCuts;
 
-// The point a built-in letter's outline is written from and its ink measured
-// from: this far right of the font's own origin (107 of 356 font units), at
-// the built-in size. A number of this file, apart from the cut that gives a
-// letter its box: a run placed by its ink, as a caption is, then draws the
-// same numbers to the last digit wherever the cut is put.
-const OUTLINE_ORIGIN = 0.3005618;
-
 // The box drawn for a letter nothing can draw, at the built-in size.
 const BOX_WIDTH = 2;
 const BOX_HEIGHT = 4;
@@ -85,26 +78,30 @@ const ownValue = (object, key) => (object !== undefined && Object.hasOwn(object,
 const pairKerning = (first, second) =>
   ownValue(first.kerningRules, second.char) ?? ownValue(ownValue(textOnlyKerning, first.char), second.char) ?? 0;
 
-// Measured once for each shape: where its ink lies from the point its outline
-// is written from, at the built-in size. Null for the space.
+// Measured once for each shape: where its ink lies from the font's own origin
+// of the letter, at the built-in size. Null for the space.
 const shapeInks = new WeakMap();
 const inkOfShape = (shape) => {
   if (!shapeInks.has(shape)) {
     const box = pathInkBounds(shape.getPath());
-    shapeInks.set(shape, box && { left: box.minX - OUTLINE_ORIGIN, right: box.maxX - OUTLINE_ORIGIN });
+    shapeInks.set(shape, box && { left: box.minX, right: box.maxX });
   }
   return shapeInks.get(shape);
 };
 
-// A letter's outline from the point it is written from, on the baseline, at
-// a scale. Lifted by the same hair as an X letter, so the two draw alike.
+// A letter's outline from the font's own origin of the letter, on the
+// baseline, at a scale. Lifted by the same hair as an X letter, so the two
+// draw alike. The cut that gives a letter its box is kept out of it: the
+// outline is rounded here and again where it is placed, so a cut taken off
+// here would decide the last digit of a run placed by its ink (a caption),
+// which has nothing to do with the cut.
 const shapeOutlines = new WeakMap();
 const outlineOfShape = (shape, scale) => {
   if (!shapeOutlines.has(shape)) shapeOutlines.set(shape, new Map());
   const outlines = shapeOutlines.get(shape);
   if (!outlines.has(scale)) {
     outlines.set(scale, transformPath(
-      shape.getPath(), scale, -OUTLINE_ORIGIN * scale, -(TEXT_BASELINE + LETTER_OUTLINE_LIFT) * scale,
+      shape.getPath(), scale, 0, -(TEXT_BASELINE + LETTER_OUTLINE_LIFT) * scale,
     ));
   }
   return outlines.get(scale);
@@ -112,12 +109,12 @@ const outlineOfShape = (shape, scale) => {
 
 // What is laid out: one entry for each letter, with the room it takes from
 // its own origin (`left` to `right`: its ink, or its whole width where it has
-// none) and its advance (`width`). A built-in letter's box starts `boxLeft`
-// after its origin: the cut, less where its outline is written from.
+// none) and its advance (`width`). A built-in letter's origin is the font's,
+// and its box starts `boxLeft` after it: the cut.
 const builtInItem = (shape, scale) => {
   const ink = inkOfShape(shape);
   const width = shape.width * scale;
-  const boxLeft = (shape.leftSideBearing - OUTLINE_ORIGIN) * scale;
+  const boxLeft = shape.leftSideBearing * scale;
   return ink === null
     ? { shape, boxLeft, left: 0, right: width, width }
     : { shape, boxLeft, left: ink.left * scale, right: ink.right * scale, width, piece: { kind: 'path', d: outlineOfShape(shape, scale) } };
@@ -214,8 +211,8 @@ const deviceLayout = (run, size, measured, descends) => {
  *
  * Everything is in grid units at `size`, along the run from x 0, where the
  * first letter is written from, with the baseline at y 0 and y growing
- * downwards. A built-in letter is written from a fixed point of its own, and
- * its box starts a little after that point (see OUTLINE_ORIGIN).
+ * downwards. A built-in letter is written from the font's own origin, and
+ * its box starts the cut after that.
  *
  * @param {string} text - The run. A tab or a line break is drawn as a space.
  * @param {number} size - The em size in grid units (`TEXT_EM_SIZE` is the
