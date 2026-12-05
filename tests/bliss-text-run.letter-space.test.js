@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { layoutTextRun, letterGap, CAPTION_LETTER_SPACE } from '../src/lib/bliss-text-run.js';
 import { TEXT_EM_SIZE } from '../src/lib/bliss-constants.js';
+import { pathInkBounds } from '../src/lib/bliss-path-bounds.js';
 import { alphabetData, textOnlyLetterShapes } from '../src/external-font-data/liberation-sans-svg-path-data.js';
 
 /**
@@ -13,7 +14,8 @@ import { alphabetData, textOnlyLetterShapes } from '../src/external-font-data/li
  *   less the pair's kerning.
  * - A letter spacing added in every gap, scaled with the size; a negative one.
  * - The space as a letter with the font's width.
- * - The run's box: the font's width of the run, less one cut at each end.
+ * - The run's box: the font's width of the run, less one cut at each end,
+ *   and where it starts from the point the outlines are written from.
  * - `letterGap`, the rule the element tree asks for two letter characters.
  * - The spacing a caption asks for, which gives its fixed gap.
  *
@@ -40,24 +42,35 @@ describe('layoutTextRun letter space', () => {
       expect(run('Karl').letters.map((entry) => entry.letter)).toEqual(['K', 'a', 'r', 'l']);
     });
 
-    it('starts the first letter at 0', () => {
-      expect(run('Karl').letters[0].x).toBe(0);
+    it('starts the first letter where the run\'s box starts', () => {
+      const layout = run('Karl');
+      expect(layout.letters[0].x).toBe(layout.box.left);
     });
 
-    it('starts each letter where its outline is drawn from', () => {
+    it('starts every letter\'s box the same way after where its outline is drawn from', () => {
       const layout = run('Karl');
-      expect(startsOf(layout)).toEqual(layout.pieces.map((piece) => piece.x));
+      const afterOutline = startsOf(layout).map((x, index) => x - layout.pieces[index].x);
+      expect(afterOutline).toEqual([0, 0, 0, 0].map(() => expect.closeTo(layout.box.left, 10)));
+    });
+
+    it('starts a letter drawn as a box where the box is drawn', () => {
+      const layout = run('aΓ');
+      expect(layout.missing).toEqual(['Γ']);
+      expect(layout.letters[1].x).toBe(layout.pieces[1].x);
+      expect(layout.letters[0].advance).toBeCloseTo(layout.letters[1].x - layout.letters[0].x, 10);
     });
 
     it('stands two letters the full font width of the first apart', () => {
       // H is 1479 font units wide, and H holds no kerning rule for H.
-      expect(run('HH').letters[1].x).toBeCloseTo(1479 / FONT_UNITS, 10);
+      const [first, second] = run('HH').letters;
+      expect(second.x - first.x).toBeCloseTo(1479 / FONT_UNITS, 10);
     });
 
     it('takes the pair\'s kerning off the font width', () => {
       const rule = alphabetData.XT.kerningRules.o;
       expect(rule).toBeGreaterThan(0);
-      expect(run('To').letters[1].x).toBeCloseTo(widthOf('T') + BOTH_CUTS - rule, 10);
+      const [first, second] = run('To').letters;
+      expect(second.x - first.x).toBeCloseTo(widthOf('T') + BOTH_CUTS - rule, 10);
     });
 
     it('reports as a letter\'s advance the way to the start of the next', () => {
@@ -110,7 +123,7 @@ describe('layoutTextRun letter space', () => {
       const half = TEXT_EM_SIZE / 2;
       const plain = layoutTextRun('HH', half, {});
       const wide = layoutTextRun('HH', half, {}, 0.5);
-      expect(plain.letters[1].x).toBeCloseTo(1479 / FONT_UNITS / 2, 10);
+      expect(plain.letters[1].x - plain.letters[0].x).toBeCloseTo(1479 / FONT_UNITS / 2, 10);
       expect(wide.letters[1].x - plain.letters[1].x).toBeCloseTo(0.25, 10);
     });
   });
@@ -120,8 +133,27 @@ describe('layoutTextRun letter space', () => {
       // K 1366, a 1139, r 682, l 455 font units; no pair of them is kerned.
       const fontWidth = (1366 + 1139 + 682 + 455) / FONT_UNITS;
       const { box } = run('Karl');
-      expect(box.left).toBe(0);
-      expect(box.right).toBeCloseTo(fontWidth - BOTH_CUTS, 10);
+      expect(box.right - box.left).toBeCloseTo(fontWidth - BOTH_CUTS, 10);
+    });
+
+    it('starts the box the cut less 107 font units after the point the first outline is written from', () => {
+      const layout = run('Karl');
+      expect(layout.pieces[0].x).toBe(0);
+      // The cut is 136 font units; the data keeps both numbers to seven decimals.
+      expect(layout.box.left).toBeCloseTo((136 - 107) / FONT_UNITS, 6);
+    });
+
+    it('starts the box as far in, by the size', () => {
+      const half = layoutTextRun('Karl', TEXT_EM_SIZE / 2, {});
+      expect(half.box.left).toBeCloseTo(run('Karl').box.left / 2, 10);
+    });
+
+    // pins the outlines to a point of their own: with the box\'s start in its
+    // place, every caption letter would move a last digit when the cut moves
+    it('measures a letter\'s ink from 107 font units after the font\'s origin, not from its box', () => {
+      const inFont = pathInkBounds(alphabetData.XH.getPath());
+      expect(run('H').inkLeft).toBeCloseTo(inFont.minX - 107 / FONT_UNITS, 6);
+      expect(run('H').inkRight).toBeCloseTo(inFont.maxX - 107 / FONT_UNITS, 6);
     });
 
     it('ends the box at the end of the last letter\'s own box', () => {
@@ -134,7 +166,8 @@ describe('layoutTextRun letter space', () => {
     });
 
     it('counts a space at the end by its box', () => {
-      expect(run('a ').box.right).toBeCloseTo(widthOf('a') + BOTH_CUTS + widthOf(' '), 10);
+      const { box } = run('a ');
+      expect(box.right - box.left).toBeCloseTo(widthOf('a') + BOTH_CUTS + widthOf(' '), 10);
     });
 
     it('answers an empty box for an empty run', () => {

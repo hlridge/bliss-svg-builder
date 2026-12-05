@@ -219,7 +219,7 @@ describe('BlissSVGBuilder ink areas', () => {
 
   describe('when the lines are a filled letter or text', () => {
     it('fills a letter in the paint and outlines it by 0.8', () => {
-      expect(LETTER_A).toMatch(/^<path stroke="none" fill="#000000" d="M0\.8628,16\.0301/);
+      expect(LETTER_A).toMatch(/^<path stroke="none" fill="#000000" d="M0\.7813,16\.0301/);
       expect(contentOf(build('[background-area=ink;background=yellow]Xa').svgCode))
         .toBe(`${inkArea('yellow', 1.3, letterA('stroke-width="0.8" fill="yellow"'))}${LETTER_A}`);
     });

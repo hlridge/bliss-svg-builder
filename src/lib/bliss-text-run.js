@@ -33,6 +33,13 @@ export const letterGap = (kerning = 0, letterSpace = 0, scale = 1) => (letterBox
 // 0.8 from box to box, whatever spacing the texts of the picture have.
 export const CAPTION_LETTER_SPACE = 0.8 - letterBoxCuts;
 
+// The point a built-in letter's outline is written from and its ink measured
+// from: this far right of the font's own origin (107 of 356 font units), at
+// the built-in size. A number of this file, apart from the cut that gives a
+// letter its box: a run placed by its ink, as a caption is, then draws the
+// same numbers to the last digit wherever the cut is put.
+const OUTLINE_ORIGIN = 0.3005618;
+
 // The box drawn for a letter nothing can draw, at the built-in size.
 const BOX_WIDTH = 2;
 const BOX_HEIGHT = 4;
@@ -78,26 +85,26 @@ const ownValue = (object, key) => (object !== undefined && Object.hasOwn(object,
 const pairKerning = (first, second) =>
   ownValue(first.kerningRules, second.char) ?? ownValue(ownValue(textOnlyKerning, first.char), second.char) ?? 0;
 
-// Measured once for each shape: where its ink lies from the letter's own
-// origin, at the built-in size. Null for the space.
+// Measured once for each shape: where its ink lies from the point its outline
+// is written from, at the built-in size. Null for the space.
 const shapeInks = new WeakMap();
 const inkOfShape = (shape) => {
   if (!shapeInks.has(shape)) {
     const box = pathInkBounds(shape.getPath());
-    shapeInks.set(shape, box && { left: box.minX - shape.leftSideBearing, right: box.maxX - shape.leftSideBearing });
+    shapeInks.set(shape, box && { left: box.minX - OUTLINE_ORIGIN, right: box.maxX - OUTLINE_ORIGIN });
   }
   return shapeInks.get(shape);
 };
 
-// A letter's outline from its own origin on the baseline, at a scale. Lifted
-// by the same hair as an X letter, so the two draw alike.
+// A letter's outline from the point it is written from, on the baseline, at
+// a scale. Lifted by the same hair as an X letter, so the two draw alike.
 const shapeOutlines = new WeakMap();
 const outlineOfShape = (shape, scale) => {
   if (!shapeOutlines.has(shape)) shapeOutlines.set(shape, new Map());
   const outlines = shapeOutlines.get(shape);
   if (!outlines.has(scale)) {
     outlines.set(scale, transformPath(
-      shape.getPath(), scale, -shape.leftSideBearing * scale, -(TEXT_BASELINE + LETTER_OUTLINE_LIFT) * scale,
+      shape.getPath(), scale, -OUTLINE_ORIGIN * scale, -(TEXT_BASELINE + LETTER_OUTLINE_LIFT) * scale,
     ));
   }
   return outlines.get(scale);
@@ -105,13 +112,15 @@ const outlineOfShape = (shape, scale) => {
 
 // What is laid out: one entry for each letter, with the room it takes from
 // its own origin (`left` to `right`: its ink, or its whole width where it has
-// none) and its advance (`width`).
+// none) and its advance (`width`). A built-in letter's box starts `boxLeft`
+// after its origin: the cut, less where its outline is written from.
 const builtInItem = (shape, scale) => {
   const ink = inkOfShape(shape);
   const width = shape.width * scale;
+  const boxLeft = (shape.leftSideBearing - OUTLINE_ORIGIN) * scale;
   return ink === null
-    ? { shape, left: 0, right: width, width }
-    : { shape, left: ink.left * scale, right: ink.right * scale, width, piece: { kind: 'path', d: outlineOfShape(shape, scale) } };
+    ? { shape, boxLeft, left: 0, right: width, width }
+    : { shape, boxLeft, left: ink.left * scale, right: ink.right * scale, width, piece: { kind: 'path', d: outlineOfShape(shape, scale) } };
 };
 
 const drawnItem = ({ path, advance }) => {
@@ -126,7 +135,9 @@ const boxItem = (scale) => ({
   piece: { kind: 'box', width: BOX_WIDTH * scale, height: BOX_HEIGHT * scale },
 });
 
-// Two built-in letters stand by the rule of letterGap, box to box. Next to a
+// Two built-in letters stand by the rule of letterGap, box to box: their
+// boxes start the same way after their origins, so origin to origin is the
+// same step. Next to a
 // box or a drawer's piece the same room is left from ink to ink: a font's
 // advance and this letter spacing cannot be mixed, ink can.
 const place = (items, scale, letterSpace) => {
@@ -143,10 +154,15 @@ const place = (items, scale, letterSpace) => {
   }
 };
 
+// Where a letter's box starts along the run: at its origin, but for a
+// built-in letter.
+const boxStart = (item) => item.x + (item.boxLeft ?? 0);
+
 // The box of a run of built-in letters is the font's width of the run less
 // one cut at each end: from where its first letter's box starts to where its
 // last one's ends. A run with anything else in it stands by its ink.
 const layoutOf = (items, letters, descends, missing) => {
+  const last = items[items.length - 1];
   const advance = items.length === 0 ? 0 : items[items.length - 1].x + items[items.length - 1].width;
   const inkLeft = items.length === 0 ? 0 : Math.min(...items.map((item) => item.x + item.left));
   const inkRight = items.length === 0 ? 0 : Math.max(...items.map((item) => item.x + item.right));
@@ -154,10 +170,12 @@ const layoutOf = (items, letters, descends, missing) => {
     pieces: items.filter((item) => item.piece).map((item) => ({ ...item.piece, x: item.x })),
     letters: letters.map((letter, index) => ({
       letter: letter === NO_BREAK_SPACE ? ' ' : letter,
-      x: items[index].x,
-      advance: index + 1 < items.length ? items[index + 1].x - items[index].x : items[index].width,
+      x: boxStart(items[index]),
+      advance: index + 1 < items.length ? boxStart(items[index + 1]) - boxStart(items[index]) : items[index].width,
     })),
-    box: items.every((item) => item.shape) ? { left: 0, right: advance } : { left: inkLeft, right: inkRight },
+    box: items.length > 0 && items.every((item) => item.shape)
+      ? { left: boxStart(items[0]), right: boxStart(last) + last.width }
+      : { left: inkLeft, right: inkRight },
     advance,
     inkLeft,
     inkRight,
@@ -194,8 +212,10 @@ const deviceLayout = (run, size, measured, descends) => {
  * drawer for the whole run; the device's own font, measured; then letter by
  * letter, each with its built-in shape, else the drawer's, else an empty box.
  *
- * Everything is in grid units at `size`, along the run from x 0, with the
- * baseline at y 0 and y growing downwards.
+ * Everything is in grid units at `size`, along the run from x 0, where the
+ * first letter is written from, with the baseline at y 0 and y growing
+ * downwards. A built-in letter is written from a fixed point of its own, and
+ * its box starts a little after that point (see OUTLINE_ORIGIN).
  *
  * @param {string} text - The run. A tab or a line break is drawn as a space.
  * @param {number} size - The em size in grid units (`TEXT_EM_SIZE` is the
@@ -228,7 +248,8 @@ const deviceLayout = (run, size, measured, descends) => {
  *   own box's width for the last); empty for a run a drawer or the device's
  *   font draws whole. `box`: what a neighbour of the run stands by: for a
  *   run of built-in letters the font's width of the run less one cut at each
- *   end, for any other run its ink edges. `inkLeft` and `inkRight`: the edges of what is drawn, a
+ *   end (it starts where the first letter's box does, which is not x 0), for
+ *   any other run its ink edges. `inkLeft` and `inkRight`: the edges of what is drawn, a
  *   space at either end counted by its width. `descends`: whether a letter
  *   reaches under the baseline, from the built-in data alone (a letter with
  *   no built-in shape counts as descending), so the answer is the same

@@ -11,18 +11,22 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-// Somewhat arbitrary numbers. Need to be somewhat adjusted to align with normal font letter spacing...
-const defaultLeftSideBearing = 107;
-const defaultRightSideBearing = 165;
+// What is cut from each end of a letter's font width to give its box, in font
+// units. A Bliss shape is measured on the centres of its lines and a letter by
+// the room its font gives it, so a letter standing by its full font width
+// would be that room farther from a symbol than a symbol is. The cut is the
+// same at both ends: a letter is as far from a symbol before it as from one
+// after it. It is the same for every letter too, so each keeps the room the
+// font gives it over its neighbours (an A stands nearer than an H).
+const letterBoxCut = 136;
 const fontUnitToGridUnitDivisor = 356;
 
-// What is cut from a letter's font width, both ends together, in grid units: the
-// room the font itself leaves between the boxes of two letters that follow
-// each other.
-const letterBoxCuts = (defaultLeftSideBearing + defaultRightSideBearing) / fontUnitToGridUnitDivisor;
+// Both cuts together, in grid units: the room the font itself leaves between
+// the boxes of two letters that follow each other.
+const letterBoxCuts = (2 * letterBoxCut) / fontUnitToGridUnitDivisor;
 
 function getGridUnitWidth(width) {
-  return (width - defaultLeftSideBearing - defaultRightSideBearing) / fontUnitToGridUnitDivisor;
+  return (width - 2 * letterBoxCut) / fontUnitToGridUnitDivisor;
 }
 
 function getGridUnitKerningRule(kerning) {
@@ -1841,8 +1845,8 @@ const alphabetData = {
 
 for (const letter of Object.values(alphabetData)) {
   letter.specialRule = "external glyph";
-  letter.leftSideBearing = parseFloat((defaultLeftSideBearing / fontUnitToGridUnitDivisor).toFixed(7));
-  letter.rightSideBearing = parseFloat((defaultRightSideBearing / fontUnitToGridUnitDivisor).toFixed(7));
+  letter.leftSideBearing = parseFloat((letterBoxCut / fontUnitToGridUnitDivisor).toFixed(7));
+  letter.rightSideBearing = parseFloat((letterBoxCut / fontUnitToGridUnitDivisor).toFixed(7));
 }
 
 // Shapes for the printable ASCII characters that have no X code: the space, the digits
@@ -2130,8 +2134,8 @@ const textOnlyLetterShapes = {
 
 for (const letter of Object.values(textOnlyLetterShapes)) {
   letter.specialRule = "external glyph";
-  letter.leftSideBearing = parseFloat((defaultLeftSideBearing / fontUnitToGridUnitDivisor).toFixed(7));
-  letter.rightSideBearing = parseFloat((defaultRightSideBearing / fontUnitToGridUnitDivisor).toFixed(7));
+  letter.leftSideBearing = parseFloat((letterBoxCut / fontUnitToGridUnitDivisor).toFixed(7));
+  letter.rightSideBearing = parseFloat((letterBoxCut / fontUnitToGridUnitDivisor).toFixed(7));
 }
 
 // Kerning for a letter of alphabetData followed by a text-only character, keyed by the
