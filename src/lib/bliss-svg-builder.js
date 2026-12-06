@@ -6,14 +6,14 @@
 
 import { blissElementDefinitions, builtInCodes, isSpaceGlyph, protectedCodes } from "./bliss-element-definitions.js";
 import { BlissElement } from "./bliss-element.js";
-import { BlissParser, withContentSetAside, COORD_SUFFIX_PATTERN, X_RUN_BODY, MAX_INPUT_LENGTH, classifyXCode, giveLetterData, layoutDefinitionOf, processXCodes, slotCodeOf, extractPositionFromOptions, normalizePositionFields, pullsInWordSpace, resolveKerning, kerningOptionEntries, withoutInputWhitespace } from "./bliss-parser.js";
+import { BlissParser, withContentSetAside, COORD_SUFFIX_PATTERN, X_RUN_BODY, MAX_INPUT_LENGTH, classifyXCode, giveLetterData, layoutDefinitionOf, processXCodes, slotCodeOf, extractPositionFromOptions, normalizePositionFields, pullsInWordSpace, refuseTextAsWord, resolveKerning, kerningOptionEntries, textIsWordInPart, withoutFirstLetterOptions, withoutInputWhitespace } from "./bliss-parser.js";
 import { TEXT_STAND_IN, characterCountOfText, closesWithCaption, fitsShortForm, judgedCodeString, textsOf, withoutReservedMarks } from "./bliss-text-scanner.js";
-import { TEXT_PART_CODE, TEXT_EM_SIZE, LINE_BREAK_PATTERN, CAPTION_OPTION_KEYS, CAPTION_DEFAULT_SIZE, BOOLEAN_OPTION_KEYS, INTERNAL_OPTIONS, KERNING_OPTION_KEYS, PUBLICATION_MAP, KNOWN_OPTION_KEYS, GLOBAL_ONLY_OPTION_KEYS, TRANSIENT_REFUSED_OPTION_KEYS, transientRefusalMessage, isDocumentDefiningAttribute, isLibraryOwnedRootAttribute, isImageAttribute, ANCHOR_ATTRIBUTE_NAMES, BAND_HEIGHT, DEFAULT_STROKE_WIDTH, admitOptions, canonicalOptionKey, optionNameIsAlreadyRefused, layerKeyNameRefusal, reservedAttributeMessage, unsafeAttributeNameMessage, programmaticOptionKey, deleteOptionByName, removeElementOption, optionsWithFirstCaption, GEOMETRY_OPTION_KEYS, SIZE_OPTION_KEYS, COMPUTED_GEOMETRY_INPUTS, ELEMENT_CLASSES, BACKGROUND_AREA_ELEMENTS, CURATED_ATTRIBUTE_SOURCES, CONTAINER_SHADOWED_ATTRIBUTES, targetOfClass, judgeNumericOptionValue, judgeTextOptionValue, judgeKeywordOptionValue, bareElementKeyRefusal, KEYWORD_OPTION_VALUES, textOfValue, escapeHtml, isSafeAttributeName, camelToKebab, isNamedOptionKey, INTERNAL_ONLY_SPELLINGS, isLayerAttributeKey, isElementLayerKey, parseLayerAttributeKey, generateKey, LIB_VERSION, WARNING_CODES, serializeOptionValue, peelCharacterBrackets, WRITTEN_COORDINATE_PATTERN, writtenWidth } from "./bliss-constants.js";
+import { TEXT_PART_CODE, writtenNumber, TEXT_EM_SIZE, LINE_BREAK_PATTERN, CAPTION_OPTION_KEYS, CAPTION_DEFAULT_SIZE, BOOLEAN_OPTION_KEYS, INTERNAL_OPTIONS, KERNING_OPTION_KEYS, PUBLICATION_MAP, KNOWN_OPTION_KEYS, GLOBAL_ONLY_OPTION_KEYS, TRANSIENT_REFUSED_OPTION_KEYS, transientRefusalMessage, isDocumentDefiningAttribute, isLibraryOwnedRootAttribute, isImageAttribute, ANCHOR_ATTRIBUTE_NAMES, BAND_HEIGHT, DEFAULT_STROKE_WIDTH, admitOptions, canonicalOptionKey, optionNameIsAlreadyRefused, layerKeyNameRefusal, reservedAttributeMessage, unsafeAttributeNameMessage, programmaticOptionKey, deleteOptionByName, removeElementOption, optionsWithFirstCaption, GEOMETRY_OPTION_KEYS, SIZE_OPTION_KEYS, COMPUTED_GEOMETRY_INPUTS, ELEMENT_CLASSES, BACKGROUND_AREA_ELEMENTS, CURATED_ATTRIBUTE_SOURCES, CONTAINER_SHADOWED_ATTRIBUTES, targetOfClass, judgeNumericOptionValue, judgeTextOptionValue, judgeKeywordOptionValue, bareElementKeyRefusal, KEYWORD_OPTION_VALUES, textOfValue, escapeHtml, isSafeAttributeName, camelToKebab, isNamedOptionKey, INTERNAL_ONLY_SPELLINGS, isLayerAttributeKey, isElementLayerKey, parseLayerAttributeKey, generateKey, LIB_VERSION, WARNING_CODES, serializeOptionValue, peelCharacterBrackets, WRITTEN_COORDINATE_PATTERN, writtenWidth } from "./bliss-constants.js";
 import { ElementHandle, assertCodeArg, assertKeyArgs, assertOptsArg } from "./element-handle.js";
 import { filterToIndicators, getBareCode, lookupEffectiveDefinition, mergeWordIndicatorsOntoHead, resolveEffectiveDefinition, resolveWordIndicatorOverlay, SINGLE_CODE_TOKEN, wordIndicatorNode } from "./indicator-utils.js";
 import { resolveHeadIndex, headScanCode } from "./bliss-head-glyph-exclusions.js";
 import { translateFilters, filterReach, numberFilters, fillFilterIds } from "./bliss-filters.js";
-import { guardedTextDrawer, layoutTextRun, lettersOf, textRunPaths, textRunDeviceText, withoutEndSpaces, CAPTION_LETTER_SPACE } from "./bliss-text-run.js";
+import { builtInLettersOf, guardedTextDrawer, layoutTextRun, lettersOf, textRunPaths, textRunDeviceText, withoutEndSpaces, CAPTION_LETTER_SPACE } from "./bliss-text-run.js";
 import { deviceRunMeasurer } from "./bliss-text-measure.js";
 import { placeCaptions } from "./bliss-caption-layout.js";
 
@@ -399,16 +399,13 @@ const readComposition = (input, warn) => {
       }
     }
     // A part that holds a text and names no code is an inline text. Its text
-    // must be one a string can write between its marks, where a string can
-    // write one: that is the only spelling an inline text has, so every save
-    // can write what was read here.
+    // must be one a string can write between its marks: that is the only
+    // spelling an inline text has, so every save can write what was read
+    // here. Which part it may stand in is judged with the parts, as a string's
+    // is (#lettersOfTextCharacter).
     if (level === 'part' && Object.hasOwn(copy, 'text') && copy.codeName === undefined) {
       if (typeof copy.text !== 'string' || !fitsShortForm('text', copy.text)) {
         refuse(path, 'holds a text that cannot be written between "!" marks (an empty one, one that is not a string, or one where a "!" is followed by "/", ";", "^", ":" or "{"), so its character is left out');
-        return LEFT_OUT;
-      }
-      if (!path.endsWith('.parts[0]') || path.split('.parts[').length !== 2) {
-        refuse(path, 'holds a text and is not the first part of its character, the one place a text can be written, so its character is left out');
         return LEFT_OUT;
       }
     }
@@ -3741,6 +3738,69 @@ class BlissSVGBuilder {
       for (const glyph of group.glyphs) {
         if (glyph.parts) BlissSVGBuilder.#normalizePartCodes(glyph.parts);
       }
+      group.glyphs = group.glyphs.flatMap((glyph) => BlissSVGBuilder.#lettersOfTextCharacter(glyph));
+    }
+  }
+
+  // A character of a composition object, with its inline texts read as a
+  // string reads them. One whose only part is a whole text of several
+  // built-in letters (what a build that kept a text in one character saved)
+  // is the characters a string makes of that text, one for each letter: the
+  // first is the character as it stands, holding the first letter, and each
+  // later one takes its options less what names or places one thing, on the
+  // character and on the part. An x stays on the first letter and a y goes
+  // on every letter, so the block moves; a head designation goes on the last
+  // letter. Any other character is returned as it stands, with each text
+  // that is a word where it stands in a part refused as a written one is. A
+  // character that names a code is no text written alone, so its text is a
+  // part of what the code draws, and is judged as one.
+  static #lettersOfTextCharacter(glyph) {
+    const parts = glyph.parts ?? [];
+    const [part] = parts;
+    const standsAlone = parts.length === 1 && part.codeName === TEXT_PART_CODE
+      && glyph.codeName === undefined && glyph.glyphCode === undefined;
+    const letters = standsAlone ? builtInLettersOf(part.text) : null;
+    if (letters === null || letters.length < 2) {
+      BlissSVGBuilder.#refuseWordTexts(parts, 0);
+      return [glyph];
+    }
+    // What a later letter takes of the character or of its part: the options
+    // that go on every letter, and the y its position reads as, an option
+    // over the field as where the position is read. The y is handed over as
+    // the number it reads as and nothing else of it, so what a position
+    // reports is reported for the first letter alone.
+    const laterOf = (node) => {
+      const later = {};
+      const { y: _written, ...options } = withoutFirstLetterOptions(node.options) ?? {};
+      if (Object.keys(options).length > 0) later.options = options;
+      const transient = withoutFirstLetterOptions(node.transientOptions);
+      if (transient && Object.keys(transient).length > 0) later.transientOptions = transient;
+      const y = [node.options?.y, node.y].map(writtenNumber).find(Number.isFinite);
+      if (y !== undefined) later.y = y;
+      return later;
+    };
+    const head = glyph.isHeadGlyph;
+    delete glyph.isHeadGlyph;
+    const characters = letters.map((letter, index) => {
+      if (index === 0) {
+        part.text = letter;
+        return glyph;
+      }
+      return { ...laterOf(glyph), parts: [{ codeName: TEXT_PART_CODE, text: letter, ...laterOf(part) }] };
+    });
+    if (head !== undefined) characters.at(-1).isHeadGlyph = head;
+    return characters;
+  }
+
+  // Each inline text among `parts` that is a word where it stands, refused:
+  // only the part that leads a character can hold a text of several letters,
+  // and only one a font draws as one run.
+  static #refuseWordTexts(parts, depth) {
+    for (const [index, part] of parts.entries()) {
+      if (part.codeName === TEXT_PART_CODE && textIsWordInPart(part.text, index === 0 && depth === 0)) {
+        refuseTextAsWord(part);
+      }
+      if (part.parts) BlissSVGBuilder.#refuseWordTexts(part.parts, depth + 1);
     }
   }
 
@@ -4177,6 +4237,15 @@ class BlissSVGBuilder {
     const losesIndicator = (part) => part.isIndicator === true
       && blissElementDefinitions[part.codeName]?.isIndicator !== true;
 
+    // A part's options as the `[opts]>` written before it, less the look a
+    // code the string can only name draws with by its own name; empty where
+    // nothing is left to write.
+    const partBracketOf = (part, parts) => {
+      const bracket = serializeOptions(
+        BlissSVGBuilder.#withoutLook(part.options, part.options && lookOf(part, parts)));
+      return bracket ? `${bracket}>` : '';
+    };
+
     // The `;;` codes of the word being written, where they are written
     // otherwise than stored: spelled out, or moved by placing its head's parts
     // (#writtenParts). Set while the head is serialized.
@@ -4213,12 +4282,7 @@ class BlissSVGBuilder {
         // and the composition have no coordinate spelling of their own, so a
         // position at those levels stays a bracket.)
         str += BlissSVGBuilder.#positionSuffix(part.x, part.y);
-        // Prefix part-level options with [opts]> syntax, less the look a code
-        // the string can only name draws with by its own name
-        const optPrefix = serializeOptions(
-          BlissSVGBuilder.#withoutLook(part.options, part.options && lookOf(part, parts)));
-        if (optPrefix) str = `${optPrefix}>${str}`;
-        return str;
+        return partBracketOf(part, parts) + str;
       })
         // Drop empty entries (invalid parts dropped by the codeName guard above,
         // or an inner decomposition that emitted nothing) so no dangling `;`
@@ -4330,9 +4394,108 @@ class BlissSVGBuilder {
       // A character with no token of its own (an empty one) is written `[]`
       // after its kerning markers, so a reload hands the kerning back to the
       // slot rather than to the character after it.
-      result.push(optPrefix + code || (glyphHoldsKerning(glyph) ? '[]' : ''));
+      const token = optPrefix + code || (glyphHoldsKerning(glyph) ? '[]' : '');
+      result.push(token);
+      const letter = writtenLetterOf(glyph, token);
+      if (letter) letterTokens.set(result, letter);
       return result;
     }
+
+    // What the token of a letter character says where neighbouring letters
+    // are written as one text, by the segments the character was written as.
+    const letterTokens = new WeakMap();
+
+    // A character that is one text and nothing more, written as that text:
+    // the token, what it writes before and after the text, and whether it
+    // can stand in a text of several letters. Written once before such a
+    // text, a bracket and a position give each later letter everything but
+    // what names or places one thing, so a letter stands in one only where
+    // its own token writes nothing of that kind. A character written any
+    // other way (by a name a save keeps, with a part placed where it was
+    // drawn) is no letter here, and is written apart. Whether the text is
+    // one letter is not asked here: a run is written as one text only where
+    // it reads back as the texts it was joined from (readsBackAs).
+    function writtenLetterOf(glyph, token) {
+      const part = glyph.parts?.length === 1 ? glyph.parts[0] : undefined;
+      if (part?.codeName !== TEXT_PART_CODE) return null;
+      const writtenAround = (character, textPart, x) => ({
+        before: serializeOptionsWithPosition(character, GLYPH_INTERNAL_KEYS) + partBracketOf(textPart, glyph.parts),
+        after: BlissSVGBuilder.#positionSuffix(x, textPart.y),
+      });
+      const own = writtenAround(glyph, part, part.x);
+      if (token !== `${own.before}!${part.text}!${own.after}`) return null;
+      const repeated = writtenAround(
+        { y: glyph.y, options: withoutFirstLetterOptions(glyph.options) },
+        { ...part, options: withoutFirstLetterOptions(part.options) },
+        undefined,
+      );
+      return { token, text: part.text, ...own, joins: repeated.before === own.before && repeated.after === own.after };
+    }
+
+    // Whether `letters` written as one text read back as exactly those
+    // letters: the text closes where it is meant to, no two of them join
+    // into one letter, and each has a built-in shape. Both lists spell the
+    // same text, so the first is the second where each letter read is the
+    // one written in its place.
+    const readsBackAs = (letters) => {
+      const text = letters.join('');
+      const read = fitsShortForm('text', text) ? builtInLettersOf(text) : null;
+      return read !== null && read.every((letter, index) => letter === letters[index]);
+    };
+
+    // The texts a run of letters is written as: one wherever it reads back
+    // as those letters, else the longest stretches that do, taken in order.
+    const textsOfLetters = (letters) => {
+      if (readsBackAs(letters)) return [letters];
+      const stretches = [];
+      for (const letter of letters) {
+        const stretch = stretches.at(-1);
+        if (stretch && readsBackAs([...stretch, letter])) stretch.push(letter);
+        else stretches.push([letter]);
+      }
+      return stretches;
+    };
+
+    // The segments of a word's characters with neighbouring letters written
+    // as one text. A run takes the letters that write the same bracket and
+    // position, neither holding what stays on a first letter. A letter with
+    // a kerning marker can only start a run, since the marker is written
+    // before the text, and the head can only end one, since its mark is
+    // written after it. A character that writes nothing stands between no
+    // two letters.
+    const withLettersJoined = (glyphArrays) => {
+      const segments = [];
+      let run = null;
+      const endRun = (mark = '') => {
+        if (!run) return;
+        const texts = textsOfLetters(run.letters).map((letters) => `${run.before}!${letters.join('')}!${run.after}`);
+        texts[texts.length - 1] += mark;
+        segments.push(...texts);
+        run = null;
+      };
+      for (const glyphSegments of glyphArrays) {
+        const written = glyphSegments.filter(Boolean);
+        if (written.length === 0) continue;
+        const letter = letterTokens.get(glyphSegments);
+        if (!letter?.joins) {
+          endRun();
+          segments.push(...written);
+          continue;
+        }
+        // Only the head mark is ever added to a token once it is written.
+        const isHead = glyphSegments.at(-1) !== letter.token;
+        const markers = written.slice(0, -1);
+        if (run && (markers.length > 0 || run.before !== letter.before || run.after !== letter.after)) endRun();
+        if (!run) {
+          segments.push(...markers);
+          run = { before: letter.before, after: letter.after, letters: [] };
+        }
+        run.letters.push(letter.text);
+        if (isHead) endRun('^');
+      }
+      endRun();
+      return segments;
+    };
 
     // Check if a group is a space (TSP or QSP). ZSA is content: it serializes as
     // its own code, not a slash, so a standalone ZSA round-trips faithfully.
@@ -4422,8 +4585,9 @@ class BlissSVGBuilder {
       };
     };
     // Assembled after any head marker is stamped on, so a marked letter fails
-    // the collapse grammar and keeps its run explicit.
-    const assemble = (glyphArrays) => collapseExternalLetterRuns(glyphArrays.flat().filter(Boolean)).join('/');
+    // the collapse grammar and keeps its run explicit, and a marked letter
+    // of a text ends the text it is written in.
+    const assemble = (glyphArrays) => collapseExternalLetterRuns(withLettersJoined(glyphArrays)).join('/');
     const markHead = (glyphArrays, head) => {
       const segments = glyphArrays[head];
       if (segments.at(-1)) segments[segments.length - 1] += '^';

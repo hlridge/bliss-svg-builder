@@ -124,8 +124,9 @@ const BRACKET_TOKEN_AT_START = /^\[(PLACEHOLDER_\d+)\]/;
 
 // An options bag without what stays on the first letter of a text (see
 // isFirstLetterOption): what each later letter takes of a bracket written
-// once before the text.
-const withoutFirstLetterOptions = (options) =>
+// once before the text. Exported so a text read from a composition object
+// gives its later letters what a written one gives them.
+export const withoutFirstLetterOptions = (options) =>
   options && Object.fromEntries(Object.entries(options).filter(([key]) => !isFirstLetterOption(key)));
 // An axis the grammar reads but no position can be (B291:1e400) is handed
 // over as written, so the position gate refuses it quoting what the author
@@ -617,6 +618,23 @@ export function giveLetterData(glyph, holdsText = (part) => part.codeName === TE
   Object.assign(glyph, letterLayoutOf(first.text));
 }
 
+// Whether an inline text is a word where it stands as a part. A part is ink
+// inside one character and a text of several letters is a word, so it is one
+// wherever it does not lead its character, and where it leads one too when
+// its letters all have a built-in shape: only a run a font draws is one
+// character. Exported with the refusal below so a part read from a
+// composition object is judged as a written one is.
+export const textIsWordInPart = (text, leadsCharacter) =>
+  lettersOf(text).length > 1 && (characterCountOfText(text) > 1 || !leadsCharacter);
+
+// Marks a text part as the word it is, which no part can hold; quoted as
+// the text is written.
+export function refuseTextAsWord(part) {
+  part.error = `Multi-character text "${part.text}" is a word and cannot be composed with ;`;
+  part.errorCode = WARNING_CODES.WORD_AS_PART;
+  part.errorSource = '!' + part.text + '!';
+}
+
 // The layout data of a character whose first part is the inline text `text`.
 function letterLayoutOf(text) {
   if (builtInLettersOf(text)?.length !== 1) return { isExternalGlyph: true };
@@ -1013,11 +1031,7 @@ export class BlissParser {
     const part = { codeName: TEXT_PART_CODE, text: textOf(number) };
     x !== undefined && (part.x = axisValue(x));
     y !== undefined && (part.y = axisValue(y));
-    if (asWord(part.text)) {
-      part.error = `Multi-character text "${part.text}" is a word and cannot be composed with ;`;
-      part.errorCode = WARNING_CODES.WORD_AS_PART;
-      part.errorSource = '!' + part.text + '!';
-    }
+    if (asWord(part.text)) refuseTextAsWord(part);
     return part;
   }
 
@@ -3153,8 +3167,7 @@ export class BlissParser {
       if (isText) {
         part = BlissParser.#readTextPart(twoPartPartString, {
           textOf, restore,
-          asWord: (text) => lettersOf(text).length > 1
-            && (characterCountOfText(text) > 1 || rawIndex > 0 || !ledByInput || depth > 0),
+          asWord: (text) => textIsWordInPart(text, rawIndex === 0 && ledByInput && depth === 0),
         });
         if (head !== '') {
           const bracket = restore(head.slice(0, -1));

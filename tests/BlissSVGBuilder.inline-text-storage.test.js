@@ -3,25 +3,29 @@ import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
 import { TEXT_PART_CODE } from '../src/lib/bliss-constants.js';
 
 /**
- * Pins how an inline text is kept: one character whose one part holds the
- * text, under a code name the library keeps to itself and never shows.
+ * Pins how an inline text is kept: one character for each letter, whose one
+ * part holds the letter under a code name the library keeps to itself and
+ * never shows.
  *
  * Covers:
- * - A composition object with a text part: read without a warning, saved as
- *   `!text!` in both saves and as `{ text }` in `toJSON()`.
+ * - A composition object with a whole text in one part: read without a
+ *   warning as one character a letter, saved as `!text!` in both saves and
+ *   as `{ text }` a letter in `toJSON()`.
  * - The same text written in a string: one stored form for both routes.
- * - What an element reports for a text part: empty `codeName` and `char`, an
- *   external glyph, `isText` on the character and on no other element, no
- *   width yet.
+ * - What an element reports for a text part: empty `codeName`, the letter as
+ *   the character's `char`, an external glyph, `isText` on the character and
+ *   on no other element.
  * - The reserved code name absent from every save, the picture and the
  *   snapshot, also after `splitAt`, `mergeWithNext` and `replaceGlyph`.
  * - A text with no spelling (`!...!` has no second form) handed over in an
- *   object, and a text that is not the first part of its character: the
- *   character is left out and reported.
+ *   object: the character is left out and reported. One letter in a later
+ *   part or inside a part: read as the part it is.
  * - The reserved code name is no definition: `isDefined`, `getDefinition`
  *   and `listDefinitions` do not know it.
  *
  * Does NOT cover:
+ * - How letters are joined in a save and read back from an object, see
+ *   `BlissSVGBuilder.text-letter-saves.test.js`.
  * - Where a text opens and closes in a string, see
  *   `bliss-text-scanner.rules.test.js`; what the parser makes of it, see
  *   `BlissParser.inline-text.test.js`.
@@ -58,8 +62,10 @@ describe('BlissSVGBuilder inline text storage', () => {
       expect(new BlissSVGBuilder(karlAlone()).toString()).toBe('!Karl!');
     });
 
-    it('writes it to JSON as the text alone', () => {
-      expect(new BlissSVGBuilder(manNamedKarl()).toJSON().groups[0].glyphs[1]).toEqual({ parts: [{ text: 'Karl' }] });
+    it('writes it to JSON as one character a letter, each the text alone', () => {
+      expect(new BlissSVGBuilder(manNamedKarl()).toJSON().groups[0].glyphs.slice(1)).toEqual([
+        { parts: [{ text: 'K' }] }, { parts: [{ text: 'a' }] }, { parts: [{ text: 'r' }] }, { parts: [{ text: 'l' }] },
+      ]);
     });
 
     it('reads its own JSON back to the same JSON', () => {
@@ -67,12 +73,21 @@ describe('BlissSVGBuilder inline text storage', () => {
       expect(new BlissSVGBuilder(json).toJSON()).toEqual(json);
     });
 
-    it('keeps a position, an option and a further part on the text character', () => {
+    it('refuses a text of several letters that a further part follows, and keeps what was written', () => {
+      // a text of several letters is a word, and a word takes no part
       const builder = new BlissSVGBuilder({
         groups: [{ glyphs: [{ options: { color: 'red' }, parts: [{ text: 'Karl', x: 2 }, { codeName: 'B81' }] }] }],
       });
-      expect(builder.warnings).toEqual([]);
+      expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['WORD_AS_PART', '!Karl!']]);
       expect(builder.toString()).toBe('[color=red]!Karl!:2;B81');
+    });
+
+    it('keeps a position, an option and a further part on a letter', () => {
+      const builder = new BlissSVGBuilder({
+        groups: [{ glyphs: [{ options: { color: 'red' }, parts: [{ text: 'a', x: 2 }, { codeName: 'B81' }] }] }],
+      });
+      expect(builder.warnings).toEqual([]);
+      expect(builder.toString()).toBe('[color=red]!a!:2;B81');
     });
   });
 
@@ -87,12 +102,12 @@ describe('BlissSVGBuilder inline text storage', () => {
   });
 
   describe('when an element of a text character is read', () => {
-    it('reports no code name and no character, on the character and on its part', () => {
+    it('reports no code name, and the letter on the character alone', () => {
       const builder = new BlissSVGBuilder(manNamedKarl());
       const [character] = builder.query((element) => element.isGlyph && element.index === 1);
-      expect([character.codeName, character.char]).toEqual(['', '']);
+      expect([character.codeName, character.char]).toEqual(['', 'K']);
       expect(character.children.map((part) => [part.codeName, part.char])).toEqual([['', '']]);
-      expect([builder.glyph(1).codeName, builder.glyph(1).char]).toEqual(['', '']);
+      expect([builder.glyph(1).codeName, builder.glyph(1).char]).toEqual(['', 'K']);
       expect([builder.glyph(1).part(0).codeName, builder.glyph(1).part(0).char]).toEqual(['', '']);
     });
 
@@ -112,8 +127,9 @@ describe('BlissSVGBuilder inline text storage', () => {
 
     it('reports isText false on every element that is not a text character', () => {
       const builder = new BlissSVGBuilder(manNamedKarl());
-      const others = builder.query((element) => !(element.isGlyph && element.index === 1));
+      const others = builder.query((element) => !(element.isGlyph && element.index >= 1));
       expect(new Set(others.map((element) => element.isText))).toEqual(new Set([false]));
+      expect(builder.query((element) => element.isText).map((element) => element.char)).toEqual(['K', 'a', 'r', 'l']);
       expect([builder.group(0).isText, builder.glyph(0).isText, builder.glyph(0).part(0).isText, builder.glyph(1).part(0).isText])
         .toEqual([false, false, false, false]);
     });
@@ -249,13 +265,14 @@ describe('BlissSVGBuilder inline text storage', () => {
     });
 
     it.each([
-      ['as a second part', { parts: [{ codeName: 'B291' }, { text: 'a' }] }, 'groups[0].glyphs[0].parts[1]'],
-      ['inside a part', { parts: [{ codeName: 'B291', parts: [{ text: 'a' }] }] }, 'groups[0].glyphs[0].parts[0].parts[0]'],
-    ])('leaves the character out for a text %s and reports it', (_label, character, source) => {
+      ['as a second part', { parts: [{ codeName: 'B291' }, { text: 'a' }] }, 'B291;!a!'],
+      // the parts below a part are taken as they stand, a letter as any other
+      ['inside a part', { parts: [{ codeName: 'B291', parts: [{ text: 'a' }] }] }, 'B291'],
+    ])('reads one letter %s as the part it is', (_label, character, saved) => {
       const builder = new BlissSVGBuilder({ groups: [{ glyphs: [character] }] });
-      expect(builder.warnings.map((warning) => [warning.code, warning.source])).toEqual([['MALFORMED_ELEMENT', source]]);
-      expect(builder.warnings[0].message).toBe(`${source} holds a text and is not the first part of its character, the one place a text can be written, so its character is left out.`);
-      expect(builder.toString()).toBe('');
+      expect(builder.warnings).toEqual([]);
+      expect(builder.toString()).toBe(saved);
+      expect(builder.svgCode).toContain('<path stroke="none" fill="#000000" d="M');
     });
 
     it('leaves a part that has a code name of its own as it is read today', () => {
