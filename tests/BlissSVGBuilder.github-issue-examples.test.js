@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
+import { filledPathPoints, furthestApart } from './utils/flatten-path.js';
 
 /**
  * Pins the code examples of the project's open GitHub issues, run exactly as
@@ -104,8 +105,10 @@ describe('BlissSVGBuilder github issue examples', () => {
         expect(run.toString()).toBe(input);
         expect(run.warnings).toEqual([]);
         expect(inkCount(run)).toBe(1);
-        // every letter of the run, the hyphen too, as a text of them is drawn
-        expect(drawnOf(run)).toEqual(drawnOf(render(`!${input.slice(1)}!`)));
+        // every letter of the run, the hyphen too, with the ink a text of
+        // them has (the text is one path a letter, the run one for them all)
+        const text = render(`!${input.slice(1)}!`);
+        expect(furthestApart(filledPathPoints(run.svgCode), filledPathPoints(text.svgCode))).toBeLessThan(0.00021);
       },
     );
   });
@@ -250,7 +253,15 @@ describe('BlissSVGBuilder github issue examples', () => {
         // a letter with no shape yet is a box, and reported; the hyphen has one
         expect(sources(result)).toEqual(input === 'Xanne-marie' ? [] : [['MISSING_LETTER_SHAPES', input]]);
         expect(result.toJSON().groups[0].glyphs).toHaveLength(1);
-        expect(drawnOf(result)).toEqual(drawnOf(render(`!${input.slice(1)}!`)));
+        // drawn as a text of the same letters is. Where every letter has a
+        // shape the text is one path a letter, so the two are the same ink
+        // and not the same elements.
+        const text = render(`!${input.slice(1)}!`);
+        if (input === 'Xanne-marie') {
+          expect(furthestApart(filledPathPoints(result.svgCode), filledPathPoints(text.svgCode))).toBeLessThan(0.00021);
+        } else {
+          expect(drawnOf(result)).toEqual(drawnOf(text));
+        }
       },
     );
 

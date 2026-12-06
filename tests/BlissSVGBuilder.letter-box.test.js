@@ -125,8 +125,8 @@ describe('BlissSVGBuilder letter box', () => {
       expect(startsOf('[margin=0]||!AVA!')[0][0]).toBeCloseTo(startsOf('[margin=0]||XAVA')[0][0], 3);
     });
 
-    it('reports the width of the run\'s box as the character\'s width, not the width of its ink', () => {
-      const [text] = new BlissSVGBuilder('!AVA!').groups[0].children;
+    it('reports the width of the run\'s box as the word\'s width, not the width of its ink', () => {
+      const [text] = new BlissSVGBuilder('!AVA!').groups;
       const xLetters = new BlissSVGBuilder('XAVA').groups[0].children;
       expect(text.width).toBeCloseTo(xLetters[2].x + xLetters[2].width, 10);
     });

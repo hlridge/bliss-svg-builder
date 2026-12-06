@@ -70,3 +70,29 @@ export function boxOfPoints(points) {
   const ys = points.map((point) => point.y);
   return { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
 }
+
+/**
+ * Every point of every filled path of a picture, in the order drawn. Two
+ * pictures that draw the same letters give the same points however the
+ * letters are shared out among path elements.
+ *
+ * @param {string} svg
+ * @returns {Array<{x: number, y: number}>}
+ */
+export function filledPathPoints(svg) {
+  return [...svg.matchAll(/<path stroke="none" fill="[^"]*" d="([^"]*)"/g)].flatMap(([, d]) => flattenLetterPath(d));
+}
+
+/**
+ * The largest distance, along either axis, between two lists of points taken
+ * pair by pair. Infinity when one list is longer than the other.
+ *
+ * @param {Array<{x: number, y: number}>} first
+ * @param {Array<{x: number, y: number}>} second
+ * @returns {number}
+ */
+export function furthestApart(first, second) {
+  if (first.length !== second.length) return Infinity;
+  return first.reduce((furthest, point, index) =>
+    Math.max(furthest, Math.abs(point.x - second[index].x), Math.abs(point.y - second[index].y)), 0);
+}

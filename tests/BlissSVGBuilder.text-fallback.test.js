@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { hasPathData, createTextFallbackGlyph } from '../src/lib/bliss-shape-creators.js';
 import { BlissSVGBuilder } from '../src/index.js';
+import { filledPathPoints, furthestApart } from './utils/flatten-path.js';
 import { blissElementDefinitions } from '../src/lib/bliss-element-definitions.js';
 
 /**
@@ -551,10 +552,12 @@ describe('BlissSVGBuilder text fallback', () => {
       for (const input of ['XTXT_', 'XTXT_ab9', 'XTXT_123']) {
         const builder = new BlissSVGBuilder(input);
         expect(builder.warnings).toEqual([]);
-        // still one character, drawn as the text after the key is
+        // still one character, with the ink of the text after the key (which
+        // is one character and one path a letter)
         expect(builder.toJSON().groups[0].glyphs).toHaveLength(1);
-        expect(builder.svgCode.match(/<(path|text)[^>]*>/g))
-          .toEqual(renderSvg(`!${input.slice(5)}!`).match(/<(path|text)[^>]*>/g));
+        const text = renderSvg(`!${input.slice(5)}!`);
+        expect(builder.svgCode).not.toContain('<text');
+        expect(furthestApart(filledPathPoints(builder.svgCode), filledPathPoints(text))).toBeLessThan(0.00021);
       }
     });
 

@@ -118,8 +118,17 @@ describe('BlissSVGBuilder inline text storage', () => {
         .toEqual([false, false, false, false]);
     });
 
-    it('keeps isText on a text character that carries an indicator', () => {
+    it('keeps isText on a text character whose text is refused as a word in a part', () => {
+      // a text of several letters is a word, and a word takes no part
       const builder = new BlissSVGBuilder('B513/!Karl!;B81');
+      expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['WORD_AS_PART', '!Karl!']]);
+      expect(builder.glyph(1).isText).toBe(true);
+      expect(builder.glyph(1).isExternalGlyph).toBe(false);
+    });
+
+    it('keeps isText on a letter that carries an indicator', () => {
+      const builder = new BlissSVGBuilder('B513/!a!;B81');
+      expect(builder.warnings).toEqual([]);
       expect(builder.glyph(1).isText).toBe(true);
       expect(builder.glyph(1).part(1).isText).toBe(false);
     });
@@ -174,10 +183,10 @@ describe('BlissSVGBuilder inline text storage', () => {
       expect(builder.warnings).toEqual([]);
     });
 
-    it('replaces a character by a text, and a text by a character', () => {
+    it('refuses to replace a character by a text of several letters, as by any word', () => {
       const builder = new BlissSVGBuilder('B513/B291');
-      builder.group(0).replaceGlyph(1, '!Karl!');
-      expect(builder.toString()).toBe('B513/!Karl!');
+      expect(() => builder.group(0).replaceGlyph(1, '!Karl!')).toThrow('Expected a single glyph, but code "!Karl!" produced 4 glyphs');
+      expect(builder.toString()).toBe('B513/B291');
       builder.group(0).replaceGlyph(1, 'B313');
       expect(builder.toString()).toBe('B513/B313');
       expect(everythingShown(builder)).not.toContain('\uFDD0');
@@ -190,23 +199,24 @@ describe('BlissSVGBuilder inline text storage', () => {
       expect(everythingShown(builder)).not.toContain('\uFDD0');
     });
 
-    it('names a text character as it is written when clearing indicators it does not have', () => {
+    it('names a letter as it is written when clearing indicators it does not have', () => {
       const onCharacter = new BlissSVGBuilder('!Karl!');
       onCharacter.group(0).glyph(0).clearIndicators();
       const onWord = new BlissSVGBuilder('!Karl!');
       onWord.group(0).clearIndicators();
 
-      expect(onCharacter.warnings.map((w) => [w.code, w.source])).toEqual([['NOOP_INDICATOR_MUTATION', '!Karl!']]);
-      expect(onWord.warnings.map((w) => [w.code, w.source])).toEqual([['NOOP_INDICATOR_MUTATION', '!Karl!']]);
+      // the character asked is the K, as it is the XK of XKarl
+      expect(onCharacter.warnings.map((w) => [w.code, w.source])).toEqual([['NOOP_INDICATOR_MUTATION', '!K!']]);
+      expect(onWord.warnings.map((w) => [w.code, w.source])).toEqual([['NOOP_INDICATOR_MUTATION', '!K!']]);
     });
   });
 
   describe('when a method is handed a code that ends in a caption block', () => {
-    it('keeps the caption on the text character, and gives the word none', () => {
+    it('refuses a text of several letters with a caption block, which is a word', () => {
       const builder = new BlissSVGBuilder('B291');
-      builder.group(0).addGlyph('!Karl!{name}');
 
-      expect(builder.toString()).toBe('B291/[caption=name]!Karl!');
+      expect(() => builder.group(0).addGlyph('!Karl!{name}')).toThrow('Expected a single glyph, but code "!Karl!{name}" produced 4 glyphs');
+      expect(builder.toString()).toBe('B291');
       expect(builder.toJSON().groups[0].options).toBeUndefined();
     });
 

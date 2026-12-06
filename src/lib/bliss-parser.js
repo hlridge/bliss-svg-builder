@@ -10,8 +10,9 @@ import {
   resolveHeadIndex, headScanCode
 } from "./bliss-head-glyph-exclusions.js";
 import { basePartCount, resolveEffectiveDefinition, resolveWordIndicatorOverlay, SINGLE_CODE_TOKEN } from "./indicator-utils.js";
-import { TEXT_STAND_IN, aroundRegions, judgedCodeString, withoutReservedMarks } from "./bliss-text-scanner.js";
-import { TEXT_PART_CODE, KERNING_OPTION_KEYS, MAX_RECURSION_DEPTH, NUMBER_TEXT, OPTION_BRACKET_CONTENT, QUOTED_SPAN, WARNING_CODES, WRITTEN_COORDINATE_PATTERN, admitOptions, isScopeRefusal, peelCharacterBrackets, serializeOptionValue, textOfValue, withoutEmptyRegion, writtenNumber } from "./bliss-constants.js";
+import { TEXT_STAND_IN, aroundRegions, characterCountOfText, judgedCodeString, textsOf, withoutReservedMarks } from "./bliss-text-scanner.js";
+import { builtInLettersOf, letterKerningRulesOf, lettersOf } from "./bliss-text-run.js";
+import { TEXT_PART_CODE, KERNING_OPTION_KEYS, MAX_RECURSION_DEPTH, NUMBER_TEXT, OPTION_BRACKET_CONTENT, QUOTED_SPAN, WARNING_CODES, WRITTEN_COORDINATE_PATTERN, admitOptions, isFirstLetterOption, isScopeRefusal, peelCharacterBrackets, serializeOptionValue, textOfValue, withoutEmptyRegion, writtenNumber } from "./bliss-constants.js";
 
 // The coordinate-suffix grammar parsePartString accepts: ':' with EACH axis
 // optional (:2 | :2, | :,2 | :2,3 | :), each axis a number as every number
@@ -111,6 +112,21 @@ const TEXT_TOKEN = String.raw`\uFDD0(\d+)\uFDD1`;
 // number, x, y).
 const TEXT_PART_PATTERN = new RegExp('^' + TEXT_TOKEN + String.raw`(?::(${NUMBER_TEXT})?(?:,(${NUMBER_TEXT})?)?)?$`);
 const TEXT_TOKEN_AT_START = new RegExp('^' + TEXT_TOKEN);
+const TEXT_TOKENS = new RegExp(TEXT_TOKEN, 'g');
+// A character slot that is one text and what may be written around it
+// (groups: a bare scope mark, the character brackets, the part brackets, the
+// text's number, its position, the position's x and y, a head marker, and a
+// lone `;` or the `;;` list that ends the word).
+const TEXT_SLOT_PATTERN = new RegExp(
+  String.raw`^(>?)((?:\[PLACEHOLDER_\d+\](?!>))*)((?:\[PLACEHOLDER_\d+\]>)*)` + TEXT_TOKEN
+  + String.raw`(:(${NUMBER_TEXT})?(?:,(${NUMBER_TEXT})?)?)?(\^?)(;|;;.*)?$`);
+const BRACKET_TOKEN_AT_START = /^\[(PLACEHOLDER_\d+)\]/;
+
+// An options bag without what stays on the first letter of a text (see
+// isFirstLetterOption): what each later letter takes of a bracket written
+// once before the text.
+const withoutFirstLetterOptions = (options) =>
+  options && Object.fromEntries(Object.entries(options).filter(([key]) => !isFirstLetterOption(key)));
 // An axis the grammar reads but no position can be (B291:1e400) is handed
 // over as written, so the position gate refuses it quoting what the author
 // wrote, as it quotes [x=1e400], not the Infinity it reads as.
@@ -151,7 +167,7 @@ export function withContentSetAside(codeString) {
 }
 
 // Whether a code string writes an inline text.
-const writesText = (codeString) => judgedCodeString(codeString, { texts: true }).includes(TEXT_STAND_IN);
+const writesText = (codeString) => judgedCodeString(codeString).includes(TEXT_STAND_IN);
 
 // One place takes one caption. A caption written as an option beats a block,
 // and the first block beats a later one; each caption that lost is named to
@@ -588,6 +604,25 @@ export function resolveKerning(glyphObj, marker, bracketEntries, parseWarnings) 
   options[winner.key] = winner.value;
 }
 
+// A character whose first part is an inline text is an external glyph, as a
+// letter is. Where that text is one letter with a built-in shape the
+// character is that letter: it reports the letter as written and kerns by
+// its table, as the layout data of any code is carried (layoutDefinitionOf).
+// A text part that was refused gives nothing. Exported so a character read
+// from a composition object takes what its string spelling takes, with its
+// own test of which part holds a text: a save writes one without a code name.
+export function giveLetterData(glyph, holdsText = (part) => part.codeName === TEXT_PART_CODE) {
+  const first = glyph.parts?.[0];
+  if (first === undefined || !holdsText(first) || first.error !== undefined) return;
+  Object.assign(glyph, letterLayoutOf(first.text));
+}
+
+// The layout data of a character whose first part is the inline text `text`.
+function letterLayoutOf(text) {
+  if (builtInLettersOf(text)?.length !== 1) return { isExternalGlyph: true };
+  return { isExternalGlyph: true, char: text, kerningRules: letterKerningRulesOf(text) };
+}
+
 // What a bare X code denotes, for the sites that meet one already stripped of
 // its options and decoration (a `;`-part slot, object input). The same question
 // processXCodes asks of a written token, asked of a finished code:
@@ -681,7 +716,8 @@ export function pullsInWordSpace(glyph) {
 // what it does not set itself from the character its code string is made of,
 // as its expansion does, reading that character's code as a part slot reads
 // it (slotCodeOf), so a letter without an outline lends what its text-fallback
-// glyph carries. A name whose code string fuses two base parts is drawn inside
+// glyph carries, and a character made from an inline text lends what a text
+// character is given. A name whose code string fuses two base parts is drawn inside
 // one part, where the layout cannot see them, so it lends only what it sets
 // itself. Exported so a glyph read from a composition object takes the data
 // its string spelling takes.
@@ -693,7 +729,10 @@ export function layoutDefinitionOf(code, definitions, depth = 0) {
   }
   if (judgedCodeString(definition.codeString).includes('/')) return definition;
   if (basePartCountOf(definition.codeString, definitions) > 1) return definition;
-  const inner = layoutDefinitionOf(slotCodeOf(firstBaseCode(definition.codeString)), definitions, depth + 1);
+  const base = firstBaseCode(definition.codeString);
+  const inner = base === TEXT_STAND_IN
+    ? letterLayoutOf(textsOf(definition.codeString)[0].content)
+    : layoutDefinitionOf(slotCodeOf(base), definitions, depth + 1);
   if (!inner) return definition;
   return {
     isExternalGlyph: definition.isExternalGlyph ?? inner.isExternalGlyph,
@@ -957,7 +996,14 @@ export class BlissParser {
   // the text as written, and the position a part can carry. The token of a
   // text is followed by nothing or by a position, so one followed by anything
   // else is a position that cannot be read, reported as any other is.
-  static #readTextPart(partString, textOf, restore) {
+  //
+  // A part is ink inside one character, and a text of several letters is a
+  // word, so it is refused where it stands in a part: in a later slot, in a
+  // definition's code string read as parts, and in the first slot where its
+  // letters all have a built-in shape (a slot the letters pass left whole
+  // because a part follows the text). A text with a letter that has no
+  // built-in shape is one character where it leads one, drawn as one run.
+  static #readTextPart(partString, { textOf, restore, asWord }) {
     const matched = partString.match(TEXT_PART_PATTERN);
     if (!matched) {
       const written = restore(partString);
@@ -967,6 +1013,11 @@ export class BlissParser {
     const part = { codeName: TEXT_PART_CODE, text: textOf(number) };
     x !== undefined && (part.x = axisValue(x));
     y !== undefined && (part.y = axisValue(y));
+    if (asWord(part.text)) {
+      part.error = `Multi-character text "${part.text}" is a word and cannot be composed with ;`;
+      part.errorCode = WARNING_CODES.WORD_AS_PART;
+      part.errorSource = '!' + part.text + '!';
+    }
     return part;
   }
 
@@ -1053,6 +1104,9 @@ export class BlissParser {
     inputString = aroundRegions(inputString, setAside, (code) => code);
     // The text an inline text token stands for, by the token's number.
     const textOf = (number) => placeholderMap[`PLACEHOLDER_${number}`].content;
+    // The texts written out as one slot a letter (lettersOfTextSlot): for
+    // each, the slots it became and the slot as it was written.
+    const letterRuns = [];
     // The caption a block token stands for, by the token's name.
     const captionOf = (token) => placeholderMap[token].content;
 
@@ -1066,6 +1120,9 @@ export class BlissParser {
     // placeholder, so the text of an option is never touched.
     const restorePlaceholders = (str) => {
       if (!str) return str; // Handle undefined/null/empty (matches #parseOptions behavior)
+      // A text that was written out letter by letter is quoted as the one
+      // text it was written as, wherever all of its letters are quoted.
+      for (const { letters, written } of letterRuns) str = str.split(letters).join(written);
       return withXCodesAsWritten(str).replace(/(?:\{|\[)PLACEHOLDER_(\d+)(?:\}|\])|\uFDD0(\d+)\uFDD1/g, (match, bracketed, text) => {
         const placeholder = placeholderMap[`PLACEHOLDER_${bracketed ?? text}`];
         if (placeholder) {
@@ -1116,6 +1173,54 @@ export class BlissParser {
         return code;
       }).join('/');
     };
+
+    // A token of this parse standing for what another one holds, changed by
+    // `fields`; returns its name.
+    const tokenLike = (name, fields) => {
+      const token = 'PLACEHOLDER_' + placeholderCount++;
+      placeholderMap[token] = { ...placeholderMap[name], ...fields };
+      return token;
+    };
+
+    // A text of several letters that all have a built-in shape is that many
+    // characters, one for each letter, so its slot is written out here as one
+    // slot a letter before the string is read as codes, as an X run is: every
+    // rule that counts characters then reads the word it is. What is written
+    // around the text goes where it acts. The brackets stay on the first
+    // letter as written, and each later letter takes a copy of the first
+    // character bracket and of the first part bracket that reports nothing
+    // again and leaves out what names or places one thing. A position's x
+    // stays on the first letter and its y goes on every letter, so the block
+    // moves. A head marker and the list that ends the word go on the last
+    // letter. A slot that writes anything else (a part after the text, a
+    // position that cannot be read) is left whole for the part reader to
+    // judge, and so is a text with a letter that has no built-in shape, which
+    // a font draws as one run.
+    const lettersOfTextSlot = (slot) => {
+      const matched = slot.match(TEXT_SLOT_PATTERN);
+      if (!matched) return slot;
+      const [, bareMark, characterBrackets, partBrackets, number, position = '', , y, headMarker, wordEnd = ''] = matched;
+      const letters = builtInLettersOf(textOf(number));
+      if (letters === null || letters.length < 2) return slot;
+      const repeated = (brackets, mark) => {
+        const first = brackets.match(BRACKET_TOKEN_AT_START)?.[1];
+        if (first === undefined || placeholderMap[first].isCaptionOnly) return '';
+        return '[' + tokenLike(first, { captions: undefined, repeatsForLetter: true }) + ']' + mark;
+      };
+      const later = repeated(characterBrackets, '') + repeated(partBrackets, '>');
+      const laterPosition = y !== undefined && Number.isFinite(Number(y)) ? ':,' + y : '';
+      const slots = letters.map((letter, index) => {
+        const token = setAside({ kind: 'text', content: letter });
+        return index === 0
+          ? bareMark + characterBrackets + partBrackets + token + position
+          : later + token + laterPosition;
+      }).join('/');
+      letterRuns.push({ letters: slots, written: slot.slice(0, slot.length - headMarker.length - wordEnd.length) });
+      return slots + headMarker + wordEnd;
+    };
+    const lettersOfTexts = (codeString) => (codeString.includes(TEXT_STAND_IN)
+      ? codeString.split('/').map(lettersOfTextSlot).join('/')
+      : codeString);
 
     // The caption blocks of one word, read off its character slots. A block
     // always ends its slot (it closes only before a "/", another block or the
@@ -1926,7 +2031,7 @@ export class BlissParser {
             // before that point have nothing held.
             const heldReports = [];
             const { codeString: drawnCodeString, options: ownOptions } = BlissParser.#readDefinition(potentialBaseCode, definition, (report) => heldReports.push(report));
-            const codeStringToExpand = processXCodes(setAsideInDefinition(drawnCodeString));
+            const codeStringToExpand = lettersOfTexts(processXCodes(setAsideInDefinition(drawnCodeString)));
             const isBareAlias = BlissParser.#isBareAlias(definition);
 
             // Built-in single-character codes: skip expansion, let parseParts handle it.
@@ -2220,7 +2325,7 @@ export class BlissParser {
         return expandedParts;
       }
 
-      const processedGroupCodeString = processXCodes(groupCodeString);
+      const processedGroupCodeString = lettersOfTexts(processXCodes(groupCodeString));
       const expandedGlyphParts = replaceWithDefinition(processedGroupCodeString, blissElementDefinitions);
 
       // A group option binds to ONE word-group. Bound to an alias whose
@@ -2410,14 +2515,20 @@ export class BlissParser {
         // it was written: only what the bracket itself carries outranks a
         // marker.
         let bracketKerning = [];
+        // Whether this character is a later letter of a text, reading its
+        // copy of the bracket written once before the text: what that
+        // bracket reports, the first letter has reported.
+        let repeatsBracket = false;
         while ((charMatch = glyphCodeString.match(/^(\[[^\[\]]*\])(?!>)(.*)/)) !== null) {
           charBracketsSeen++;
           if (charBracketsSeen === 1) {
             // The bracket's token also carries the caption blocks written on
             // this character, and can stand for those alone (readCaptionBlocks).
             const token = placeholderMap[charMatch[1].slice(1, -1)];
+            repeatsBracket = token?.repeatsForLetter === true;
+            const readOptions = (report) => this.#parseOptions(restorePlaceholders(charMatch[1]), report, { level: 'character', notation: 'bracket' });
             const parsedOptions = token?.isCaptionOnly ? undefined : nonEmpty(
-              this.#parseOptions(restorePlaceholders(charMatch[1]), warn, { level: 'character', notation: 'bracket' }));
+              repeatsBracket ? withoutFirstLetterOptions(readOptions(() => {})) : readOptions(warn));
             bracketKerning = kerningOptionEntries(parsedOptions);
             // Kept only when something remains: a bracket fully emptied by the
             // gate (or written empty) must not leave an options: {} artifact on
@@ -2447,10 +2558,9 @@ export class BlissParser {
         if (leadsWithText && partOptions) glyphObj.options = { ...partOptions, ...glyphObj.options };
         glyphObj.parts = BlissParser.#parseParts(glyphCodeString, {
           warn: (warning) => partWarnings.push(warning), restore: restorePlaceholders,
-          partOptions: leadsWithText ? undefined : partOptions, textOf });
-        // A character whose first part is an inline text is a run of letters:
-        // an external glyph, as each letter is.
-        if (glyphObj.parts[0]?.codeName === TEXT_PART_CODE) glyphObj.isExternalGlyph = true;
+          partOptions: leadsWithText ? undefined : partOptions, textOf,
+          repeats: (bracket) => placeholderMap[bracket.slice(1, -1)]?.repeatsForLetter === true });
+        giveLetterData(glyphObj);
         const isSpace = glyphObj.parts.length === 1 && isSpaceGlyph(glyphObj.parts[0].codeName);
         if (isSpace) {
           // A space takes no kerning. The marker is reported on its own, and
@@ -2485,7 +2595,7 @@ export class BlissParser {
           glyphObj._aliasCodeName = _aliasCodeName;
         }
 
-        extractPositionFromOptions(glyphObj, parseWarnings, 2);
+        extractPositionFromOptions(glyphObj, repeatsBracket ? undefined : parseWarnings, 2);
         group.glyphs.push(glyphObj);
       }
 
@@ -2695,6 +2805,19 @@ export class BlissParser {
     const drawn = blissElementDefinitions[drawnCode];
     const drawnOptions = drawn && BlissParser.#readDefinition(drawnCode, drawn).options;
     if (drawnOptions) part.options = { ...drawnOptions, ...part.options };
+  }
+
+  /**
+   * Make a part the inline text its definition's code string is. A text has
+   * no code to rename the part to, so the part takes what the text read as a
+   * part is: the text, and the refusal of one that is several letters, which
+   * is a word wherever a definition writes it in a part. The written name is
+   * recorded as #renameToDrawnCode records it.
+   */
+  static #renameToText(part, codeString, readers, depth) {
+    const [text] = BlissParser.#parseParts(codeString, readers, depth + 1);
+    part._aliasCodeName ??= part.codeName;
+    Object.assign(part, text);
   }
 
   /**
@@ -2911,9 +3034,12 @@ export class BlissParser {
     const { codeString, options } = BlissParser.#readPartDefinition(part.codeName, definition, warn);
     if (codeString) {
       // Skip word-level codeStrings (contain /) — handled by word-as-part decomposition
-      if (codeString.includes('/')) return;
+      const judged = judgedCodeString(codeString);
+      if (judged.includes('/')) return;
 
-      if (codeString.includes(';') || codeString.includes(':')
+      if (judged === TEXT_STAND_IN) {
+        BlissParser.#renameToText(part, codeString, { warn }, 0);
+      } else if (codeString.includes(';') || codeString.includes(':')
           || PART_OPTION_CODESTRING.test(codeString)
           || blissElementDefinitions[codeString]?.codeString) {
         part.parts = BlissParser.#parseParts(codeString, { warn });
@@ -2937,9 +3063,24 @@ export class BlissParser {
    * brackets as written); `partOptions` are the options of the bare alias
    * the DSL expanded the character from, which each of its parts takes.
    */
-  static #parseParts(partsString, { warn, restore = (text) => text, partOptions, textOf }, depth = 0) {
+  static #parseParts(partsString, { warn, restore = (text) => text, partOptions, textOf, repeats = () => false }, depth = 0) {
     if (depth > MAX_RECURSION_DEPTH) throw new Error('Maximum recursion depth exceeded');
     const parts = [];
+    // A definition's code string comes as written: its inline texts are set
+    // aside here, as the input's are before it is read, so a `;` or a `:`
+    // inside one is content, and the same reader puts them back.
+    const ledByInput = textOf !== undefined;
+    if (!ledByInput && partsString.includes('!')) {
+      const texts = [];
+      partsString = aroundRegions(withoutReservedMarks(partsString), (region) => {
+        if (region.kind !== 'text') return partsString.slice(region.start, region.end);
+        texts.push(region.content);
+        return TEXT_STAND_IN + (texts.length - 1) + String.fromCharCode(0xFDD1);
+      }, (code) => code);
+      textOf = (number) => texts[number];
+      const restoreBrackets = restore;
+      restore = (text) => restoreBrackets(text?.replace(TEXT_TOKENS, (token, number) => '!' + texts[number] + '!'));
+    }
 
     // Split on ; (top-level input is placeholder-tokenized here;
     // definition-sourced strings carry RAW brackets). An empty segment
@@ -3002,12 +3143,27 @@ export class BlissParser {
         }
         twoPartPartString = partMatch[2];
       }
-      twoPartPartString = head + twoPartPartString;
-      // An inline text opens only where a character starts, so its token
-      // stands first in the first slot, where no part bracket can lead it.
-      const part = textOf && rawIndex === 0 && TEXT_TOKEN_AT_START.test(twoPartPartString)
-        ? BlissParser.#readTextPart(twoPartPartString, textOf, restore)
-        : BlissParser.parsePartString(twoPartPartString, restore, warn, { level: 'part', notation: 'bracket' });
+      // An inline text has no code to read: its token stands where a code
+      // would, behind the slot's part bracket. The bracket of a later letter
+      // of a text is its copy of the one written before the text, which the
+      // first letter has reported.
+      const isText = textOf !== undefined && TEXT_TOKEN_AT_START.test(twoPartPartString);
+      const repeatsBracket = isText && head !== '' && repeats(head.slice(0, -1));
+      let part;
+      if (isText) {
+        part = BlissParser.#readTextPart(twoPartPartString, {
+          textOf, restore,
+          asWord: (text) => lettersOf(text).length > 1
+            && (characterCountOfText(text) > 1 || rawIndex > 0 || !ledByInput || depth > 0),
+        });
+        if (head !== '') {
+          const bracket = restore(head.slice(0, -1));
+          const readOptions = (report) => BlissParser.#parseOptions(bracket, report, { level: 'part', notation: 'bracket' });
+          part.options = repeatsBracket ? withoutFirstLetterOptions(readOptions(() => {})) : readOptions(warn);
+        }
+      } else {
+        part = BlissParser.parsePartString(head + twoPartPartString, restore, warn, { level: 'part', notation: 'bracket' });
+      }
       if (part.options && Object.keys(part.options).length === 0) delete part.options;
       // The options of the bare alias this character was expanded from,
       // on each of its parts: under a part bracket the alias's code
@@ -3039,9 +3195,14 @@ export class BlissParser {
       const { codeString, options: ownOptions } = BlissParser.#readPartDefinition(part.codeName, definition, warn);
 
       if (codeString) {
-        if (codeString.includes('/')) {
+        // Judged with its inline texts as content: a `/` inside a text
+        // parts nothing, and a text of several letters is a word.
+        const judged = judgedCodeString(codeString);
+        if (judged.includes('/')) {
           // Word codeString at part level: cannot be expanded here.
           // Keep original codeName; post-parse decomposition resolves it.
+        } else if (judged === TEXT_STAND_IN) {
+          BlissParser.#renameToText(part, codeString, { warn, restore }, depth);
         } else if (codeString.includes(';') || codeString.includes(':')
             || PART_OPTION_CODESTRING.test(codeString)
             || blissElementDefinitions[codeString]?.codeString ) {
@@ -3065,7 +3226,7 @@ export class BlissParser {
 
       const reports = [];
       extractPositionFromOptions(part, reports);
-      for (const report of reports) warn(report);
+      if (!repeatsBracket) for (const report of reports) warn(report);
       BlissParser.#placeByLinks(part, position, warn);
       parts.push(part);
     }

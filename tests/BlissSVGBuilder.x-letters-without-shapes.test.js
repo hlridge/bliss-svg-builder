@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
 import { TEXT_EM_SIZE, WARNING_CODES } from '../src/lib/bliss-constants.js';
+import { filledPathPoints, furthestApart } from './utils/flatten-path.js';
 
 /**
  * Pins how a run of X letters is drawn when a letter of it has no outline
@@ -47,9 +48,6 @@ describe('BlissSVGBuilder X letters without shapes', () => {
       ['Xλ', '!λ!'],
       ['Xhαllo', '!hαllo!'],
       ['Xpiǎ', '!piǎ!'],
-      ['Xhello-world', '!hello-world!'],
-      ['XM-M', '!M-M!'],
-      ['XAnna-Karin', '!Anna-Karin!'],
       ['[color=red]XΓ', '[color=red]!Γ!'],
       ['[color=red]||Xhαllo', '[color=red]||!hαllo!'],
       ['[stroke-width=1]||Xhαllo', '[stroke-width=1]||!hαllo!'],
@@ -61,6 +59,23 @@ describe('BlissSVGBuilder X letters without shapes', () => {
       ['[background-area=ink;background=yellow]Xhαllo', '[background-area=ink;background=yellow]!hαllo!'],
     ])('draws %s as %s is drawn', (run, text) => {
       expect(drawingOf(run)).toEqual(drawingOf(text));
+    });
+
+    // A text whose letters all have a built-in shape is one character a
+    // letter, each its own path written with the outline's own numbers; the X
+    // run with a hyphen is still one character, one path of rounded numbers.
+    // The same ink in the same place, in other pieces.
+    it.each([
+      ['Xhello-world', '!hello-world!'],
+      ['XM-M', '!M-M!'],
+      ['XAnna-Karin', '!Anna-Karin!'],
+    ])('draws %s with the ink of %s, in the same frame', (run, text) => {
+      const [runSvg, textSvg] = [build(run).svgCode, build(text).svgCode];
+      expect(runSvg.match(/viewBox="[^"]*"/)[0]).toBe(textSvg.match(/viewBox="[^"]*"/)[0]);
+      expect(runSvg).not.toContain('<text');
+      expect(textSvg).not.toContain('<text');
+      expect(filledPathPoints(runSvg).length).toBeGreaterThan(0);
+      expect(furthestApart(filledPathPoints(runSvg), filledPathPoints(textSvg))).toBeLessThan(0.00021);
     });
 
     it.each(['XΓεια', 'Xλ', 'Xhαllo', 'Xhello-world', 'B291;Xλ'])('writes no text element for %s where nothing measures the device font', (input) => {

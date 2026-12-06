@@ -54,8 +54,9 @@ const segmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'func
   : null;
 
 // One letter is what a reader takes for one: a base with its combining marks,
-// an emoji joined from several. Without a segmenter, one code point.
-const lettersOf = (text) => (segmenter
+// an emoji joined from several. Without a segmenter, one code point. Exported
+// so every reader that counts the letters of a text counts them the same way.
+export const lettersOf = (text) => (segmenter
   ? Array.from(segmenter.segment(text), (part) => part.segment)
   : Array.from(text));
 
@@ -77,6 +78,61 @@ const ownValue = (object, key) => (object !== undefined && Object.hasOwn(object,
 // letter's rules for the text-only characters are kept in a table apart.
 const pairKerning = (first, second) =>
   ownValue(first.kerningRules, second.char) ?? ownValue(ownValue(textOnlyKerning, first.char), second.char) ?? 0;
+
+// The built-in shape a letter is drawn with, as it is written in a text: a
+// tab or a line break as the space it takes the room of.
+const shapeOfWritten = (letter) => builtInShape(letter.replace(DRAWN_AS_SPACE, ' '));
+
+/**
+ * The letters of a text, as written, where every one of them has a built-in
+ * shape; null where one has none. Such a text is drawn letter by letter from
+ * the built-in shapes, so each letter can be a character of its own.
+ *
+ * @param {string} text
+ * @returns {string[] | null}
+ */
+export const builtInLettersOf = (text) => {
+  const letters = lettersOf(String(text));
+  return letters.length > 0 && letters.every((letter) => shapeOfWritten(letter) !== null) ? letters : null;
+};
+
+/**
+ * The letter a written letter is drawn as, which is the name a pair is
+ * kerned by: composed, and a no-break space, a tab or a line break as a
+ * space. A letter with no built-in shape is its own name.
+ *
+ * @param {string} letter
+ * @returns {string}
+ */
+export const drawnLetterOf = (letter) => shapeOfWritten(letter)?.char ?? letter;
+
+/**
+ * The kerning table of a built-in letter, as two letter characters of the
+ * element tree are kerned by it: the rules the letter holds itself, and under
+ * them its rules for the text-only characters, so one lookup answers what a
+ * run laid out as one text answers. Null for a letter with no built-in shape.
+ *
+ * @param {string} letter - The letter as written.
+ * @returns {Record<string, number> | null}
+ */
+export const letterKerningRulesOf = (letter) => {
+  const shape = shapeOfWritten(letter);
+  if (shape === null) return null;
+  return { ...ownValue(textOnlyKerning, shape.char), ...shape.kerningRules };
+};
+
+/**
+ * The built-in shape data of one letter as written (its outline from the
+ * font's origin, its width, its lowest point, the cut its box starts after);
+ * null where the text is not exactly one letter with a built-in shape.
+ *
+ * @param {string} text
+ * @returns {object | null}
+ */
+export const builtInLetterShapeOf = (text) => {
+  const letters = lettersOf(String(text));
+  return letters.length === 1 ? shapeOfWritten(letters[0]) : null;
+};
 
 // Measured once for each shape: where its ink lies from the font's own origin
 // of the letter, at the built-in size. Null for the space.

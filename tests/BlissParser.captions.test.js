@@ -64,7 +64,8 @@ describe('BlissParser captions', () => {
       const [word] = groupsOf('!Karl!{name}');
 
       expect(word.options).toEqual({ caption: 'name' });
-      expect(word.glyphs[0].parts).toEqual([{ codeName: TEXT_PART_CODE, text: 'Karl' }]);
+      expect(word.glyphs.map((glyph) => glyph.parts)).toEqual(
+        ['K', 'a', 'r', 'l'].map((text) => [{ codeName: TEXT_PART_CODE, text }]));
     });
 
     it.each([
@@ -352,11 +353,15 @@ describe('BlissParser captions', () => {
       expect(groupsOf('CAPTIONEDSTYLED')[0].glyphs[0].options).toEqual({ color: 'red', caption: 'a' });
     });
 
-    it('reads a block on a text character of the definition', () => {
-      const [, text] = groupsOf('CAPTIONEDTEXT')[0].glyphs;
+    // note: one place takes one caption, so a block after a text of several letters
+    // stays on its first letter
+    it('reads a block on a text of the definition onto the first letter of the text', () => {
+      const [, first, ...later] = groupsOf('CAPTIONEDTEXT')[0].glyphs;
 
-      expect(text.options).toEqual({ caption: 'a' });
-      expect(text.parts).toEqual([{ codeName: TEXT_PART_CODE, text: 'Karl' }]);
+      expect(first.options).toEqual({ caption: 'a' });
+      expect(first.parts).toEqual([{ codeName: TEXT_PART_CODE, text: 'K' }]);
+      expect(later.map((glyph) => [glyph.parts[0].text ?? glyph.glyphCode, glyph.options]))
+        .toEqual([['a', undefined], ['r', undefined], ['l', undefined], ['B313', undefined]]);
     });
 
     it.each([

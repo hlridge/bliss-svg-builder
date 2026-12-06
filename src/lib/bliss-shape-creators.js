@@ -6,7 +6,7 @@
 
 import { alphabetData } from "../external-font-data/liberation-sans-svg-path-data.js";
 import { TEXT_BOX_TOP, TEXT_BASELINE, TEXT_EM_SIZE, TEXT_DESCENT_SHARE, LETTER_OUTLINE_LIFT, descendsBelowTextBaseline } from "./bliss-constants.js";
-import { layoutTextRun, textRunPaths, textRunDeviceText } from "./bliss-text-run.js";
+import { builtInLetterShapeOf, layoutTextRun, textRunPaths, textRunDeviceText } from "./bliss-text-run.js";
 
 /**
  * Checks if a character has hardcoded path data available.
@@ -615,7 +615,13 @@ export function createFiber(height) {
  * @return {object} An object with getPath, width, kerningRules, char, glyphCode, isExternalGlyph properties.
  */
 export function createExternalGlyph(char) {
-  const aObj = alphabetData[`X${char}`];
+  return letterGlyphOf(alphabetData[`X${char}`]);
+}
+
+// The glyph of one built-in letter, made from its shape data: the one writer
+// of a letter, whichever table holds the shape and however the letter was
+// written.
+function letterGlyphOf(aObj) {
   const adjustX = -aObj.leftSideBearing;
   const adjustY = -LETTER_OUTLINE_LIFT;
   const closePath = `"/>`;
@@ -632,6 +638,9 @@ export function createExternalGlyph(char) {
 
   return {
     getPath: (x, y, options = {}) => {
+      // A letter with no ink (a space) writes nothing, and the path of lines
+      // around it runs on.
+      if (glyphPath === '') return '';
       // Transform all M coordinates directly (paths use relative commands after M)
       const transformedPath = glyphPath.replace(
         /M(-?\d+\.?\d*),(-?\d+\.?\d*)/g,
@@ -682,6 +691,11 @@ export function createExternalGlyph(char) {
  * @return {object} What a part needs to be drawn: getPath, width, y, height.
  */
 export function createTextShape(text, env, letterSpace) {
+  // One built-in letter is drawn by the writer of a letter, so a letter
+  // character is the same picture however it was written.
+  const letterShape = builtInLetterShapeOf(text);
+  if (letterShape !== null) return letterGlyphOf(letterShape);
+
   const layout = layoutTextRun(text, TEXT_EM_SIZE, env, letterSpace);
   const bottom = layout.descends
     ? Math.round((TEXT_BASELINE + TEXT_DESCENT_SHARE * TEXT_EM_SIZE) * 100) / 100

@@ -6,14 +6,14 @@
 
 import { blissElementDefinitions, builtInCodes, isSpaceGlyph, protectedCodes } from "./bliss-element-definitions.js";
 import { BlissElement } from "./bliss-element.js";
-import { BlissParser, withContentSetAside, COORD_SUFFIX_PATTERN, X_RUN_BODY, MAX_INPUT_LENGTH, classifyXCode, layoutDefinitionOf, processXCodes, slotCodeOf, extractPositionFromOptions, normalizePositionFields, pullsInWordSpace, resolveKerning, kerningOptionEntries, withoutInputWhitespace } from "./bliss-parser.js";
-import { TEXT_STAND_IN, closesWithCaption, fitsShortForm, judgedCodeString, withoutReservedMarks } from "./bliss-text-scanner.js";
+import { BlissParser, withContentSetAside, COORD_SUFFIX_PATTERN, X_RUN_BODY, MAX_INPUT_LENGTH, classifyXCode, giveLetterData, layoutDefinitionOf, processXCodes, slotCodeOf, extractPositionFromOptions, normalizePositionFields, pullsInWordSpace, resolveKerning, kerningOptionEntries, withoutInputWhitespace } from "./bliss-parser.js";
+import { TEXT_STAND_IN, characterCountOfText, closesWithCaption, fitsShortForm, judgedCodeString, textsOf, withoutReservedMarks } from "./bliss-text-scanner.js";
 import { TEXT_PART_CODE, TEXT_EM_SIZE, LINE_BREAK_PATTERN, CAPTION_OPTION_KEYS, CAPTION_DEFAULT_SIZE, BOOLEAN_OPTION_KEYS, INTERNAL_OPTIONS, KERNING_OPTION_KEYS, PUBLICATION_MAP, KNOWN_OPTION_KEYS, GLOBAL_ONLY_OPTION_KEYS, TRANSIENT_REFUSED_OPTION_KEYS, transientRefusalMessage, isDocumentDefiningAttribute, isLibraryOwnedRootAttribute, isImageAttribute, ANCHOR_ATTRIBUTE_NAMES, BAND_HEIGHT, DEFAULT_STROKE_WIDTH, admitOptions, canonicalOptionKey, optionNameIsAlreadyRefused, layerKeyNameRefusal, reservedAttributeMessage, unsafeAttributeNameMessage, programmaticOptionKey, deleteOptionByName, removeElementOption, optionsWithFirstCaption, GEOMETRY_OPTION_KEYS, SIZE_OPTION_KEYS, COMPUTED_GEOMETRY_INPUTS, ELEMENT_CLASSES, BACKGROUND_AREA_ELEMENTS, CURATED_ATTRIBUTE_SOURCES, CONTAINER_SHADOWED_ATTRIBUTES, targetOfClass, judgeNumericOptionValue, judgeTextOptionValue, judgeKeywordOptionValue, bareElementKeyRefusal, KEYWORD_OPTION_VALUES, textOfValue, escapeHtml, isSafeAttributeName, camelToKebab, isNamedOptionKey, INTERNAL_ONLY_SPELLINGS, isLayerAttributeKey, isElementLayerKey, parseLayerAttributeKey, generateKey, LIB_VERSION, WARNING_CODES, serializeOptionValue, peelCharacterBrackets, WRITTEN_COORDINATE_PATTERN, writtenWidth } from "./bliss-constants.js";
 import { ElementHandle, assertCodeArg, assertKeyArgs, assertOptsArg } from "./element-handle.js";
 import { filterToIndicators, getBareCode, lookupEffectiveDefinition, mergeWordIndicatorsOntoHead, resolveEffectiveDefinition, resolveWordIndicatorOverlay, SINGLE_CODE_TOKEN, wordIndicatorNode } from "./indicator-utils.js";
 import { resolveHeadIndex, headScanCode } from "./bliss-head-glyph-exclusions.js";
 import { translateFilters, filterReach, numberFilters, fillFilterIds } from "./bliss-filters.js";
-import { guardedTextDrawer, layoutTextRun, textRunPaths, textRunDeviceText, withoutEndSpaces, CAPTION_LETTER_SPACE } from "./bliss-text-run.js";
+import { guardedTextDrawer, layoutTextRun, lettersOf, textRunPaths, textRunDeviceText, withoutEndSpaces, CAPTION_LETTER_SPACE } from "./bliss-text-run.js";
 import { deviceRunMeasurer } from "./bliss-text-measure.js";
 import { placeCaptions } from "./bliss-caption-layout.js";
 
@@ -964,7 +964,10 @@ class BlissSVGBuilder {
   // Recursively process options at all levels (groups, glyphs, parts), down
   // each level's own list only: one written at another level is a field of
   // your own, which nothing judges.
-  #processAllOptions(obj, level) {
+  //
+  // `lettersOfRuns` holds the text parts of a word's letter characters whose
+  // line breaks the word has reported (see #letterRunsOf).
+  #processAllOptions(obj, level, lettersOfRuns) {
     const isTopLevel = level === 'global';
     // A transient option is an ordinary option that never serializes, so it
     // joins the node's options HERE, on the render clone, and is processed,
@@ -982,8 +985,20 @@ class BlissSVGBuilder {
     if (obj.transientOptions) {
       obj.options = { ...(obj.options ?? {}), ...obj.transientOptions };
     }
-    if (obj.codeName === TEXT_PART_CODE) {
-      this.#reportLineBreak(obj.text, '!' + obj.text + '!', 'an inline text');
+    // Neighbouring letter characters of a word are one text, however they
+    // were written: a line break among them is reported once, for that text,
+    // and not again by the letter it is.
+    if (Array.isArray(obj.glyphs)) {
+      lettersOfRuns = new Set();
+      for (const run of BlissSVGBuilder.#letterRunsOf(obj.glyphs)) {
+        const text = run.map((letter) => letter.text).join('');
+        this.#reportLineBreak(text, '!' + text + '!', 'an inline text');
+        for (const letter of run) lettersOfRuns.add(letter);
+      }
+    }
+    // A text the parser refused is not drawn, and reports that alone.
+    if (obj.codeName === TEXT_PART_CODE && obj.error === undefined) {
+      if (!lettersOfRuns?.has(obj)) this.#reportLineBreak(obj.text, '!' + obj.text + '!', 'an inline text');
       this.#reportMissingLetters(layoutTextRun(obj.text, TEXT_EM_SIZE, this.#textEnv).missing, '!' + obj.text + '!', 'an inline text');
     }
     // A run of X letters that is one character because a letter of it has no
@@ -1073,7 +1088,24 @@ class BlissSVGBuilder {
       obj.authoredOptions = authored;
     }
     const [children, childLevel] = ELEMENT_LIST[level];
-    for (const child of obj[children] ?? []) this.#processAllOptions(child, childLevel);
+    for (const child of obj[children] ?? []) this.#processAllOptions(child, childLevel, lettersOfRuns);
+  }
+
+  // The runs of neighbouring letter characters among a word's characters:
+  // for each run, the text part of every letter in it, in order. A letter
+  // character is one whose first part is an inline text of one built-in
+  // letter, which is what reports a letter (`char`).
+  static #letterRunsOf(glyphs) {
+    const runs = [];
+    let run = null;
+    for (const glyph of glyphs) {
+      const first = glyph.parts?.[0];
+      const isLetter = glyph.char !== undefined && first?.codeName === TEXT_PART_CODE && first.error === undefined;
+      if (!isLetter) { run = null; continue; }
+      if (run === null) runs.push(run = []);
+      run.push(first);
+    }
+    return runs;
   }
 
   // Where each caption key is at home: a caption belongs to a word, or to the
@@ -3876,9 +3908,10 @@ class BlissSVGBuilder {
   // glyphCode) carries no glyph-level identity.
   static #reapplyGlyphMetadata(glyph) {
     const code = glyph.glyphCode;
-    // A character whose first part is an inline text is a run of letters: an
-    // external glyph, as each letter is, with no code of its own.
-    if (!code && BlissSVGBuilder.#isTextCharacter(glyph)) glyph.isExternalGlyph = true;
+    // A character whose first part is an inline text has no code of its own:
+    // it takes what the parser gives one (an external glyph, and for one
+    // built-in letter the letter and its kerning table).
+    if (!code) giveLetterData(glyph, () => BlissSVGBuilder.#isTextCharacter(glyph));
     if (!code) return;
     const def = Object.hasOwn(blissElementDefinitions, code) ? blissElementDefinitions[code] : undefined;
     if (def) {
@@ -4838,9 +4871,13 @@ class BlissSVGBuilder {
               }
             }
             // An inline text character has no code either, yet nothing has to
-            // be kept for it: a rebuild reads that it is external from its
-            // text part.
-            if (!options.deep && BlissSVGBuilder.#isTextCharacter(glyph)) delete glyph.isExternalGlyph;
+            // be kept for it: a rebuild reads that it is external, the letter
+            // it is and the table it kerns by from its text part.
+            if (!options.deep && BlissSVGBuilder.#isTextCharacter(glyph)) {
+              delete glyph.isExternalGlyph;
+              delete glyph.char;
+              delete glyph.kerningRules;
+            }
           }
 
           // A reload picks the head of a word with no designation by the codes
@@ -4990,20 +5027,35 @@ class BlissSVGBuilder {
   // ── Define validation helpers ───────────────────────────────────
 
   // Extract referenced codes from a codeString (strips positions, options, etc.)
-  // Content names no code: a caption block is content in every definition,
-  // and an inline text is content where it is read as one (`texts`), which is
-  // in the code string of a bare alias.
-  static #extractReferencedCodes(codeString, { texts = false } = {}) {
+  // Content names no code: a caption block and an inline text are content in
+  // every definition.
+  static #extractReferencedCodes(codeString) {
     if (!codeString) return [];
-    return judgedCodeString(codeString, { texts })
+    return judgedCodeString(codeString)
       .split(/[;/]+/)
       .map(part => part.replace(/\[.*?\]>?/g, '').split(':')[0].replace(/\^$/, ''))
       .filter(code => code.length > 0 && code !== TEXT_STAND_IN);
   }
 
-  // How the code string of a stored definition is read for the codes it names.
-  static #referenceReadingOf(def) {
-    return { texts: BlissSVGBuilder.#detectType(def) === 'bare' };
+  // Why a typed definition's code string is a word where one character is
+  // asked for: the inline text of several letters it writes, which is one
+  // character for each, or the `/` it writes.
+  static #wordReasonOf(codeString) {
+    const text = BlissSVGBuilder.#typedWordTextOf(codeString);
+    return text ? `"${text}" is one character for each of its letters` : 'its codeString contains "/"';
+  }
+
+  // The first inline text a code string writes that is a word, as written:
+  // a text read as several characters.
+  static #wordTextOf(codeString, countOf = characterCountOfText) {
+    return textsOf(codeString).find(({ content }) => countOf(content) > 1)?.written;
+  }
+
+  // The same for a typed definition, where a text of several letters is a
+  // word whatever draws them: a run a font draws as one piece is one character
+  // only under a bare name, and could never be drawn as a glyph's part.
+  static #typedWordTextOf(codeString) {
+    return BlissSVGBuilder.#wordTextOf(codeString, (text) => lettersOf(text).length);
   }
 
   // Resolve a custom glyph code to its underlying built-in code (for toJSON).
@@ -5020,8 +5072,9 @@ class BlissSVGBuilder {
     // leading it is the definition's own options, not part of what it draws,
     // so it is read off first; any other bracket comes with a `>`, `;` or `/`,
     // and the `[` stays only so that no bracket text can ever be published.
+    // An inline text is content and names no code.
     const renamed = BlissSVGBuilder.#renamedCode(def.codeString);
-    if (!/[;/:[>]/.test(renamed)) {
+    if (!/[;/:[>]/.test(renamed) && !renamed.includes(TEXT_STAND_IN)) {
       if (builtInCodes.has(renamed)) return renamed;
       return BlissSVGBuilder.#resolveToBuiltInCode(renamed, visited);
     }
@@ -6021,9 +6074,14 @@ class BlissSVGBuilder {
   // Check if a codeString references only allowed types. Each code is judged
   // as a part slot reads it (slotCodeOf): a letter without an outline, in any
   // spelling, draws as a text-fallback glyph and is an external glyph, as an
-  // outlined letter is, though no definition is registered under it.
-  static #validateReferences(code, codeString, allowedTypes, reading) {
-    const refs = BlissSVGBuilder.#extractReferencedCodes(codeString, reading);
+  // outlined letter is, though no definition is registered under it. An
+  // inline text is letters too, and names no code to look up.
+  static #validateReferences(code, codeString, allowedTypes) {
+    const [text] = allowedTypes.includes('externalGlyph') ? [] : textsOf(codeString);
+    if (text) {
+      return `"${code}": cannot reference externalGlyph "${text.written}". Allowed types: ${allowedTypes.join(', ')}`;
+    }
+    const refs = BlissSVGBuilder.#extractReferencedCodes(codeString);
     for (const ref of refs) {
       if (ref === code) {
         return `"${code}": circular reference (references itself)`;
@@ -6040,7 +6098,7 @@ class BlissSVGBuilder {
   }
 
   // Detect circular references via depth-first traversal
-  static #hasCircularReference(code, codeString, reading) {
+  static #hasCircularReference(code, codeString) {
     const visited = new Set();
     const walk = (refs) => {
       for (const ref of refs) {
@@ -6049,13 +6107,13 @@ class BlissSVGBuilder {
         visited.add(ref);
         const def = blissElementDefinitions[ref];
         if (def?.codeString) {
-          const subRefs = BlissSVGBuilder.#extractReferencedCodes(def.codeString, BlissSVGBuilder.#referenceReadingOf(def));
+          const subRefs = BlissSVGBuilder.#extractReferencedCodes(def.codeString);
           if (walk(subRefs)) return true;
         }
       }
       return false;
     };
-    return walk(BlissSVGBuilder.#extractReferencedCodes(codeString, reading));
+    return walk(BlissSVGBuilder.#extractReferencedCodes(codeString));
   }
 
   // Deferred validation of forward references: define() accepts
@@ -6093,12 +6151,16 @@ class BlissSVGBuilder {
   // (coordinate ownership: coordinates belong at the usage site, never baked
   // into a portable word alias). Kerning markers (RK:/AK:) are spacing, not
   // coordinates, so their `:` values are exempt (GH #36 false-positive fix).
-  static #assertNoWordInternalCoordinates(callName, code, codeString) {
+  // `codeString` is the resolved view the guard judges; `written` is what
+  // the caller wrote, asked only for the words of the refusal.
+  static #assertNoWordInternalCoordinates(callName, code, codeString, written) {
     if (!codeString.includes('/')) return;
     const segments = codeString.split(/[/;]/).filter(Boolean);
     const hasCoords = segments.some(seg => !/^(?:RK|AK)(?::|$)/.test(seg) && WRITTEN_COORDINATE_PATTERN.test(seg));
     if (hasCoords) {
-      throw new Error(`${callName}("${code}"): word definitions (containing /) cannot have internal coordinates. Move coordinates to the usage site.`);
+      const text = BlissSVGBuilder.#wordTextOf(written);
+      const why = text ? `"${text}" is one character for each of its letters` : 'containing /';
+      throw new Error(`${callName}("${code}"): word definitions (${why}) cannot have internal coordinates. Move coordinates to the usage site.`);
     }
   }
 
@@ -6349,8 +6411,8 @@ class BlissSVGBuilder {
     // A glyph is a single character; `/` and `//` are word separators, so a
     // `/`-bearing codeString is a word, not a glyph. Define a word as a bare
     // alias (omit type:"glyph"). (Strict Indicator Separation.)
-    if (judgedCodeString(codeString).includes('/')) {
-      throw new Error(`define("${code}"): a glyph definition cannot be a multi-character word (its codeString contains "/"). Define a word as a bare alias (omit type:"glyph").`);
+    if (judgedCodeString(codeString).includes('/') || BlissSVGBuilder.#typedWordTextOf(codeString)) {
+      throw new Error(`define("${code}"): a glyph definition cannot be a multi-character word (${BlissSVGBuilder.#wordReasonOf(codeString)}). Define a word as a bare alias (omit type:"glyph").`);
     }
 
     // `;;` is a word-level indicator (a word property); a glyph is a single
@@ -6479,7 +6541,7 @@ class BlissSVGBuilder {
   // resolves the marker in its own word-string scope (rules 2 and 4).
   // Inlining them would silently rebind the marker to a different scope.
   static #resolveBareAliases(codeString) {
-    let resolved = judgedCodeString(codeString, { texts: true });
+    let resolved = judgedCodeString(codeString);
     for (let depth = 0; depth < 50; depth++) {
       let changed = false;
       // \w+ (not letter-first): define() accepts digit-leading names (the
@@ -6491,7 +6553,7 @@ class BlissSVGBuilder {
         /(?<=^|[/;])(\w+)(?=$|[/;:])/g,
         (match, token) => {
           const def = blissElementDefinitions[token];
-          const code = def?.codeString && judgedCodeString(def.codeString, { texts: true });
+          const code = def?.codeString && judgedCodeString(def.codeString);
           if (code && !code.includes('^')
               && !def.isBlissGlyph && !def.isShape && !def.isExternalGlyph && !def.glyphCode) {
             changed = true;
@@ -6623,7 +6685,7 @@ class BlissSVGBuilder {
     // a further use-site `;;` on such a definition would nest word-indicators, yet
     // a word carries only one. Reject ANY `;;`, whether or not the code after it
     // is itself an indicator. (Strict Indicator Separation.)
-    if (judgedCodeString(codeString, { texts: true }).includes(';;')) {
+    if (judgedCodeString(codeString).includes(';;')) {
       throw new Error(`define("${code}"): a definition cannot contain a word-level indicator (";;"); apply a word indicator at the use site (WORD;;INDICATOR).`);
     }
 
@@ -6632,7 +6694,7 @@ class BlissSVGBuilder {
     // no cycle guard: a cycle (CA -> CB -> CA, or a direct self-reference) was
     // stored and then crashed at render with "Maximum recursion depth". Rejecting
     // one side here leaves the chain terminating at an unregistered code instead.
-    if (BlissSVGBuilder.#hasCircularReference(code, codeString, { texts: true })) {
+    if (BlissSVGBuilder.#hasCircularReference(code, codeString)) {
       throw new Error(`define("${code}"): circular reference detected`);
     }
 
@@ -6658,7 +6720,7 @@ class BlissSVGBuilder {
     // RESOLVED VIEW so a stored 'POSX/B313' cannot bake coordinates via
     // POSX = 'B291:2,3'. Position belongs at the usage site, e.g. WORD:2,0.
     BlissSVGBuilder.#assertNoWordInternalCoordinates(
-      'define', code, BlissSVGBuilder.#resolveBareAliases(stored)
+      'define', code, BlissSVGBuilder.#resolveBareAliases(stored), stored
     );
 
     const entry = { codeString: stored };
@@ -6956,13 +7018,12 @@ class BlissSVGBuilder {
       // word). Mirror the #defineGlyph/#defineShape/#defineBare guards so
       // patchDefinition cannot construct a state define() forbids. (Strict
       // Indicator Separation.)
-      const reading = { texts: type === 'bare' };
-      const judged = judgedCodeString(newCodeString, reading);
+      const judged = judgedCodeString(newCodeString);
       if (judged.includes(';;')) {
         throw new Error(`patchDefinition("${code}"): a definition cannot contain a word-level indicator (";;"); apply a word indicator at the use site (WORD;;INDICATOR).`);
       }
-      if ((type === 'glyph' || type === 'shape') && judged.includes('/')) {
-        throw new Error(`patchDefinition("${code}"): a ${type} definition cannot be a multi-character word (its codeString contains "/"). Define a word as a bare alias (omit type:"${type}").`);
+      if ((type === 'glyph' || type === 'shape') && (judged.includes('/') || BlissSVGBuilder.#typedWordTextOf(newCodeString))) {
+        throw new Error(`patchDefinition("${code}"): a ${type} definition cannot be a multi-character word (${BlissSVGBuilder.#wordReasonOf(newCodeString)}). Define a word as a bare alias (omit type:"${type}").`);
       }
       const patchRunWord = (type === 'glyph' || type === 'shape')
         && BlissSVGBuilder.#expandedRunWord(newCodeString);
@@ -6972,9 +7033,9 @@ class BlissSVGBuilder {
       const allowedRefTypes = type === 'glyph' ? ['glyph', 'shape', 'externalGlyph']
         : type === 'shape' ? ['shape']
         : ['glyph', 'shape', 'bare', 'externalGlyph'];
-      const refError = BlissSVGBuilder.#validateReferences(code, newCodeString, allowedRefTypes, reading);
+      const refError = BlissSVGBuilder.#validateReferences(code, newCodeString, allowedRefTypes);
       if (refError) throw new Error(`patchDefinition(${refError})`);
-      if (BlissSVGBuilder.#hasCircularReference(code, newCodeString, reading)) {
+      if (BlissSVGBuilder.#hasCircularReference(code, newCodeString)) {
         throw new Error(`patchDefinition("${code}"): circular reference detected`);
       }
       // Part-merge operand rule, mirroring #defineBare so both definition
@@ -7019,7 +7080,7 @@ class BlissSVGBuilder {
     if ('codeString' in changes && type === 'bare') {
       newCodeString = BlissSVGBuilder.#normalizeSpaceSegments(newCodeString);
       BlissSVGBuilder.#assertNoWordInternalCoordinates(
-        'patchDefinition', code, BlissSVGBuilder.#resolveBareAliases(newCodeString)
+        'patchDefinition', code, BlissSVGBuilder.#resolveBareAliases(newCodeString), newCodeString
       );
       changes = { ...changes, codeString: newCodeString };
     }

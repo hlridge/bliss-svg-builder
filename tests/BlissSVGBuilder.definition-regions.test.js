@@ -67,10 +67,32 @@ describe('BlissSVGBuilder definition regions', () => {
       expect(errorOf('REGIONPLACED', { codeString: '!Karl!:2,0/B313' })).toContain('cannot have internal coordinates');
     });
 
-    it('refuses a position reached through a name whose text holds a head marker sign', () => {
-      define('REGIONHAT', { codeString: '!a^b!:2,0' });
+    it('names the "/" where the text with a position is one letter of a word', () => {
+      expect(errorOf('REGIONPLACED', { codeString: '!a!:2,0/B313' }))
+        .toContain('word definitions (containing /) cannot have internal coordinates');
+    });
 
-      expect(errorOf('REGIONHATWORD', { codeString: 'REGIONHAT/B313' })).toContain('cannot have internal coordinates');
+    it('refuses a position on a text of several letters, which is a word, naming the text', () => {
+      const refusal = errorOf('REGIONHAT', { codeString: '!a^b!:2,0' });
+
+      expect(refusal).toContain('word definitions ("!a^b!" is one character for each of its letters) cannot have internal coordinates');
+      // the name was never made, so a word that writes it has nothing to be refused by
+      expect(errorOf('REGIONHATWORD', { codeString: 'REGIONHAT/B313' })).toBe('');
+    });
+
+    it('refuses a position reached through a name whose one letter is a head marker sign', () => {
+      // note: the sign is a letter of the text, so the name is resolved and its position found
+      expect(define('REGIONHATLETTER', { codeString: '!^!:2,0' }).errors).toEqual([]);
+
+      expect(errorOf('REGIONHATLETTERWORD', { codeString: 'REGIONHATLETTER/B313' }))
+        .toContain('word definitions (containing /) cannot have internal coordinates');
+    });
+
+    it('names the text when patching a position onto a name for several letters', () => {
+      define('REGIONPATCHED', { codeString: '!Karl!' });
+
+      expect(() => BlissSVGBuilder.patchDefinition('REGIONPATCHED', { codeString: '!Karl!:2,0' }))
+        .toThrow('word definitions ("!Karl!" is one character for each of its letters) cannot have internal coordinates');
     });
 
     it('refuses a word indicator written after a text', () => {

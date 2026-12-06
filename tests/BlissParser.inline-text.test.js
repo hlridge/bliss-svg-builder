@@ -3,17 +3,19 @@ import {
   BlissParser, writesOptionSeparator, writesWordIndicatorList, withoutInputWhitespace,
 } from '../src/lib/bliss-parser.js';
 import { TEXT_PART_CODE } from '../src/lib/bliss-constants.js';
+import { letterKerningRulesOf } from '../src/lib/bliss-text-run.js';
 import { BlissSVGBuilder } from '../src/index.js';
 
 /**
  * Pins what the parser makes of an inline text, `!...!` written where a
- * character starts: one character whose first part holds the text as written
- * under the library's own code name for a text.
+ * character starts: one character for each letter, whose one part holds the
+ * letter as written under the library's own code name for a text.
  *
  * Covers:
- * - The parse result of a text character, alone, beside other characters and
- *   as a word of its own.
- * - Options, a position, a head marker and a further part on a text character.
+ * - The parse result of a text, alone, beside other characters and as a word
+ *   of its own.
+ * - Options, a position and a head marker on a text, and a text of several
+ *   letters refused where a part follows it or where it stands in a part.
  * - A position after a text that cannot be read.
  * - A line break inside a text: kept, and reported once by the build, for
  *   each of the seven characters that end a line and for no other blank.
@@ -22,15 +24,19 @@ import { BlissSVGBuilder } from '../src/index.js';
  * - Warnings that quote a word holding a text, and input that writes the
  *   library's reserved marks itself.
  * - The three exported readers of a code string on input that holds a text.
- * - A text in a definition's code string: read where the definition stands
- *   for a character or a word, left unread in a typed glyph.
+ * - A text in a definition's code string, read where the definition stands
+ *   for a character or a word; a name for a text of several letters read as
+ *   any name of a word is.
  *
  * Does NOT cover:
  * - Where a text opens and closes, see `bliss-text-scanner.rules.test.js`.
  * - Saves, JSON, snapshots and handles of a text character, see
  *   `BlissSVGBuilder.inline-text-storage.test.js`.
  * - What `define()` accepts and refuses in a code string that holds a text,
- *   see `BlissSVGBuilder.definition-regions.test.js`.
+ *   see `BlissSVGBuilder.definition-regions.test.js` and
+ *   `BlissSVGBuilder.text-letter-definitions.test.js`.
+ * - The whole tree of a text and what is written around it, see
+ *   `BlissSVGBuilder.text-letters.test.js`.
  * - Drawing a text (not shipped yet).
  */
 describe('BlissParser inline text', () => {
@@ -38,6 +44,10 @@ describe('BlissParser inline text', () => {
   const firstCharacterOf = (input) => groupsOf(input)[0].glyphs[0];
   const warningsOf = (input) => BlissParser.fromString(input)._parseWarnings ?? [];
   const textPart = (text, rest = {}) => ({ codeName: TEXT_PART_CODE, text, ...rest });
+  const letter = (char, rest = {}) => ({
+    parts: [textPart(char, rest)], isExternalGlyph: true, char, kerningRules: letterKerningRulesOf(char),
+  });
+  const partsOf = (input) => groupsOf(input)[0].glyphs.map((glyph) => glyph.parts);
   // Given as code points, so that none of them stands in this file unseen.
   const LINE_BREAKS = [
     ['a line feed', 0x0A], ['a vertical tab', 0x0B], ['a form feed', 0x0C], ['a carriage return', 0x0D],
@@ -46,19 +56,19 @@ describe('BlissParser inline text', () => {
   const BLANKS_ON_ONE_LINE = [['a tab', 0x09], ['a space', 0x20], ['a no-break space', 0xA0]];
 
   describe('when a text stands where a character starts', () => {
-    it('reads B513/!Karl! as one word of two characters, the second holding the text', () => {
+    it('reads B513/!Karl! as one word of five characters, a letter of the text in each after the first', () => {
       const groups = groupsOf('B513/!Karl!');
 
       expect(groups).toHaveLength(1);
-      expect(groups[0].glyphs).toHaveLength(2);
-      expect(groups[0].glyphs[1]).toEqual({ parts: [textPart('Karl')], isExternalGlyph: true });
+      expect(groups[0].glyphs).toHaveLength(5);
+      expect(groups[0].glyphs.slice(1)).toEqual([letter('K'), letter('a'), letter('r'), letter('l')]);
     });
 
     it('keeps the whitespace written inside the text and drops it around the text', () => {
       const groups = groupsOf(' ! a b ! / B313 ');
 
-      expect(groups[0].glyphs[0].parts).toEqual([textPart(' a b ')]);
-      expect(groups[0].glyphs[1].glyphCode).toBe('B313');
+      expect(groups[0].glyphs.slice(0, 5).map((glyph) => glyph.parts[0].text)).toEqual([' ', 'a', ' ', 'b', ' ']);
+      expect(groups[0].glyphs[5].glyphCode).toBe('B313');
     });
 
     it('reads a text between // as a word of its own', () => {
@@ -66,7 +76,7 @@ describe('BlissParser inline text', () => {
 
       // note: `//` writes a space, which is a word of its own between the three
       expect(groups).toHaveLength(5);
-      expect(groups[2].glyphs).toEqual([{ parts: [textPart('New York')], isExternalGlyph: true }]);
+      expect(groups[2].glyphs.map((glyph) => glyph.parts[0].text)).toEqual(['N', 'e', 'w', ' ', 'Y', 'o', 'r', 'k']);
     });
 
     it('gives no warning', () => {
@@ -79,23 +89,52 @@ describe('BlissParser inline text', () => {
       expect(firstCharacterOf('[color=red]!Karl!').options).toEqual({ color: 'red' });
     });
 
+    // note: a position after a text moves the block: its x is the blank before
+    // the first letter, its y lowers every letter
     it.each([
-      ['!Karl!:2,0', { x: 2, y: 0 }],
-      ['!Karl!:2', { x: 2 }],
-      ['!Karl!:,3', { y: 3 }],
-    ])('reads the position of %s onto the text part', (input, position) => {
-      expect(firstCharacterOf(input).parts).toEqual([textPart('Karl', position)]);
+      ['!Karl!:2,0', { x: 2, y: 0 }, { y: 0 }],
+      ['!Karl!:2', { x: 2 }, {}],
+      ['!Karl!:,3', { y: 3 }, { y: 3 }],
+    ])('reads the position of %s as the x of the first letter and the y of every letter', (input, first, later) => {
+      expect(partsOf(input)).toEqual([
+        [textPart('K', first)], [textPart('a', later)], [textPart('r', later)], [textPart('l', later)],
+      ]);
     });
 
-    it('marks the text character as the head of its word', () => {
-      expect(firstCharacterOf('!Karl!^/B313').isHeadGlyph).toBe(true);
+    it('marks the last letter of the text as the head of its word', () => {
+      const heads = groupsOf('!Karl!^/B313')[0].glyphs.map((glyph) => glyph.isHeadGlyph === true);
+
+      expect(heads).toEqual([false, false, false, true, false]);
     });
 
-    it('reads a further part after the text', () => {
+    it('refuses a text of several letters where a part follows it, as a word in a part', () => {
       const parts = firstCharacterOf('!Karl!;B81').parts;
 
-      expect(parts[0]).toEqual(textPart('Karl'));
+      expect(parts[0]).toEqual(textPart('Karl', {
+        error: 'Multi-character text "Karl" is a word and cannot be composed with ;',
+        errorCode: 'WORD_AS_PART',
+        errorSource: '!Karl!',
+      }));
       expect(parts[1].codeName).toBe('B81');
+    });
+  });
+
+  describe('when a text stands in a part', () => {
+    it('refuses a text of several letters in a later part as a word, and keeps the part before it', () => {
+      const groups = groupsOf('B291;!Karl!');
+
+      expect(groups).toHaveLength(1);
+      expect(groups[0].glyphs).toHaveLength(1);
+      expect(groups[0].glyphs[0].parts.map((part) => part.errorCode ?? part.codeName)).toEqual(['B291', 'WORD_AS_PART']);
+      expect(groups[0].glyphs[0].parts[1].errorSource).toBe('!Karl!');
+      expect(warningsOf('B291;!Karl!')).toEqual([]);
+    });
+
+    it('reads a text behind a part bracket, the bracket on the one part of every letter', () => {
+      const red = { options: { color: 'red' } };
+
+      expect(partsOf('[color=red]>!Karl!'))
+        .toEqual([[textPart('K', red)], [textPart('a', red)], [textPart('r', red)], [textPart('l', red)]]);
     });
   });
 
@@ -108,8 +147,8 @@ describe('BlissParser inline text', () => {
   });
 
   describe('when the text holds a line break', () => {
-    it('keeps the line break in the text', () => {
-      expect(firstCharacterOf('!a\nb!').parts).toEqual([textPart('a\nb')]);
+    it('keeps the line break in the text, as the letter it is', () => {
+      expect(partsOf('!a\nb!')).toEqual([[textPart('a')], [textPart('\n')], [textPart('b')]]);
     });
 
     it.each(['!a\nb!', '!a\nb\r\nc!'])('reports the build once for the text, however many breaks it holds', (input) => {
@@ -132,11 +171,10 @@ describe('BlissParser inline text', () => {
   });
 
   describe('when a ! opens no text', () => {
-    // pins the parse of these four as it was before texts were read
+    // pins the parse of these three as it was before texts were read
     it.each([
       ['!Karl', ['Invalid format: !Karl']],
       ['!!', ['Invalid format: !!']],
-      ['B291;!Karl!', ['B291', 'Invalid format: !Karl!']],
       ['B313^!x!', ['Invalid format: B313^!x!']],
     ])('reads %s as the code it is', (input, read) => {
       const groups = groupsOf(input);
@@ -145,11 +183,6 @@ describe('BlissParser inline text', () => {
       expect(groups[0].glyphs).toHaveLength(1);
       expect(groups[0].glyphs[0].parts.map((part) => part.error ?? part.codeName)).toEqual(read);
       expect(warningsOf(input)).toEqual([]);
-    });
-
-    it('reads no text behind a part bracket', () => {
-      expect(firstCharacterOf('[color=red]>!Karl!').parts)
-        .toEqual([{ options: { color: 'red' }, error: 'Invalid format: !Karl!', errorSource: '!Karl!' }]);
     });
   });
 
@@ -165,10 +198,10 @@ describe('BlissParser inline text', () => {
 
   describe('when the input writes the reserved marks itself', () => {
     it('reads them as the replacement character, never as a text', () => {
-      const parts = groupsOf('B313/\uFDD00\uFDD1/!Karl!')[0].glyphs.map((glyph) => glyph.parts);
+      const parts = partsOf('B313/\uFDD00\uFDD1/!Karl!');
 
       expect(parts[1]).toEqual([{ error: 'Invalid format: \uFFFD0\uFFFD', errorSource: '\uFFFD0\uFFFD' }]);
-      expect(parts[2]).toEqual([textPart('Karl')]);
+      expect(parts.slice(2)).toEqual([[textPart('K')], [textPart('a')], [textPart('r')], [textPart('l')]]);
     });
   });
 
@@ -187,12 +220,12 @@ describe('BlissParser inline text', () => {
     beforeAll(() => { BlissSVGBuilder.define(definitions); });
     afterAll(() => Object.keys(definitions).forEach((name) => BlissSVGBuilder.removeDefinition(name)));
 
-    it('reads the name as the characters its code string writes, the text whole', () => {
+    it('reads the name as the characters its code string writes, a letter of the text in each', () => {
       const groups = groupsOf('TEXTWORD');
 
       expect(groups).toHaveLength(1);
-      expect(groups[0].glyphs).toHaveLength(2);
-      expect(groups[0].glyphs[1]).toEqual({ parts: [textPart('a;b')], isExternalGlyph: true });
+      expect(groups[0].glyphs).toHaveLength(4);
+      expect(groups[0].glyphs.slice(1)).toEqual([letter('a'), letter(';'), letter('b')]);
       expect(warningsOf('TEXTWORD')).toEqual([]);
     });
 
@@ -210,19 +243,23 @@ describe('BlissParser inline text', () => {
       // pins the one counter of a parse: a definition's text never takes the number of an input's
       const texts = groupsOf('!x!/TEXTWORD/!y!/TEXTNAME')[0].glyphs.map((glyph) => glyph.parts[0].text);
 
-      expect(texts).toEqual(['x', undefined, 'a;b', 'y', 'Karl']);
+      expect(texts).toEqual(['x', undefined, 'a', ';', 'b', 'y', 'K', 'a', 'r', 'l']);
     });
 
-    it('reads a name that is one text as that text character', () => {
-      expect(firstCharacterOf('TEXTNAME')).toEqual({ parts: [textPart('Karl')], isExternalGlyph: true });
+    it('reads a name that is one text as the letters of that text', () => {
+      expect(groupsOf('TEXTNAME')[0].glyphs).toEqual([letter('K'), letter('a'), letter('r'), letter('l')]);
     });
 
-    it('reads a position written on the name onto the text', () => {
-      expect(firstCharacterOf('TEXTNAME:2,0').parts).toEqual([textPart('Karl', { x: 2, y: 0 })]);
+    it('reads a position written on the name onto its first letter, as on any name of a word', () => {
+      expect(partsOf('TEXTNAME:2,0'))
+        .toEqual([[textPart('K', { x: 2, y: 0 })], [textPart('a')], [textPart('r')], [textPart('l')]]);
     });
 
-    it('keeps a character bracket written on the name on the text character', () => {
-      expect(firstCharacterOf('[color=red]TEXTNAME').options).toEqual({ color: 'red' });
+    it('drops a character bracket written on the name, which stands for a word, and names it', () => {
+      expect(groupsOf('[color=red]TEXTNAME')[0].glyphs.map((glyph) => glyph.options))
+        .toEqual([undefined, undefined, undefined, undefined]);
+      expect(warningsOf('[color=red]TEXTNAME').map((w) => [w.code, w.source]))
+        .toEqual([['MISPLACED_CHARACTER_OPTION', 'TEXTNAME']]);
     });
 
     it("gives the definition's own options to the text character, not to its parts", () => {
@@ -237,8 +274,8 @@ describe('BlissParser inline text', () => {
       expect(firstCharacterOf('[color=blue]TEXTSTYLED').options).toEqual({ color: 'blue' });
     });
 
-    it('reads a position written on a name of that name onto the text', () => {
-      expect(firstCharacterOf('TEXTCHAIN:,3').parts).toEqual([textPart('Karl', { y: 3 })]);
+    it('reads a position written on a name of that name onto its first letter', () => {
+      expect(partsOf('TEXTCHAIN:,3')).toEqual([[textPart('K', { y: 3 })], [textPart('a')], [textPart('r')], [textPart('l')]]);
     });
 
     it('reads a position on a name that stands for no text as a part slot does', () => {
@@ -248,18 +285,20 @@ describe('BlissParser inline text', () => {
       });
     });
 
-    it('reads no text in a typed glyph', () => {
+    // note: a typed glyph is one character and a text of several letters is a word, so
+    // define() refuses TEXTGLYPH and the name stands for nothing
+    it('reads the name of a typed glyph whose code string is a text of several letters as an unknown code', () => {
       const builder = new BlissSVGBuilder('TEXTGLYPH');
 
-      expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['UNKNOWN_CODE', '!Karl!']]);
+      expect(BlissSVGBuilder.isDefined('TEXTGLYPH')).toBe(false);
+      expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['UNKNOWN_CODE', 'TEXTGLYPH']]);
     });
 
-    it('reads no text in a typed glyph where a position is written on its name', () => {
-      // pins that only a bare alias of a text character is expanded with its position
+    it('reads that name as an unknown code where a position is written on it', () => {
       const builder = new BlissSVGBuilder('TEXTGLYPH:2,0');
 
-      expect(builder.toJSON().groups[0].glyphs).toEqual([{ parts: [{ codeName: '!Karl!', x: 2, y: 0 }] }]);
-      expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['UNKNOWN_CODE', '!Karl!']]);
+      expect(builder.toJSON().groups[0].glyphs).toEqual([{ parts: [{ codeName: 'TEXTGLYPH', x: 2, y: 0 }] }]);
+      expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['UNKNOWN_CODE', 'TEXTGLYPH']]);
     });
 
     it('sets nothing aside in a code string that holds no text and no block', () => {

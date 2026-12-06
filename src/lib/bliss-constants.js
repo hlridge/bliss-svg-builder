@@ -543,6 +543,24 @@ export const canonicalOptionKey = (key) => {
   return owner === undefined || isNamedOptionKey(owner) ? key : owner;
 };
 
+// The options that name or place one thing: written once before a text of
+// several letters they stay on its first letter, where every other option
+// goes on every letter. An x is the blank before the block and kerning the
+// gap before it; a key and an id name one element; one place takes one
+// caption.
+const FIRST_LETTER_OPTION_KEYS = new Set([
+  'x', 'key', 'id', ...Object.keys(KERNING_OPTION_KEYS).map((key) => camelToKebab(key)), ...CAPTION_OPTION_KEYS,
+]);
+
+/**
+ * Whether an option written once before a text of several letters stays on
+ * the first letter (see FIRST_LETTER_OPTION_KEYS), by its name in any
+ * spelling the options are read in.
+ */
+export const isFirstLetterOption = (key) => {
+  return FIRST_LETTER_OPTION_KEYS.has(canonicalOptionKey(key));
+};
+
 /**
  * The spelling an option key is PUBLISHED under, which is the mirror of
  * `canonicalOptionKey` rather than a second opinion on it.

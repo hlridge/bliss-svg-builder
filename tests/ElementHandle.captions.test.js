@@ -314,20 +314,22 @@ describe('ElementHandle captions', () => {
   });
 
   describe('when an inline text is handed to a character method', () => {
-    it('adds it as one text character', () => {
+    // note: a text of several letters is one character for each letter, so it is no
+    // single character to add, as XKarl is none
+    it('refuses a text of several letters, which is a character for each letter', () => {
       const builder = new BlissSVGBuilder('B513');
-      builder.group(0).addGlyph('!Karl!');
-      expect(builder.toString()).toBe('B513/!Karl!');
-      expect(builder.toJSON().groups[0].glyphs[1]).toEqual({ parts: [{ text: 'Karl' }] });
-      expect(builder.glyph(1).isText).toBe(true);
+      expect(() => builder.group(0).addGlyph('!Karl!'))
+        .toThrow('Expected a single glyph, but code "!Karl!" produced 4 glyphs');
+      expect(builder.toString()).toBe('B513');
       expect(builder.warnings).toEqual([]);
     });
 
-    it('keeps a block written after the text on the text character, and reports it', () => {
+    it('refuses such a text with a block written after it, and adds nothing', () => {
       const builder = new BlissSVGBuilder('B513');
-      builder.group(0).addGlyph('!Karl!{name}');
-      expect(builder.toString()).toBe('B513/[caption=name]!Karl!');
-      expect(captionReports(builder)).toEqual([['MISPLACED_CAPTION', 'caption=name']]);
+      expect(() => builder.group(0).addGlyph('!Karl!{name}'))
+        .toThrow('Expected a single glyph, but code "!Karl!{name}" produced 4 glyphs');
+      expect(builder.toString()).toBe('B513');
+      expect(captionReports(builder)).toEqual([]);
     });
 
     it('refuses a character handed over as an object, as it refuses any', () => {

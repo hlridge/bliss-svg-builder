@@ -84,8 +84,8 @@ describe('BlissSVGBuilder letter space', () => {
     });
 
     it('widens an inline text as it widens the same X letters', () => {
-      const wide = new BlissSVGBuilder('[letter-space=0.5]||!Karl!').groups[0].children[0].width;
-      const plain = new BlissSVGBuilder('!Karl!').groups[0].children[0].width;
+      const wide = new BlissSVGBuilder('[letter-space=0.5]||!Karl!').groups[0].width;
+      const plain = new BlissSVGBuilder('!Karl!').groups[0].width;
       expect(wide - plain).toBeCloseTo(1.5, 10);
     });
 
@@ -198,8 +198,8 @@ describe('BlissSVGBuilder letter space', () => {
     });
 
     it('reads it on an inline text too', () => {
-      const wide = new BlissSVGBuilder('[external-glyph-space=1]||!Karl!').groups[0].children[0].width;
-      const plain = new BlissSVGBuilder('!Karl!').groups[0].children[0].width;
+      const wide = new BlissSVGBuilder('[external-glyph-space=1]||!Karl!').groups[0].width;
+      const plain = new BlissSVGBuilder('!Karl!').groups[0].width;
       expect(wide - plain).toBeCloseTo(3 * (1 - BOTH_CUTS), 10);
     });
 

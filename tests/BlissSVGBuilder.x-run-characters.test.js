@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
+import { filledPathPoints, furthestApart } from './utils/flatten-path.js';
 
 /**
  * Pins which characters an X run may hold: letters of the accepted blocks,
@@ -62,8 +63,11 @@ describe('BlissSVGBuilder x-run characters', () => {
         expect(run.warnings).toEqual([]);
         expect(run.toJSON().groups[0].glyphs).toHaveLength(1);
         expect(inkCount(run)).toBe(1);
-        // every letter of the run, the hyphen too, as a text of them is drawn
-        expect(drawnOf(run)).toEqual(drawnOf(render(`!${input.slice(1)}!`)));
+        // every letter of the run, the hyphen too, with the ink a text of
+        // them has: the text is one character and one path a letter, the run
+        // one path for them all
+        const text = render(`!${input.slice(1)}!`);
+        expect(furthestApart(filledPathPoints(run.svgCode), filledPathPoints(text.svgCode))).toBeLessThan(0.00021);
         expect(run.toString()).toBe(input);
         expect(render(run.toString()).svgCode).toBe(run.svgCode);
       },

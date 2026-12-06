@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { scanRegions, fitsShortForm, closesWithCaption, withoutReservedMarks, judgedCodeString, TEXT_STAND_IN } from '../src/lib/bliss-text-scanner.js';
+import {
+  scanRegions, fitsShortForm, closesWithCaption, withoutReservedMarks, judgedCodeString, characterCountOfText, textsOf, TEXT_STAND_IN,
+} from '../src/lib/bliss-text-scanner.js';
 import { blissElementDefinitions } from '../src/lib/bliss-element-definitions.js';
 import { customTests, shapeTests, curatedTests } from './BlissSVGBuilder.visual-regression.e2e.cases.js';
 import { optionBracketsOf, isComparable } from './utils/option-bracket-oracle.js';
@@ -27,6 +29,8 @@ import { optionBracketsOf, isComparable } from './utils/option-bracket-oracle.js
  *   on every input of the picture suite.
  * - The two reserved characters replaced before anything is read.
  * - `judgedCodeString`: a code string without the content that is not code.
+ * - `characterCountOfText`: how many characters a text is read as.
+ * - `textsOf`: the texts a code string writes, as written and what they hold.
  *
  * Does NOT cover:
  * - The same bracket comparison and the `fitsShortForm` laws over generated
@@ -376,24 +380,69 @@ describe('bliss-text-scanner rules', () => {
       expect(judgedCodeString('B313{a/b}/B291{c;;d}')).toBe('B313/B291');
     });
 
-    it('keeps a text as written where texts are not content', () => {
-      expect(judgedCodeString('B513/!a/b!{c}')).toBe('B513/!a/b!');
+    // note: a text is content in every code string, and a text of built-in letters is
+    // one character for each letter, so its stand-ins are parted as characters are
+    it('leaves a stand-in for each letter of a text, parted by the / that parts characters', () => {
+      expect(judgedCodeString('B513/!a/b!{c}')).toBe('B513/' + [TEXT_STAND_IN, TEXT_STAND_IN, TEXT_STAND_IN].join('/'));
     });
 
-    it('leaves a stand-in for a text where texts are content', () => {
-      expect(judgedCodeString('B513/!a/b!:2,0{c}', { texts: true })).toBe('B513/' + TEXT_STAND_IN + ':2,0');
+    it('keeps what is written on a text after the stand-in of its last letter', () => {
+      expect(judgedCodeString('B513/!a/b!:2,0{c}'))
+        .toBe('B513/' + [TEXT_STAND_IN, TEXT_STAND_IN, TEXT_STAND_IN].join('/') + ':2,0');
     });
 
     it('keeps an option bracket as written, whatever it holds', () => {
-      expect(judgedCodeString('[x={a}]B313/!b!', { texts: true })).toBe('[x={a}]B313/' + TEXT_STAND_IN);
+      expect(judgedCodeString('[x={a}]B313/!b!')).toBe('[x={a}]B313/' + TEXT_STAND_IN);
     });
 
     it('replaces a reserved character before it reads, so none passes for a text', () => {
-      expect(judgedCodeString(TEXT_STAND_IN + '/!a!', { texts: true })).toBe('\uFFFD/' + TEXT_STAND_IN);
+      expect(judgedCodeString(TEXT_STAND_IN + '/!a!')).toBe('\uFFFD/' + TEXT_STAND_IN);
     });
 
     it('returns a code string that writes neither mark as written', () => {
       expect(judgedCodeString('[color=red]B313/B291;B81:2,0')).toBe('[color=red]B313/B291;B81:2,0');
+    });
+
+    it('leaves one stand-in for a text a font draws as one run', () => {
+      expect(judgedCodeString('B513/!λμ!')).toBe('B513/' + TEXT_STAND_IN);
+    });
+  });
+
+  describe('when a text is counted as characters', () => {
+    it.each([
+      ['Karl', 4],
+      ['a', 1],
+      ['a b', 3],
+      ['a/b', 3],
+      // e with a combining accent is one letter
+      ['éa', 2],
+    ])('counts %j as one character for each built-in letter: %i', (text, count) => {
+      expect(characterCountOfText(text)).toBe(count);
+    });
+
+    it.each(['λμ', 'Kλ', 'aλb', ''])('counts %j as one character: a font draws it as one run, or it holds nothing', (text) => {
+      expect(characterCountOfText(text)).toBe(1);
+    });
+  });
+
+  describe('when the texts of a code string are listed', () => {
+    it('lists each text as written between its marks and what it holds, in order, and no caption', () => {
+      expect(textsOf('B513/!a/b!:2,0/!c!{x}')).toEqual([
+        { written: '!a/b!', content: 'a/b' },
+        { written: '!c!', content: 'c' },
+      ]);
+    });
+
+    it.each([
+      ['no mark', 'B313/B291'],
+      ['a mark inside a caption block only', 'B313{a/!b!}'],
+      ['a mark that opens no text', 'B291!a!'],
+    ])('lists nothing for a code string with %s', (_, codeString) => {
+      expect(textsOf(codeString)).toEqual([]);
+    });
+
+    it('reads past a reserved character as the other readers do', () => {
+      expect(textsOf(TEXT_STAND_IN + '/!a!')).toEqual([{ written: '!a!', content: 'a' }]);
     });
   });
 });

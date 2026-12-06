@@ -7,7 +7,7 @@
 import { blissElementDefinitions, builtInCodes, isSpaceGlyph } from "./bliss-element-definitions.js";
 import { TEXT_PART_CODE, INTERNAL_OPTIONS, PUBLICATION_MAP, ANCHOR_ATTRIBUTE_NAMES, BAND_HEIGHT, HIT_MARGIN, PART_HIT_MARGIN, INK_AREA_MARGIN, DEFAULT_STROKE_WIDTH, ELEMENT_CLASSES, BACKGROUND_AREA_ELEMENTS, isDocumentDefiningAttribute, isSafeAttributeName, generateKey, MAX_RECURSION_DEPTH, WARNING_CODES, writtenWidth, cssNumber } from "./bliss-constants.js";
 import { createTextFallbackGlyph, createTextShape } from "./bliss-shape-creators.js";
-import { letterGap } from "./bliss-text-run.js";
+import { drawnLetterOf, letterGap } from "./bliss-text-run.js";
 import { basePartCount, classifyIndicatorKind } from "./indicator-utils.js";
 import { resolveHeadIndex, headScanCode } from "./bliss-head-glyph-exclusions.js";
 import { translateFilters, filterReach, splitDeclarations } from "./bliss-filters.js";
@@ -1321,9 +1321,13 @@ export class BlissElement {
             // first letter holds for the one that follows it. Own-key test for
             // the reason given below. How far apart the two then stand is the
             // text run's rule, asked here so that a word of letter characters
-            // and a run laid out as one text cannot differ.
+            // and a run laid out as one text cannot differ. A table names a
+            // letter as it is drawn, so a letter written another way (a base
+            // and its combining mark, a tab for a space) is looked up by that
+            // name where the table does not list it as written.
             const letterRules = this.#previousElement.kerningRules;
-            const pairKerning = Object.hasOwn(letterRules, this.#char) ? letterRules[this.#char] : 0;
+            const pairKey = Object.hasOwn(letterRules, this.#char) ? this.#char : drawnLetterOf(this.#char);
+            const pairKerning = Object.hasOwn(letterRules, pairKey) ? letterRules[pairKey] : 0;
             this.#previousElement.#advanceX = this.#previousElement.width + letterGap(pairKerning, this.#sharedOptions.letterSpace);
           }
 
@@ -1404,9 +1408,13 @@ export class BlissElement {
         const elementDefinition = this.#blissObj.codeName?.startsWith('XTXT_')
           ? (() => { const g = createTextFallbackGlyph(this.#blissObj.codeName.slice(5), this.#sharedOptions.textEnv, this.#sharedOptions.letterSpace); g.isShape = true; return g; })()
           // An inline text has no code to look a shape up by: its shape is
-          // made from the text it holds.
+          // made from the text it holds. One the parser refused (a word
+          // written where a part stands) has no shape, and fails as a part
+          // with no definition does.
           : this.#blissObj.codeName === TEXT_PART_CODE
-            ? createTextShape(this.#blissObj.text, this.#sharedOptions.textEnv, this.#sharedOptions.letterSpace)
+            ? (this.#blissObj.error === undefined
+              ? createTextShape(this.#blissObj.text, this.#sharedOptions.textEnv, this.#sharedOptions.letterSpace)
+              : undefined)
             : blissElementDefinitions[this.#blissObj.codeName];
         const isPredefinedElement = !!elementDefinition && !!elementDefinition.getPath;
         const isCompositeElement = !!this.#blissObj.parts && this.#blissObj.parts.length > 0;
@@ -1446,7 +1454,7 @@ export class BlissElement {
             this.#sharedOptions.warnings.push({
               code: WARNING_CODES.WORD_AS_PART,
               message: this.#blissObj.error,
-              source: this.#blissObj.codeName || 'unknown',
+              source: written && this.#blissObj.codeName === TEXT_PART_CODE ? written : (this.#blissObj.codeName || 'unknown'),
             });
           } else if (this.#blissObj.errorCode === WARNING_CODES.MALFORMED_COORDINATES) {
             // A valid code with a malformed coordinate suffix: the parser tagged

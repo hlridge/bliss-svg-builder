@@ -5,6 +5,7 @@
  */
 
 import { OPTION_BRACKET_CONTENT } from "./bliss-constants.js";
+import { builtInLettersOf } from "./bliss-text-run.js";
 
 // One option bracket starting exactly where the scan stands, read by the
 // grammar every other reader of a bracket uses, so they agree on where it ends.
@@ -207,20 +208,34 @@ export const aroundRegions = (codeString, ofRegion, ofCode) => {
 // so it names no code.
 export const TEXT_STAND_IN = String.fromCharCode(0xFDD0);
 
+// How many characters an inline text is: one for each letter where every
+// letter has a built-in shape, else one for the whole text, which a font
+// draws as one run.
+export const characterCountOfText = (text) => builtInLettersOf(text)?.length ?? 1;
+
 // A definition's code string with the content that is not code taken out, as
 // `define()` and the readers that only judge a code string read it (a word or
 // one character, the codes it names). A caption block is content wherever it
-// stands, and is removed. With `texts`, an inline text is content too, which
-// it is where the definition is read as a word or as one character, and the
-// stand-in is left where it stood, so what is written on it (a position, a
-// head marker) is still judged. A code string that writes neither mark holds
-// neither, and is returned as written.
-export function judgedCodeString(codeString, { texts = false } = {}) {
+// stands, and is removed. An inline text is content too: a stand-in is left
+// for each character it is, with the `/` that parts characters between them,
+// so a text of several letters is judged as the word it is, and what is
+// written on a text (a position, a head marker) is still judged. A code
+// string that writes neither mark holds neither, and is returned as written.
+export function judgedCodeString(codeString) {
   if (!/[!{]/.test(codeString)) return codeString;
   const read = withoutReservedMarks(codeString);
   return aroundRegions(read, (region) => {
     if (region.kind === 'caption') return '';
-    if (region.kind === 'text' && texts) return TEXT_STAND_IN;
+    if (region.kind === 'text') return new Array(characterCountOfText(region.content)).fill(TEXT_STAND_IN).join('/');
     return read.slice(region.start, region.end);
   }, (code) => code);
+}
+
+// The inline texts a code string writes, in the order written: each as it
+// stands between its marks, and what it holds.
+export function textsOf(codeString) {
+  if (!codeString.includes('!')) return [];
+  const read = withoutReservedMarks(codeString);
+  return scanRegions(read).filter((region) => region.kind === 'text')
+    .map((region) => ({ written: read.slice(region.start, region.end), content: region.content }));
 }
