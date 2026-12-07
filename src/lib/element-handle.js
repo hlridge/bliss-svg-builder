@@ -6,7 +6,7 @@
 
 import { deleteOptionByName, removeElementOption, optionsWithFirstCaption, textOfValue, WARNING_CODES, TEXT_PART_CODE, CAPTION_OPTION_KEYS } from "./bliss-constants.js";
 import { builtInCodes, blissElementDefinitions } from "./bliss-element-definitions.js";
-import { keepOneCaption, writesOptionSeparator, writesWordIndicatorList } from "./bliss-parser.js";
+import { giveLayoutDataOfParts, keepOneCaption, writesOptionSeparator, writesWordIndicatorList } from "./bliss-parser.js";
 import { resolveIndicatorCodes, classifyIndicatorKind, filterToIndicators, partitionWordIndicators, resolveWordIndicatorOverlay, splitTopLevelSemicolons } from "./indicator-utils.js";
 
 // Shared arg guard for the mutation families: a code arg is a string or omitted.
@@ -473,7 +473,8 @@ export class ElementHandle {
     const rawGroup = rawParsed.groups[0];
     if (rawGroup.glyphs?.length > 1) {
       // Multi-glyph code is a word: words cannot be composed with ;
-      return { codeName: code, error: `"${code}" is a word and cannot be composed with ;`, errorCode: 'WORD_AS_PART' };
+      return this.#refusedTextPart(code)
+        ?? { codeName: code, error: `"${code}" is a word and cannot be composed with ;`, errorCode: 'WORD_AS_PART' };
     }
     // An arg of one glyph or none must not smuggle artifacts from above the
     // part level: the helper embedding below would silently launder them away
@@ -520,6 +521,33 @@ export class ElementHandle {
     this.#forwardParseWarnings(parsed);
     this.#keepBlockCaption(parts[0], blockCaption);
     return parts[0];
+  }
+
+  // A text of several letters handed to a part call, refused by the reader of
+  // a written part, so the call holds the part a string holds: the text with
+  // its bracket and its position, reported in that reader's words. Undefined
+  // for any other word, and for a text that writes what a word carries above
+  // its parts (a head marker, word indicators), held as any word is.
+  #refusedTextPart(code) {
+    if (writesWordIndicatorList(code)) return undefined;
+    const parsed = this.#ctx.parse(`H;${code}`);
+    const [group, ...otherGroups] = parsed.groups ?? [];
+    const [glyph, ...otherGlyphs] = group?.glyphs ?? [];
+    const [, part, ...otherParts] = glyph?.parts ?? [];
+    const isRefusedText = part?.text !== undefined && part.errorCode === WARNING_CODES.WORD_AS_PART;
+    const standsAlone = otherGroups.length === 0 && otherGlyphs.length === 0 && otherParts.length === 0;
+    if (!isRefusedText || !standsAlone || glyph.isHeadGlyph) return undefined;
+    this.#forwardParseWarnings(parsed);
+    this.#keepBlockCaption(part, takeBlockCaption(group, code));
+    return part;
+  }
+
+  // A character whose parts a call has changed is placed among its
+  // neighbours by the part that leads it now, as the string that writes
+  // those parts is: a letter put first is spaced and kerned as that letter,
+  // and nothing stays of the code that led the character before.
+  #readLayoutFromParts(glyph) {
+    giveLayoutDataOfParts(glyph, this.#ctx.getDefinitions());
   }
 
   // Layers `opts` ({ defaults, overrides }, or flat options as the overrides)
@@ -670,6 +698,7 @@ export class ElementHandle {
     const newPart = this.#parsePartArg(code);
     this.#applyDefaultsOverrides(newPart, opts, 'part');
     group.glyphs = [{ parts: [newPart] }];
+    this.#readLayoutFromParts(group.glyphs[0]);
     this.#ctx.rebuild();
     this.#syncGeneration();
     return this;
@@ -736,6 +765,7 @@ export class ElementHandle {
     if (!glyph.parts) glyph.parts = [];
     glyph.parts.splice(index, 0, newPart);
     this.#clearGlyphIdentity(glyph);
+    this.#readLayoutFromParts(glyph);
     this.#ctx.rebuild();
     this.#syncGeneration();
     return this;
@@ -768,6 +798,7 @@ export class ElementHandle {
       // parsed from; drop its cached identity so an emptied glyph does not
       // re-emit a phantom codeName from toString (mirrors insertPart).
       this.#clearGlyphIdentity(glyph);
+      this.#readLayoutFromParts(glyph);
       // An EMPTIED glyph serializes to nothing, so a head designation on it
       // would live only in toJSON while toString dropped it: the designation
       // dies visibly with its glyph's content.
@@ -831,6 +862,7 @@ export class ElementHandle {
       if (glyph.parts.length === 0) {
         return this.#removeGlyphFromGroup(groups, this.#parentRef.group, glyph);
       }
+      this.#readLayoutFromParts(glyph);
       this.#ctx.rebuild();
       return undefined;
     }
@@ -890,6 +922,7 @@ export class ElementHandle {
       this.#syncGeneration();
       return this;
     }
+    this.#readLayoutFromParts(glyph);
     this.#ctx.rebuild();
     this.#syncGeneration();
     return this;
@@ -950,6 +983,7 @@ export class ElementHandle {
     this.#applyDefaultsOverrides(newPart, opts, 'part');
     glyph.parts[index] = newPart;
     this.#clearGlyphIdentity(glyph);
+    this.#readLayoutFromParts(glyph);
     this.#ctx.rebuild();
     this.#syncGeneration();
     return this;
@@ -991,6 +1025,7 @@ export class ElementHandle {
       this.#applyDefaultsOverrides(newPart, opts, 'part');
       glyph.parts[partIndex] = newPart;
       this.#clearGlyphIdentity(glyph);
+      this.#readLayoutFromParts(glyph);
       this.#nodeRef = newPart;
       this.#ctx.rebuild();
       this.#syncGeneration();

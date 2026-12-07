@@ -618,6 +618,30 @@ export function giveLetterData(glyph, holdsText = (part) => part.codeName === TE
   Object.assign(glyph, letterLayoutOf(first.text));
 }
 
+// The layout data of a character whose parts were changed after it was read:
+// what the string that writes those parts gives it. A character is placed by
+// the part that leads it, an inline text or the code it is written by, so the
+// data are read from that part and nothing is kept of what led the character
+// before. An emptied character has none. Exported for the calls that add,
+// replace and remove parts.
+export function giveLayoutDataOfParts(glyph, definitions) {
+  delete glyph.isExternalGlyph;
+  delete glyph.char;
+  delete glyph.kerningRules;
+  delete glyph.shrinksPrecedingWordSpace;
+  const first = glyph.parts?.[0];
+  if (first?.codeName === TEXT_PART_CODE) {
+    giveLetterData(glyph);
+    return;
+  }
+  const code = first?._aliasCodeName ?? first?.codeName;
+  const layout = typeof code === 'string' ? layoutDefinitionOf(code, definitions) : undefined;
+  if (layout?.isExternalGlyph) glyph.isExternalGlyph = true;
+  if (typeof layout?.char === 'string') glyph.char = layout.char;
+  if (layout?.kerningRules) glyph.kerningRules = layout.kerningRules;
+  if (layout?.shrinksPrecedingWordSpace === true) glyph.shrinksPrecedingWordSpace = true;
+}
+
 // Whether an inline text is a word where it stands as a part. A part is ink
 // inside one character and a text of several letters is a word, so it is one
 // wherever it does not lead its character, and where it leads one too when

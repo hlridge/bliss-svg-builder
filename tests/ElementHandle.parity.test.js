@@ -15,13 +15,34 @@ import { BlissSVGBuilder } from '../src/index.js';
  *   trips via `getElementByKey`.
  * - Dimensions: `offsetX` and `offsetY` on the handle equal the
  *   snapshot's offsets, and `measure()` exposes the same values.
+ * - The letters of a text: every letter character's handle reads what its
+ *   snapshot node reads (the letter, the flags, the head, the key, the
+ *   place), however the text was written, and a letter in a later part.
  *
  * Does NOT cover:
  * - Mutation operations through the handle, see
  *   `BlissSVGBuilder.mutation-api.test.js`.
  * - The full `ElementHandle.dimensions` API surface (height, width,
  *   anchor offsets), see `ElementHandle.dimensions.test.js`.
+ * - The tree a written text makes, see
+ *   `BlissSVGBuilder.text-letters.test.js`; letters through the calls that
+ *   change a builder, see `ElementHandle.text-letters.test.js`.
  */
+
+// What a character reports, read the same way from a handle and from a
+// snapshot node.
+const readOf = (character) => ({
+  char: character.char,
+  codeName: character.codeName,
+  isText: character.isText,
+  isExternalGlyph: character.isExternalGlyph,
+  isBlissGlyph: character.isBlissGlyph,
+  isHeadGlyph: character.isHeadGlyph,
+  key: character.key,
+  x: character.x,
+  y: character.y,
+});
+
 describe('ElementHandle parity with ElementSnapshot', () => {
   describe('when comparing content-classification flags', () => {
     it('returns isBlissGlyph=true on a glyph handle for a Bliss code (B291)', () => {
@@ -54,6 +75,44 @@ describe('ElementHandle parity with ElementSnapshot', () => {
       const b = new BlissSVGBuilder('H');
       expect(b.glyph(0).part(0).isShape).toBe(true);
       expect(b.glyph(0).part(0).isBlissGlyph).toBe(false);
+    });
+  });
+
+  describe('when comparing the letters of a text', () => {
+    it.each([
+      ['!Karl!', ['K', 'a', 'r', 'l']],
+      ['!K!/!a!/!r!/!l!', ['K', 'a', 'r', 'l']],
+      ['!Hi there!', ['H', 'i', ' ', 't', 'h', 'e', 'r', 'e']],
+      ['[color=red]!Karl!', ['K', 'a', 'r', 'l']],
+      ['!Karl!:2,3', ['K', 'a', 'r', 'l']],
+      ['!Karl!^', ['K', 'a', 'r', 'l']],
+      ['!Karl!{hi}', ['K', 'a', 'r', 'l']],
+      ['!Karl!;;B81', ['K', 'a', 'r', 'l']],
+      ['!a!;B81', ['a']],
+      ['H;!a!', ['']],
+    ])('reads on each handle of %s what its snapshot node reads', (input, letters) => {
+      const b = new BlissSVGBuilder(input);
+      const nodes = b.elements.children[0].children;
+      const handles = nodes.map((_node, index) => b.group(0).glyph(index));
+      expect(handles.map(readOf)).toEqual(nodes.map(readOf));
+      expect(handles.map((handle) => handle.char)).toEqual(letters);
+    });
+
+    it('reads a letter as a text and an external glyph with no code name, on the handle as in the snapshot', () => {
+      const b = new BlissSVGBuilder('!Karl!');
+      expect(readOf(b.glyph(1))).toMatchObject({ char: 'a', codeName: '', isText: true, isExternalGlyph: true, isBlissGlyph: false });
+    });
+
+    it('reads the head of a text on its last letter, where the mark puts it', () => {
+      const b = new BlissSVGBuilder('!Karl!^');
+      expect([0, 1, 2, 3].map((index) => b.glyph(index).isHeadGlyph)).toEqual([false, false, false, true]);
+      expect(b.group(0).headGlyph().char).toBe('l');
+    });
+
+    it('reads no letter on a character a letter shares with another base part', () => {
+      const b = new BlissSVGBuilder('H;!a!');
+      expect(readOf(b.glyph(0))).toMatchObject({ char: '', isText: false, isExternalGlyph: false });
+      expect(b.glyph(0).part(1).isText).toBe(false);
     });
   });
 
