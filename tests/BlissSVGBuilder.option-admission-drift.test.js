@@ -175,12 +175,9 @@ describe('BlissSVGBuilder option admission drift', () => {
       // `removeElementOption` resolves one to decide whether it is the
       // coordinate the same removal clears: also a removal, and legitimately
       // its own.
-      // `isFirstLetterOption` resolves one to say which letter of a text an
-      // option written before the text goes on: it stores and judges nothing.
-      expect(nameResolutions(CONSTANTS)).toBe(4);
+      expect(nameResolutions(CONSTANTS)).toBe(3);
       expect(nameResolutionsIn(CONSTANTS, 'deleteOptionByName')).toBe(1);
       expect(nameResolutionsIn(CONSTANTS, 'removeElementOption')).toBe(1);
-      expect(nameResolutionsIn(CONSTANTS, 'isFirstLetterOption')).toBe(1);
     });
 
     it('leaves the handle removal path to the shared removal', () => {

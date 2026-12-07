@@ -156,6 +156,8 @@ describe('BlissSVGBuilder text letters', () => {
       ['[absolute-kerning=1]!Karl!', { absoluteKerning: 1 }],
       ['[id=a]!Karl!', { id: 'a' }],
       ['[caption=hi]!Karl!/B313', { caption: 'hi' }],
+      ['[relativeKerning=-1]!Karl!', { relativeKerning: -1 }],
+      ['[ID=a]!Karl!', { id: 'a' }],
     ])('keeps the option of %s on the first letter only', (input, options) => {
       expect(glyphsOf(input).slice(0, 4).map((glyph) => glyph.options)).toEqual([options, undefined, undefined, undefined]);
     });

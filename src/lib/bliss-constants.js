@@ -554,11 +554,12 @@ const FIRST_LETTER_OPTION_KEYS = new Set([
 
 /**
  * Whether an option written once before a text of several letters stays on
- * the first letter (see FIRST_LETTER_OPTION_KEYS), by its name in any
- * spelling the options are read in.
+ * the first letter (see FIRST_LETTER_OPTION_KEYS), by the name it is stored
+ * under: every reader admits its options before it asks, so no spelling is
+ * resolved here a second time.
  */
 export const isFirstLetterOption = (key) => {
-  return FIRST_LETTER_OPTION_KEYS.has(canonicalOptionKey(key));
+  return FIRST_LETTER_OPTION_KEYS.has(key);
 };
 
 /**
