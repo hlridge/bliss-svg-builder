@@ -17,7 +17,8 @@ import { TEXT_EM_SIZE } from '../src/lib/bliss-constants.js';
  * - A text in a part: one letter draws, several letters are refused.
  * - `!K!/!a!/!r!/!l!` and `!Karl!` as the same tree and picture, and the
  *   picture of `XKarl`.
- * - A text with a letter that has no built-in shape staying one character.
+ * - A text with a letter that has no built-in shape staying one character,
+ *   and one such letter alone reporting the letter it is.
  *
  * Does NOT cover:
  * - How a text is scanned, see `bliss-text-scanner.rules.test.js`.
@@ -131,6 +132,39 @@ describe('BlissSVGBuilder text letters', () => {
     it('keeps the whole text in one character', () => {
       expect(glyphsOf(`!K${LAMBDA}!`)).toEqual([{ parts: [{ text: `K${LAMBDA}` }] }]);
       expect(lettersOf(`!K${LAMBDA}!`)).toEqual(['']);
+    });
+
+    it('reports the letter of a text that is that one letter, whatever draws it', () => {
+      expect(lettersOf(`!${LAMBDA}!`)).toEqual([LAMBDA]);
+      expect(lettersOf(`!a!/!${LAMBDA}!`)).toEqual(['a', LAMBDA]);
+      expect(glyphsOf(`!${LAMBDA}!`)).toEqual([{ parts: [{ text: LAMBDA }] }]);
+    });
+
+    it('gives such a letter no kerning table in the deep JSON, where a built-in letter has one', () => {
+      // pins that a letter with no built-in shape brings no table at all,
+      // not an empty one; survived the mutant hand-check without this
+      const deepGlyphOf = (input) => build(input).toJSON({ deep: true }).groups[0].glyphs[0];
+      expect(Object.keys(deepGlyphOf(`!${LAMBDA}!`))).toEqual(['parts', 'isExternalGlyph', 'char']);
+      expect(Object.keys(deepGlyphOf('!a!'))).toEqual(['parts', 'isExternalGlyph', 'char', 'kerningRules']);
+    });
+
+    it('kerns nothing by such a letter, before a built-in letter and after one', () => {
+      // pins that the letter brings no kerning table: the pair stands the
+      // letter gap apart whichever side the built-in letter is on
+      const [first, second] = charsOf(`!${LAMBDA}!/!V!`);
+      expect(second.x - first.x - first.width).toBeCloseTo(272 / 356, 6);
+      const [builtIn, boxed] = charsOf(`!V!/!${LAMBDA}!`);
+      expect(boxed.x - builtIn.x - builtIn.width).toBeCloseTo(272 / 356, 6);
+    });
+
+    it('leaves such a letter out of the text its built-in neighbours are reported as', () => {
+      // pins that a run of letter characters is the built-in ones: the line
+      // break is reported for the two letters before the one with no shape
+      const LINE_BREAK = String.fromCharCode(10);
+      expect(warningsOf(`!a!/!${LINE_BREAK}!/!${LAMBDA}!`)).toEqual([
+        { code: 'UNSUPPORTED_LINE_BREAK', source: `!a${LINE_BREAK}!` },
+        { code: 'MISSING_LETTER_SHAPES', source: `!${LAMBDA}!` },
+      ]);
     });
   });
 

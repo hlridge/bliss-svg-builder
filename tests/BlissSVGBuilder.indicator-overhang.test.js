@@ -147,5 +147,13 @@ describe('BlissSVGBuilder indicator overhang', () => {
       expect(builder.toString()).not.toContain('PO_INNER');
       expect(svgOf(builder.toString())).toBe(builder.svgCode);
     });
+
+    it('places the spelled-out codes on a head that is a letter of a text (!ab!/B291;;PO_INNER)', () => {
+      // regression: the head's text part was read back by its internal name,
+      // so no placement was found and the codes were written unplaced
+      const builder = new BlissSVGBuilder('!ab!/B291;;PO_INNER');
+      expect(builder.toString()).toBe('!ab!/B291;;B86:1.7176966292134832,0;B97:3.717696629213483,0');
+      expect(svgOf(builder.toString())).toBe(builder.svgCode);
+    });
   });
 });

@@ -606,9 +606,10 @@ export function resolveKerning(glyphObj, marker, bracketEntries, parseWarnings) 
 }
 
 // A character whose first part is an inline text is an external glyph, as a
-// letter is. Where that text is one letter with a built-in shape the
-// character is that letter: it reports the letter as written and kerns by
-// its table, as the layout data of any code is carried (layoutDefinitionOf).
+// letter is. Where that text is one letter the character is that letter and
+// reports it as written, whatever draws it; with a built-in shape it also
+// kerns by its table, as the layout data of any code is carried
+// (layoutDefinitionOf).
 // A text part that was refused gives nothing. Exported so a character read
 // from a composition object takes what its string spelling takes, with its
 // own test of which part holds a text: a save writes one without a code name.
@@ -661,8 +662,9 @@ export function refuseTextAsWord(part) {
 
 // The layout data of a character whose first part is the inline text `text`.
 function letterLayoutOf(text) {
-  if (builtInLettersOf(text)?.length !== 1) return { isExternalGlyph: true };
-  return { isExternalGlyph: true, char: text, kerningRules: letterKerningRulesOf(text) };
+  if (lettersOf(text).length !== 1) return { isExternalGlyph: true };
+  const kerningRules = letterKerningRulesOf(text);
+  return { isExternalGlyph: true, char: text, ...(kerningRules !== null && { kerningRules }) };
 }
 
 // What a bare X code denotes, for the sites that meet one already stripped of

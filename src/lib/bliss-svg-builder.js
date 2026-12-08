@@ -1091,13 +1091,14 @@ class BlissSVGBuilder {
   // The runs of neighbouring letter characters among a word's characters:
   // for each run, the text part of every letter in it, in order. A letter
   // character is one whose first part is an inline text of one built-in
-  // letter, which is what reports a letter (`char`).
+  // letter.
   static #letterRunsOf(glyphs) {
     const runs = [];
     let run = null;
     for (const glyph of glyphs) {
       const first = glyph.parts?.[0];
-      const isLetter = glyph.char !== undefined && first?.codeName === TEXT_PART_CODE && first.error === undefined;
+      const isLetter = first?.codeName === TEXT_PART_CODE && first.error === undefined
+        && builtInLettersOf(first.text)?.length === 1;
       if (!isLetter) { run = null; continue; }
       if (run === null) runs.push(run = []);
       run.push(first);
@@ -5830,8 +5831,11 @@ class BlissSVGBuilder {
   // character only positions move ink. Null where the text does not read back
   // as one character of as many parts.
   static #writtenPartsReadBack(parts, losesIndicator) {
-    const text = parts.map((part) => (part.codeName.startsWith('XTXT_') ? 'X' + part.codeName.slice(5) : part.codeName)
-      + BlissSVGBuilder.#positionSuffix(part.x, part.y)).join(';');
+    // An inline text is written between its marks: its part has no code a
+    // reader knows it by.
+    const codeOf = (part) => (part.codeName === TEXT_PART_CODE ? `!${part.text}!`
+      : part.codeName.startsWith('XTXT_') ? 'X' + part.codeName.slice(5) : part.codeName);
+    const text = parts.map((part) => codeOf(part) + BlissSVGBuilder.#positionSuffix(part.x, part.y)).join(';');
     const { groups } = BlissParser.parse(text);
     const glyphs = groups?.length === 1 ? groups[0].glyphs : undefined;
     if (glyphs?.length !== 1 || glyphs[0].parts?.length !== parts.length) return null;
