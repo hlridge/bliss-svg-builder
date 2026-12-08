@@ -263,15 +263,15 @@ describe('BlissParser inline text', () => {
         .toEqual([['MISPLACED_CHARACTER_OPTION', 'TEXTNAME']]);
     });
 
-    it("gives the definition's own options to the text character, not to its parts", () => {
-      // note: a text is a character, so nothing can be written on it as on a part
+    it("gives the definition's own options to the parts it draws, the text among them, as any name does", () => {
+      // note: a definition's own options are its parts', never its character's, so a part added beside them keeps its own
       const character = firstCharacterOf('TEXTSTYLED');
 
-      expect(character.options).toEqual({ color: 'red' });
-      expect(character.parts.map((part) => part.options)).toEqual([undefined, undefined]);
+      expect(character.options).toBeUndefined();
+      expect(character.parts.map((part) => part.options)).toEqual([{ color: 'red' }, { color: 'red' }]);
     });
 
-    it('lets a character bracket where the name is used win over the options of the definition', () => {
+    it('keeps a character bracket where the name is used on the character, over the parts the definition styles', () => {
       expect(firstCharacterOf('[color=blue]TEXTSTYLED').options).toEqual({ color: 'blue' });
     });
 

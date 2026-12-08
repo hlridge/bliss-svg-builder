@@ -178,8 +178,8 @@ describe('BlissSVGBuilder text letter saves', () => {
       expect(build('!c!/TLSLETTER/!b!').toString({ preserve: true })).toBe('!c!/TLSLETTER/!b!');
     });
 
-    it('joins the letter of a name that is shorthand, which no save keeps', () => {
-      expect(bothSaves('TLSALIAS/!b!')).toEqual(['!ab!', '!ab!']);
+    it('joins the letter of a bare name in the default save and keeps the name in the save that keeps names, as a name for any one code', () => {
+      expect(bothSaves('TLSALIAS/!b!')).toEqual(['!ab!', 'TLSALIAS/!b!']);
     });
   });
 

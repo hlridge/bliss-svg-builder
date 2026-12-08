@@ -168,11 +168,6 @@ export function withContentSetAside(codeString) {
   return { code, restore: (rewritten) => rewritten.replace(new RegExp(TEXT_TOKEN, 'g'), (token, number) => kept[number]) };
 }
 
-// Whether a code string writes an inline text, asked of one already judged
-// (judgedCodeString), where a stand-in is left for each. Judged a second time
-// the stand-in is a reserved mark like any typed one, and no text is found.
-const judgedWritesText = (judged) => judged.includes(TEXT_STAND_IN);
-
 // One place takes one caption. A caption written as an option beats a block,
 // and the first block beats a later one; each caption that lost is named to
 // `warn` and not kept. Returns the options with the caption that won.
@@ -2035,19 +2030,10 @@ export class BlissParser {
           // dumb append nor misplaced.
           const isEmptyStrip = rawIndicators.length > 0 && filteredIndicators.length === 0;
 
-          // A bare alias that stands for a text character is expanded here
-          // also where a position is written on it. A text is a character,
-          // which no part slot reads, so the position goes to the text as it
-          // goes to the first character of a word. A text opens only where a
-          // character starts, so a code string of one character that writes
-          // a text starts with it.
-          const namesTextCharacter = baseIsBareAlias && resolvedCodeString != null && judgedWritesText(resolvedCodeString);
-
           // Use base code lookup for words, a misplaced char indicator (both
-          // render the base definition; the misplaced part is dropped), an
-          // inert empty `;` (preserve the base definition's metadata), and a
-          // name of a text character.
-          const useBaseCodeLookup = isWordDefinition || misplacedCharIndicator || isEmptyStrip || namesTextCharacter;
+          // render the base definition; the misplaced part is dropped), and an
+          // inert empty `;` (preserve the base definition's metadata).
+          const useBaseCodeLookup = isWordDefinition || misplacedCharIndicator || isEmptyStrip;
           const definition = useBaseCodeLookup
             ? (definitions[potentialBaseCode] || {})
             : codeForLookup.startsWith('XTXT_')
@@ -2607,14 +2593,9 @@ export class BlissParser {
         // so the reports keep the order they were written in: the parts are
         // read here and their warnings held back until the kerning is done.
         const partWarnings = [];
-        // A text is a character and takes nothing a part does, so the options
-        // of the alias a text character was expanded from are the character's,
-        // under a bracket written on it where the alias is used.
-        const leadsWithText = TEXT_TOKEN_AT_START.test(glyphCodeString);
-        if (leadsWithText && partOptions) glyphObj.options = { ...partOptions, ...glyphObj.options };
         glyphObj.parts = BlissParser.#parseParts(glyphCodeString, {
           warn: (warning) => partWarnings.push(warning), restore: restorePlaceholders,
-          partOptions: leadsWithText ? undefined : partOptions, textOf,
+          partOptions, textOf,
           repeats: (bracket) => placeholderMap[bracket.slice(1, -1)]?.repeatsForLetter === true });
         giveLetterData(glyphObj);
         const isSpace = glyphObj.parts.length === 1 && isSpaceGlyph(glyphObj.parts[0].codeName);
@@ -2735,7 +2716,7 @@ export class BlissParser {
       for (const glyph of group.glyphs) {
         if (!glyph.parts) continue;
         for (const [partIndex, part] of glyph.parts.entries()) {
-          BlissParser.#expandPartRecursive(part, warn);
+          BlissParser.#expandPartRecursive(part, warn, partIndex === 0);
           BlissParser.#flagCompositePart(part, partIndex);
         }
       }
@@ -2918,7 +2899,12 @@ export class BlissParser {
       code = link.code;
       current = next;
     }
-    if (BlissParser.#isShorthand(current)) {
+    // A text has no code for a link to name, so a chain that ends at a name
+    // for a text that is one character has reached its identity there: the
+    // part is that name, which is read as its text where the part is read.
+    const endsAtText = BlissParser.#isShorthand(current)
+      && judgedCodeString(BlissParser.#readDefinition(code, current).codeString) === TEXT_STAND_IN;
+    if (BlissParser.#isShorthand(current) && !endsAtText) {
       const placing = links.findIndex(({ x, y }) => x !== undefined || y !== undefined);
       if (placing !== -1) {
         ({ name: code, definition: current } = links[placing]);
@@ -2944,7 +2930,7 @@ export class BlissParser {
       if (at.x !== undefined) position.x = (position.x ?? 0) + at.x;
       if (at.y !== undefined) position.y = (position.y ?? 0) + at.y;
     }
-    if (BlissParser.#isShorthand(current)) return { definition: current };
+    if (BlissParser.#isShorthand(current) && !endsAtText) return { definition: current };
     part.codeName = code;
     part._aliasCodeName = written;
     if (Object.keys(position).length === 0) return { definition: current };
@@ -3073,7 +3059,7 @@ export class BlissParser {
    * function (`getPath`) has no codeString to expand, but its defaults still
    * land on the part, where the DSL puts them.
    */
-  static #expandPartRecursive(part, warn) {
+  static #expandPartRecursive(part, warn, leadsCharacter = false) {
     if (part.parts?.length > 0) {
       if (!BlissParser.#readsThrough(part.codeName)) {
         for (const held of part.parts) {
@@ -3094,11 +3080,11 @@ export class BlissParser {
       if (judged.includes('/')) return;
 
       if (judged === TEXT_STAND_IN) {
-        BlissParser.#renameToText(part, codeString, { warn }, 0);
+        BlissParser.#renameToText(part, codeString, { warn, leadsCharacter }, 0);
       } else if (codeString.includes(';') || codeString.includes(':')
           || PART_OPTION_CODESTRING.test(codeString)
           || blissElementDefinitions[codeString]?.codeString) {
-        part.parts = BlissParser.#parseParts(codeString, { warn });
+        part.parts = BlissParser.#parseParts(codeString, { warn, leadsCharacter });
       } else {
         BlissParser.#renameToDrawnCode(part, codeString, definition);
       }
@@ -3119,7 +3105,7 @@ export class BlissParser {
    * brackets as written); `partOptions` are the options of the bare alias
    * the DSL expanded the character from, which each of its parts takes.
    */
-  static #parseParts(partsString, { warn, restore = (text) => text, partOptions, textOf, repeats = () => false }, depth = 0) {
+  static #parseParts(partsString, { warn, restore = (text) => text, partOptions, textOf, repeats = () => false, leadsCharacter = false }, depth = 0) {
     if (depth > MAX_RECURSION_DEPTH) throw new Error('Maximum recursion depth exceeded');
     const parts = [];
     // A definition's code string comes as written: its inline texts are set
@@ -3151,6 +3137,9 @@ export class BlissParser {
     let partIndex = 0;
     for (const [rawIndex, rawPartString] of segments.entries()) {
       if (rawPartString === '') continue;
+      // Whether this slot leads its character: the first one the input writes,
+      // or the first of a name's code string where the name leads it.
+      const leads = rawIndex === 0 && (ledByInput ? depth === 0 : leadsCharacter);
       let twoPartPartString = rawPartString;
       // Slot 0 is the character's own option position (its bracket was
       // already read, at the glyph level or as a definition's own); a
@@ -3209,7 +3198,7 @@ export class BlissParser {
       if (isText) {
         part = BlissParser.#readTextPart(twoPartPartString, {
           textOf, restore,
-          asWord: (text) => textIsWordInPart(text, rawIndex === 0 && ledByInput && depth === 0),
+          asWord: (text) => textIsWordInPart(text, leads),
         });
         if (head !== '') {
           const bracket = restore(head.slice(0, -1));
@@ -3257,11 +3246,11 @@ export class BlissParser {
           // Word codeString at part level: cannot be expanded here.
           // Keep original codeName; post-parse decomposition resolves it.
         } else if (judged === TEXT_STAND_IN) {
-          BlissParser.#renameToText(part, codeString, { warn, restore }, depth);
+          BlissParser.#renameToText(part, codeString, { warn, restore, leadsCharacter: leads }, depth);
         } else if (codeString.includes(';') || codeString.includes(':')
             || PART_OPTION_CODESTRING.test(codeString)
             || blissElementDefinitions[codeString]?.codeString ) {
-          part.parts = BlissParser.#parseParts(codeString, { warn, restore }, depth + 1);
+          part.parts = BlissParser.#parseParts(codeString, { warn, restore, leadsCharacter: leads }, depth + 1);
           // Keep part.codeName to preserve identifier alongside expansion
         } else {
           BlissParser.#renameToDrawnCode(part, codeString, definition);
