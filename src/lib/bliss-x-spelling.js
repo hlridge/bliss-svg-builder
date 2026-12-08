@@ -37,6 +37,22 @@ const COMPOSES_A_PART = /^;[^;]/;
 
 const withoutWhitespace = (text) => text.replace(/\s/g, '');
 
+/**
+ * The text an X code names: the letters after the `X` where the code is one
+ * X run and nothing else (`Xab` names "ab", `XAnna-Karin` "Anna-Karin"),
+ * null for any other code. Asked where one code is held on its own, as a
+ * composition object holds the code of a part or of a character; a string of
+ * code is read by textSpellingOf.
+ *
+ * @param {unknown} code
+ * @returns {string | null}
+ */
+export function textOfXCode(code) {
+  if (typeof code !== 'string' || code[0] !== 'X') return null;
+  const body = code.slice(1);
+  return X_RUN_BODY_PATTERN.test(body) ? body : null;
+}
+
 // The X runs a code string could hold: an `X` in the code between the regions
 // (whose content is not code), followed up to the end of its code by the body
 // of a run and nothing else. Whitespace is not code and is read past. Nothing

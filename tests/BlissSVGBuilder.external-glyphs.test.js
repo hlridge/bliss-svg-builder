@@ -417,7 +417,7 @@ describe('BlissSVGBuilder external glyphs', () => {
       });
       // the run holds a letter with no shape, which is reported and nothing else is
       expect(authored.warnings.map((warning) => [warning.code, warning.source]))
-        .toEqual([['MISSING_LETTER_SHAPES', 'Xhαllo']]);
+        .toEqual([['MISSING_LETTER_SHAPES', '!hαllo!']]);
       expect(authored.groups[0].children[1].isExternalGlyph).toBe(true);
       expect(glyphGap(authored)).toBeCloseTo(LETTER_GAP, 6);
     });

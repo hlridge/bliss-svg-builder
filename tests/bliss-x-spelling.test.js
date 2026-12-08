@@ -1,12 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import { textSpellingOf } from '../src/lib/bliss-x-spelling.js';
+import { textOfXCode, textSpellingOf } from '../src/lib/bliss-x-spelling.js';
 
 /**
  * Pins `textSpellingOf`: a code string with every X run written as the inline
  * text that means the same, so that a reader of code strings never meets an X
- * code.
+ * code; and `textOfXCode`, the text one code held on its own names.
  *
  * Covers:
+ * - `textOfXCode`: the letters of a code that is one X run, and null for
+ *   every other code and for what is no string.
  * - What an X run is (`X` and letters, a hyphen allowed between two letters)
  *   and what is not one and is left as written.
  * - A bracket before a run of several letters and a mark after it: they act
@@ -235,6 +237,60 @@ describe('textSpellingOf', () => {
       const spelling = textSpellingOf(written);
 
       expect(textSpellingOf(spelling)).toBe(spelling);
+    });
+  });
+});
+
+describe('textOfXCode', () => {
+  describe('when the code is one X run', () => {
+    it.each([
+      ['Xa', 'a'],
+      ['Xab', 'ab'],
+      ['XKarl', 'Karl'],
+      ['XAnna-Karin', 'Anna-Karin'],
+      ['Xλ', 'λ'],
+      ['Xhαllo', 'hαllo'],
+      ['XX', 'X'],
+    ])('names the text of %s as %s', (code, text) => {
+      expect(textOfXCode(code)).toBe(text);
+    });
+  });
+
+  describe('when the code is anything else', () => {
+    it.each([
+      ['X'],
+      ['Xa5'],
+      ['X-'],
+      ['Xa-'],
+      ['X-a'],
+      ['Xa--b'],
+      ["Xdon't"],
+      ['XTXT_ab'],
+      ['xab'],
+      ['aXb'],
+      ['MAXWELL'],
+      ['B313'],
+      ['Xa/Xb'],
+      ['Xa;Xb'],
+      ['Xa b'],
+      [' Xa'],
+      ['[color=red]Xa'],
+      ['Xa^'],
+      ['Xa:2,3'],
+      ['!a!'],
+      [''],
+    ])('names no text for %s', (code) => {
+      expect(textOfXCode(code)).toBeNull();
+    });
+
+    it.each([
+      [undefined],
+      [null],
+      [42],
+      [['X', 'a']],
+      [{ codeName: 'Xa' }],
+    ])('names no text for %s, which is no string', (code) => {
+      expect(textOfXCode(code)).toBeNull();
     });
   });
 });

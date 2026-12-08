@@ -15,6 +15,7 @@ import { resolveHeadIndex, headScanCode } from "./bliss-head-glyph-exclusions.js
 import { translateFilters, filterReach, numberFilters, fillFilterIds } from "./bliss-filters.js";
 import { builtInLettersOf, guardedTextDrawer, layoutTextRun, lettersOf, textRunPaths, textRunDeviceText, withoutEndSpaces, CAPTION_LETTER_SPACE } from "./bliss-text-run.js";
 import { deviceRunMeasurer } from "./bliss-text-measure.js";
+import { textOfXCode } from "./bliss-x-spelling.js";
 import { placeCaptions } from "./bliss-caption-layout.js";
 
 // Pre-parsed error placeholder (REFSQUARE + question mark). Parsed once at module
@@ -3696,12 +3697,9 @@ class BlissSVGBuilder {
   // those references with an error so BlissElement can emit a warning.
 
   /**
-   * Reverse toJSON() normalization for object input:
-   *  - Glyph level: codeName → glyphCode rename, after a custom glyph that
-   *    deep output names by another code gets its own name back.
-   *  - Glyphs: surface text-fallback form 'X<chars>' → internal routing key
-   *    'XTXT_<chars>' so BlissElement / parser routing works (parts are read
-   *    before the expansion, see #normalizeAuthoredPartCodes).
+   * Reverse toJSON() normalization for object input, glyph level:
+   * codeName → glyphCode rename, after a custom glyph that deep output names
+   * by another code gets its own name back.
    * @param {Object[]} groups - Array of raw group objects
    */
   static #normalizeGlyphCodes(groups) {
@@ -3713,7 +3711,7 @@ class BlissSVGBuilder {
         const recorded = BlissSVGBuilder.#recordedGlyphCode(glyph);
         if (recorded) glyph.codeName = recorded;
         if (glyph.codeName && !glyph.glyphCode) {
-          glyph.glyphCode = BlissSVGBuilder.#textFallbackInternalForm(glyph.codeName);
+          glyph.glyphCode = glyph.codeName;
           delete glyph.codeName;
         }
         // Re-derive glyph-classification metadata that toJSON() omits (it is
@@ -3726,18 +3724,18 @@ class BlissSVGBuilder {
     }
   }
 
-  // The part codes a composition object was given, surface text-fallback form
-  // 'X<chars>' → internal routing key 'XTXT_<chars>'. Read before the
-  // expansion, which reads a definition's code string into parts as the DSL
-  // does, already in the internal form: read again, a run of outlined letters
-  // the code string holds (a word, which fails as a part) became a text glyph
-  // that draws.
+  // The codes a composition object was given, each X code read as the inline
+  // text that means the same, as a string of code is read. Read before the
+  // expansion, so only the codes the caller wrote are read: a definition's
+  // code string is read into parts as the DSL reads it.
   static #normalizeAuthoredPartCodes(groups) {
     if (!groups) return;
     for (const group of groups) {
       if (!group.glyphs) continue;
       for (const glyph of group.glyphs) {
-        if (glyph.parts) BlissSVGBuilder.#normalizePartCodes(glyph.parts);
+        if (!glyph.parts) continue;
+        BlissSVGBuilder.#dropLetterName(glyph);
+        BlissSVGBuilder.#normalizePartCodes(glyph.parts);
       }
       group.glyphs = group.glyphs.flatMap((glyph) => BlissSVGBuilder.#lettersOfTextCharacter(glyph));
     }
@@ -3791,6 +3789,16 @@ class BlissSVGBuilder {
     });
     if (head !== undefined) characters.at(-1).isHeadGlyph = head;
     return characters;
+  }
+
+  // A character an object names by an X code is named as an older save names
+  // a letter. A letter has no code name, and the parts say what the character
+  // draws, so the name is dropped. A character with no parts keeps its name,
+  // to be reported as any name with nothing to draw is.
+  static #dropLetterName(glyph) {
+    for (const field of ['codeName', 'glyphCode']) {
+      if (textOfXCode(glyph[field]) !== null) delete glyph[field];
+    }
   }
 
   // Each inline text among `parts` that is a word where it stands, refused:
@@ -3900,10 +3908,18 @@ class BlissSVGBuilder {
     return first !== undefined && (first.codeName === TEXT_PART_CODE || BlissSVGBuilder.#holdsInlineText(first));
   }
 
+  // Each part that is an inline text given the library's own code name for
+  // one: a part written as a save writes a text, and a part named by an X
+  // code, which is the text of its letters. A refusal saved on an X code was
+  // of that code as its library read it, so it is not read back: the text is
+  // judged where it stands (#refuseWordTexts).
   static #normalizePartCodes(parts) {
     for (const part of parts) {
-      if (part.codeName) {
-        part.codeName = BlissSVGBuilder.#textFallbackInternalForm(part.codeName);
+      const named = textOfXCode(part.codeName);
+      if (named !== null) {
+        part.codeName = TEXT_PART_CODE;
+        part.text = named;
+        for (const verdict of ['error', 'errorCode', 'errorSource']) delete part[verdict];
       } else if (BlissSVGBuilder.#holdsInlineText(part)) {
         part.codeName = TEXT_PART_CODE;
       }
@@ -3936,27 +3952,6 @@ class BlissSVGBuilder {
     }
   }
 
-  // 'X<chars>' (public text-fallback form) → 'XTXT_<chars>' (internal
-  // routing key). Built-in / registered codes (Xa, XL8, B431, …) and
-  // already-internal forms pass through unchanged.
-  static #textFallbackInternalForm(code) {
-    if (code.startsWith('XTXT_')) return code;
-    if (code.length < 2 || code[0] !== 'X') return code;
-    if (blissElementDefinitions[code]) return code;
-    // Route only what the shared X grammar recognizes. Converting anything that
-    // merely starts with X laundered a REJECTED code into accepted content and
-    // dropped its warning: `Xhello.world` warns UNKNOWN_CODE and renders nothing
-    // when parsed, but came back through JSON as rendered text with no warning
-    // at all. A code the grammar does not recognize now fails here exactly as it
-    // fails on the DSL path.
-    //
-    // The 'letters' answer keeps its current text routing rather than expanding
-    // to a letter sequence: whether authored object data should accept DSL
-    // shorthand at all is an open question of its own (object-input
-    // validation), and settling it here would settle it by accident.
-    return classifyXCode(code) === null ? code : 'XTXT_' + code.slice(1);
-  }
-
   // Re-derive glyph-classification metadata (isBlissGlyph / isExternalGlyph /
   // char / kerningRules / shrinksPrecedingWordSpace) from a glyph's resolved
   // glyphCode. toJSON() omits these (they are pure derived data, not authored
@@ -3971,8 +3966,13 @@ class BlissSVGBuilder {
     const code = glyph.glyphCode;
     // A character whose first part is an inline text has no code of its own:
     // it takes what the parser gives one (an external glyph, and for one
-    // built-in letter the letter and its kerning table).
-    if (!code) giveLetterData(glyph, () => BlissSVGBuilder.#isTextCharacter(glyph));
+    // built-in letter the letter and its kerning table), and nothing the
+    // object wrote beside it. A save of an older library wrote that data
+    // there, and it is derived from the letter, so it is derived again.
+    if (!code && BlissSVGBuilder.#isTextCharacter(glyph)) {
+      for (const derived of ['isExternalGlyph', 'char', 'kerningRules', 'shrinksPrecedingWordSpace']) delete glyph[derived];
+      giveLetterData(glyph, () => true);
+    }
     if (!code) return;
     const def = Object.hasOwn(blissElementDefinitions, code) ? blissElementDefinitions[code] : undefined;
     if (def) {

@@ -457,16 +457,14 @@ describe('BlissSVGBuilder text fallback', () => {
       }
     });
 
-    it('leaves an all-outlined run routed to text, the one divergence still open', () => {
-      // `XOH` renders two outlined letters when written and one text glyph when
-      // authored as object data. That is the separate "should authored object
-      // data accept DSL shorthand" question, deliberately untouched here;
-      // pinned so a later change to it is a decision, not a side effect.
+    it('reads an all-outlined run as its letters, as the written string is read', () => {
+      // `XOH` authored as object data was one text character, where the
+      // written string was two letters. An X code in an object is read as the
+      // text it names now, so the two agree.
       expect(authored('XOH').warnings).toEqual([]);
-      // one character set as the text of the two letters, against two characters
-      expect(authored('XOH').toJSON().groups[0].glyphs).toHaveLength(1);
+      expect(authored('XOH').toJSON().groups[0].glyphs).toHaveLength(2);
       expect(new BlissSVGBuilder('XOH').toJSON().groups[0].glyphs).toHaveLength(2);
-      expect(authored('XOH').svgCode).not.toBe(new BlissSVGBuilder('XOH').svgCode);
+      expect(authored('XOH').svgCode).toBe(new BlissSVGBuilder('XOH').svgCode);
     });
   });
 
