@@ -292,13 +292,13 @@ describe('BlissParser part-slot character options', () => {
     });
 
     it.each([
-      ['>B291', 'B291'],
-      ['>Xm', 'Xm'],
-      ['>B291/B99', 'B291/B99'],
-    ])('keeps a bare part separator as plain content: %s', (input, plain) => {
+      ['>B291', 'B291', 'B291'],
+      ['>Xm', 'Xm', '!m!'],
+      ['>B291/B99', 'B291/B99', 'B291/B99'],
+    ])('keeps a bare part separator as plain content: %s', (input, plain, saved) => {
       const b = build(input);
       expect(b.warnings).toEqual([]);
-      expect(b.toString()).toBe(plain);
+      expect(b.toString()).toBe(saved);
       expect(b.svgCode).toBe(build(plain).svgCode);
     });
 
@@ -351,9 +351,9 @@ describe('BlissParser part-slot character options', () => {
         const b = build(`${prefix}Xhello`);
         expect(b.warnings).toEqual([]);
         // the run expanded rather than reaching the code lookup whole: counted
-        // in the tree, because toString() re-collapses it to `Xhello` (#19)
+        // in the tree, because toString() writes the letters as one text (#19)
         expect(b.toJSON().groups[0].glyphs).toHaveLength(5);
-        expect(b.toString()).toBe('Xhello');
+        expect(b.toString()).toBe('!hello!');
         expect(b.svgCode).toBe(build('Xhello').svgCode);
       }
     });

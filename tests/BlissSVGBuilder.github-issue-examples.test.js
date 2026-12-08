@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
-import { filledPathPoints, furthestApart } from './utils/flatten-path.js';
 
 /**
  * Pins the code examples of the project's open GitHub issues, run exactly as
@@ -90,25 +89,25 @@ describe('BlissSVGBuilder github issue examples', () => {
   });
 
   describe("when GH #39's hyphenated X runs are written", () => {
-    it('draws all five letters of Xhello and writes it back in its compact form', () => {
+    it('draws all five letters of Xhello and writes it back as one compact text', () => {
       const run = render('Xhello');
-      expect(run.toString()).toBe('Xhello');
+      expect(run.toString()).toBe('!hello!');
       expect(inkCount(run)).toBe(5);
     });
 
     // regression: GH #39; 1.0.0 drew 'hell' and moved the 'o' into a failing
     // tail token, Xo-world.
     it.each(['Xhello-world', 'XM-M', 'XMM-M'])(
-      'takes %s whole as one text glyph: absorbs no letter, warns nothing',
+      'takes %s whole as one character for each letter: absorbs no letter, warns nothing',
       (input) => {
         const run = render(input);
-        expect(run.toString()).toBe(input);
+        expect(run.toString()).toBe(`!${input.slice(1)}!`);
         expect(run.warnings).toEqual([]);
-        expect(inkCount(run)).toBe(1);
-        // every letter of the run, the hyphen too, with the ink a text of
-        // them has (the text is one path a letter, the run one for them all)
+        expect(run.toJSON().groups[0].glyphs).toHaveLength(input.length - 1);
+        // every letter of the run, the hyphen too, drawn element by element
+        // as a text of them is
         const text = render(`!${input.slice(1)}!`);
-        expect(furthestApart(filledPathPoints(run.svgCode), filledPathPoints(text.svgCode))).toBeLessThan(0.00021);
+        expect(drawnOf(run)).toEqual(drawnOf(text));
       },
     );
   });
@@ -206,9 +205,12 @@ describe('BlissSVGBuilder github issue examples', () => {
   });
 
   describe("when GH #19's compact forms are written back", () => {
-    it.each(['H///QSP/H', 'XBlissary'])('writes %s back as written and redraws it byte-identically', (input) => {
+    it.each([
+      ['H///QSP/H', 'H///QSP/H'],
+      ['XBlissary', '!Blissary!'],
+    ])('writes %s back as %s and redraws it byte-identically', (input, saved) => {
       const original = render(input);
-      expect(original.toString()).toBe(input);
+      expect(original.toString()).toBe(saved);
       expect(render(original.toString()).svgCode).toBe(original.svgCode);
     });
   });
@@ -240,28 +242,24 @@ describe('BlissSVGBuilder github issue examples', () => {
     it.each(['Xa', 'Xé', 'Xñ', 'Xå', 'Xα', 'Xё', 'Xhello', 'Xcafé'])('draws %s without a warning', (input) => {
       const result = render(input);
       // Greek has no letter shapes yet: its letter is a box, and reported
-      expect(sources(result)).toEqual(input === 'Xα' ? [['MISSING_LETTER_SHAPES', 'Xα']] : []);
+      expect(sources(result)).toEqual(input === 'Xα' ? [['MISSING_LETTER_SHAPES', '!α!']] : []);
       expect(inkCount(result)).toBeGreaterThan(0);
     });
 
     // regression: GH #39; 1.0.0 drew 'p' for Xpiǎ and 'ann' for Xanne-marie,
     // absorbing the letter before the unsupported character.
     it.each(['Xǎ', 'Xǔ', 'Xḿ', 'Xpiǎ', 'Xanne-marie'])(
-      'draws %s whole as one text glyph, absorbing no letter',
+      'draws %s whole, absorbing no letter',
       (input) => {
         const result = render(input);
+        const spelled = `!${input.slice(1)}!`;
         // a letter with no shape yet is a box, and reported; the hyphen has one
-        expect(sources(result)).toEqual(input === 'Xanne-marie' ? [] : [['MISSING_LETTER_SHAPES', input]]);
-        expect(result.toJSON().groups[0].glyphs).toHaveLength(1);
-        // drawn as a text of the same letters is. Where every letter has a
-        // shape the text is one path a letter, so the two are the same ink
-        // and not the same elements.
-        const text = render(`!${input.slice(1)}!`);
-        if (input === 'Xanne-marie') {
-          expect(furthestApart(filledPathPoints(result.svgCode), filledPathPoints(text.svgCode))).toBeLessThan(0.00021);
-        } else {
-          expect(drawnOf(result)).toEqual(drawnOf(text));
-        }
+        expect(sources(result)).toEqual(input === 'Xanne-marie' ? [] : [['MISSING_LETTER_SHAPES', spelled]]);
+        // one character for the run while a letter of it has no shape, one
+        // for each letter where every letter has one
+        expect(result.toJSON().groups[0].glyphs).toHaveLength(input === 'Xanne-marie' ? 10 : 1);
+        // drawn element by element as a text of the same letters is
+        expect(drawnOf(result)).toEqual(drawnOf(render(spelled)));
       },
     );
 

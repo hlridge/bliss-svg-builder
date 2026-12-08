@@ -731,13 +731,14 @@ describe('BlissParser definition expansion', () => {
     });
   });
 
-  describe('when an unrecognized Xword falls back to XTXT_ text rendering', () => {
-    it('marks XTXT fallback glyphs as external glyphs', () => {
+  describe('when an Xword holds a letter with no built-in shape', () => {
+    it('reads the run as one text glyph, marked as an external glyph', () => {
       const alpha = String.fromCharCode(0x03B1);
       const r = BlissParser.parse(`Xh${alpha}llo`);
       const glyph = r.groups[0].glyphs[0];
 
-      expect(glyph.parts[0].codeName).toBe(`XTXT_h${alpha}llo`);
+      expect(r.groups[0].glyphs).toHaveLength(1);
+      expect(glyph.parts[0].text).toBe(`h${alpha}llo`);
       expect(glyph.isExternalGlyph).toBe(true);
     });
   });

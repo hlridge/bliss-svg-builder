@@ -139,14 +139,14 @@ describe('BlissSVGBuilder ASCII letter shapes', () => {
       expect(builder.toString()).toBe('X1');
     });
 
-    it('reads Xhello-world as one character, saved as written', () => {
+    it('reads Xhello-world as one character for each letter, saved as a text', () => {
       const builder = new BlissSVGBuilder('Xhello-world');
 
       expect(builder.warnings).toEqual([]);
-      expect(builder.toJSON().groups[0].glyphs).toEqual([
-        { parts: [{ codeName: 'Xhello-world' }], isExternalGlyph: true },
-      ]);
-      expect(builder.toString()).toBe('Xhello-world');
+      expect(builder.toJSON().groups[0].glyphs).toEqual(
+        [...'hello-world'].map((letter) => ({ parts: [{ text: letter }] })),
+      );
+      expect(builder.toString()).toBe('!hello-world!');
     });
   });
 });

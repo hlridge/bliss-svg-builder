@@ -8,31 +8,31 @@ import { BlissParser } from '../src/lib/bliss-parser.js';
  * inputs across glyph types (Bliss, external-glyph text-fallback,
  * shape) and across construction surfaces (BlissSVGBuilder string
  * input, BlissSVGBuilder JSON input, parser-driven direct BlissElement,
- * raw-object direct BlissElement). Glyph- and part-level `codeName`
- * always surface the user-written form (e.g. `Xα`), never the internal
- * `XTXT_α` routing key. The `XTXT_` token must not leak through any
- * public surface (`toString`, `toJSON`, `snapshot`), and JSON / string
- * round-trips preserve the user-written form. Legacy data written
- * before the cleanup (raw `XTXT_` form) still routes correctly for
- * back-compat, whether arriving via JSON to BlissSVGBuilder or via raw
- * object to BlissElement directly.
+ * raw-object direct BlissElement). A letter written as an X code is the
+ * text it spells: it reports no `codeName` at glyph or part level, its
+ * letter is `char`, and its part holds the letter in `toJSON()`. The
+ * `XTXT_` token must not leak through any public surface (`toString`,
+ * `toJSON`, `snapshot`), and JSON / string round-trips draw the same.
+ * Legacy data written before the cleanup (raw `XTXT_` form) still
+ * routes correctly for back-compat, whether arriving via JSON to
+ * BlissSVGBuilder or via raw object to BlissElement directly.
  *
  * Covers:
  * - Glyph-level `codeName`/`char` for single-char text-fallback (`Xα`).
  * - Glyph-level emptiness for multi-char text-fallback (`Xhαllo`),
  *   reflecting "text, not a glyph".
- * - Part-level `codeName` exposes user-written form, not `XTXT_*`.
+ * - Part-level `codeName` is empty for a letter written as an X code.
  * - `XTXT_` non-leak through `toString()`, `toJSON()` (deep
  *   stringification), and the snapshot tree (recursive walk).
- * - Round-trips through `toString()` and `toJSON()` preserve
- *   user-written form and yield identical `svgCode`.
+ * - Round-trips through `toString()` and `toJSON()` report the same
+ *   letter and yield identical `svgCode`.
  * - Legacy JSON with raw `XTXT_*` form normalizes back to user-written
  *   form on rebuild.
  * - Direct BlissElement construction (parser-driven and raw-object):
- *   codeName surfaces the B-code on a Bliss glyph, the user-written
- *   code on a fallback glyph, and an empty string on a shape glyph;
- *   legacy raw-object input with `XTXT_*` glyphCode / part codeName
- *   normalizes to user-written form and the part is marked a shape.
+ *   codeName surfaces the B-code on a Bliss glyph and an empty string
+ *   on a letter and on a shape glyph; legacy raw-object input with
+ *   `XTXT_*` glyphCode / part codeName normalizes to user-written form
+ *   and the part is marked a shape.
  *
  * Does NOT cover:
  * - The level/flag taxonomy, see `BlissElement.taxonomy.test.js`.
@@ -43,12 +43,12 @@ import { BlissParser } from '../src/lib/bliss-parser.js';
  */
 describe('BlissElement snapshot codeName contract', () => {
   describe('when probing codeName for text-fallback glyphs at glyph level', () => {
-    it('surfaces the input code on a single-char text-fallback glyph (Xα)', () => {
+    it('reports no codeName on a single-char text-fallback glyph (Xα), whose letter is its char', () => {
       const b = new BlissSVGBuilder('Xα');
       const glyph = b.elements.children[0].children.find(c => c.level === 2);
       expect(glyph.isGlyph).toBe(true);
       expect(glyph.isExternalGlyph).toBe(true);
-      expect(glyph.codeName).toBe('Xα');
+      expect(glyph.codeName).toBe('');
       expect(glyph.char).toBe('α');
     });
 
@@ -63,30 +63,30 @@ describe('BlissElement snapshot codeName contract', () => {
   });
 
   describe('when probing codeName for text-fallback glyphs at part level', () => {
-    it('exposes the user-written single-char form (Xα), not the XTXT_α routing key', () => {
+    it('reports no codeName on the part of a single letter (Xα), neither the X code nor a routing key', () => {
       const b = new BlissSVGBuilder('Xα');
       const glyph = b.elements.children[0].children.find(c => c.level === 2);
       const part = glyph.children[0];
       expect(part.isPart).toBe(true);
-      expect(part.codeName).toBe('Xα');
+      expect(part.codeName).toBe('');
     });
 
-    it('exposes the user-written multi-char form (Xhαllo), not XTXT_αllo', () => {
+    it('reports no codeName on the part of a multi-char run (Xhαllo), neither the X code nor a routing key', () => {
       const b = new BlissSVGBuilder('Xhαllo');
       const glyph = b.elements.children[0].children.find(c => c.level === 2);
       const part = glyph.children[0];
       expect(part.isPart).toBe(true);
-      expect(part.codeName).toBe('Xhαllo');
+      expect(part.codeName).toBe('');
     });
   });
 
   describe('when constructing a BlissElement directly', () => {
-    it('surfaces the B-code on a Bliss glyph, the user-written code on a fallback glyph, and an empty codeName on a shape glyph', () => {
+    it('surfaces the B-code on a Bliss glyph, and an empty codeName on a letter and on a shape glyph', () => {
       const element = new BlissElement(BlissParser.parse('B291/Xα/HL2'));
       const [blissGlyph, fallbackGlyph, shapeGlyph] = element.children[0].children;
 
       expect(blissGlyph.codeName).toBe('B291');
-      expect(fallbackGlyph.codeName).toBe('Xα');
+      expect(fallbackGlyph.codeName).toBe('');
       expect(fallbackGlyph.char).toBe('α');
       expect(shapeGlyph.codeName).toBe('');
       // α has no letter shape: its box, and no text element
@@ -150,33 +150,31 @@ describe('BlissElement snapshot codeName contract', () => {
   });
 
   describe('when round-tripping text-fallback through toJSON or toString', () => {
-    it('preserves single-char fallback Xα in toJSON parts[0].codeName', () => {
+    it('writes single-char fallback Xα as its letter in toJSON parts[0], with no codeName', () => {
       const json = new BlissSVGBuilder('Xα').toJSON();
-      expect(json.groups[0].glyphs[0].parts[0].codeName).toBe('Xα');
+      expect(json.groups[0].glyphs[0].parts[0]).toEqual({ text: 'α' });
     });
 
-    it('preserves multi-char fallback Xhαllo in toJSON parts[0].codeName', () => {
+    it('writes multi-char fallback Xhαllo as its text in toJSON parts[0], with no codeName', () => {
       const json = new BlissSVGBuilder('Xhαllo').toJSON();
-      expect(json.groups[0].glyphs[0].parts[0].codeName).toBe('Xhαllo');
+      expect(json.groups[0].glyphs[0].parts[0]).toEqual({ text: 'hαllo' });
     });
 
-    it('roundtrips a JSON object input back to the same user-written codeName and svgCode', () => {
-      // Reads back as the same public-form codeName, proving the
-      // X<chars> → XTXT_<chars> normalization at JSON-input time keeps
-      // the round-trip fully closed at the public surface.
+    it('roundtrips a JSON object input back to the same letter and svgCode', () => {
       const original = new BlissSVGBuilder('Xα');
       const rebuilt = new BlissSVGBuilder(original.toJSON());
-      expect(rebuilt.glyph(0).codeName).toBe('Xα');
-      expect(rebuilt.glyph(0).part(0).codeName).toBe('Xα');
+      expect(rebuilt.glyph(0).codeName).toBe('');
+      expect(rebuilt.glyph(0).part(0).codeName).toBe('');
       expect(rebuilt.glyph(0).char).toBe('α');
       expect(rebuilt.svgCode).toBe(original.svgCode);
     });
 
-    it('roundtrips a string input back to the same user-written codeName and svgCode', () => {
+    it('roundtrips a string input back to the same letter and svgCode', () => {
       const original = new BlissSVGBuilder('Xα');
       const rebuilt = new BlissSVGBuilder(original.toString());
-      expect(rebuilt.glyph(0).codeName).toBe('Xα');
-      expect(rebuilt.glyph(0).part(0).codeName).toBe('Xα');
+      expect(rebuilt.glyph(0).codeName).toBe('');
+      expect(rebuilt.glyph(0).part(0).codeName).toBe('');
+      expect(rebuilt.glyph(0).char).toBe('α');
       expect(rebuilt.svgCode).toBe(original.svgCode);
     });
 

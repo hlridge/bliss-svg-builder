@@ -71,7 +71,8 @@ const headFlags = (json) => json.groups[0].glyphs.map((glyph) => glyph.isHeadGly
 const PLAIN = [
   ['B313', 'B431', 'B313/B431', ['B313', 'B431']],
   ['B9', 'B10', 'B9/B10', ['B9', 'B10']],
-  ['Xa', 'Xb', 'Xab', ['Xa', 'Xb']],
+  // two letters: a letter has no code name, and the pair is saved as one text
+  ['Xa', 'Xb', '!ab!', [undefined, undefined]],
 ];
 
 const OPTIONS = [

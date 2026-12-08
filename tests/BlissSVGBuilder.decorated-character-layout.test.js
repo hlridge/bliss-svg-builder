@@ -238,11 +238,11 @@ describe('BlissSVGBuilder decorated character layout', () => {
     // the digit kerning and the tighter word space, so the reload drew a
     // different picture
     it.each([
-      ['a flattened word-level indicator on a letter run', 'Xab;;B86', { flattenIndicators: true }, 'Xa;B86/Xb'],
-      ['a flattened word-level indicator on a kerned letter pair', 'XAV;;B86', { flattenIndicators: true }, 'XA;B86/XV'],
+      ['a flattened word-level indicator on a letter run', 'Xab;;B86', { flattenIndicators: true }, '!a!;B86/!b!'],
+      ['a flattened word-level indicator on a kerned letter pair', 'XAV;;B86', { flattenIndicators: true }, '!A!;B86/!V!'],
       ['a flattened word-level indicator on a punctuation mark', 'B291//B4;;B86', { flattenIndicators: true }, 'B291//B4;B86'],
-      ['a part position written as an option on a letter', '[x=1]>Xa/Xb', {}, 'Xa:1/Xb'],
-      ['a y position written as an option on a letter', '[y=2]>Xa/Xb', {}, 'Xa:,2/Xb'],
+      ['a part position written as an option on a letter', '[x=1]>Xa/Xb', {}, '!a!:1/!b!'],
+      ['a y position written as an option on a letter', '[y=2]>Xa/Xb', {}, '!a!:,2/!b!'],
       ['a part position written as an option on a digit', '[x=1]>B9/B10', {}, 'B9:1/B10'],
       ['a flattened word-level indicator on a digit head', 'B9/B10;;B86', { flattenIndicators: true }, 'B9/B10;B86'],
     ])('reloads %s (%s) to the same drawing', (_label, input, options, saved) => {
@@ -254,11 +254,11 @@ describe('BlissSVGBuilder decorated character layout', () => {
 
   describe('when the API decorates a character and the composition is saved', () => {
     it.each([
-      ['addPart gives a letter an indicator', 'Xa/Xb', (b) => b.glyph(0).addPart('B86'), 'Xa;B86/Xb'],
-      ['addPart gives a letter a shape', 'Xa/Xb', (b) => b.glyph(0).addPart('C8'), 'Xa;C8/Xb'],
+      ['addPart gives a letter an indicator', 'Xa/Xb', (b) => b.glyph(0).addPart('B86'), '!a!;B86/!b!'],
+      ['addPart gives a letter a shape', 'Xa/Xb', (b) => b.glyph(0).addPart('C8'), '!a!;C8/!b!'],
       ['addPart gives a digit an indicator', 'B9/B10', (b) => b.glyph(0).addPart('B86'), 'B9;B86/B10'],
-      ['applyIndicators gives a letter an indicator', 'Xa/Xb', (b) => b.glyph(0).applyIndicators('B86'), 'Xa;B86/Xb'],
-      ['setOptions positions a letter', 'Xa/Xb', (b) => b.glyph(0).part(0).setOptions({ x: 1 }), 'Xa:1/Xb'],
+      ['applyIndicators gives a letter an indicator', 'Xa/Xb', (b) => b.glyph(0).applyIndicators('B86'), '!a!;B86/!b!'],
+      ['setOptions positions a letter', 'Xa/Xb', (b) => b.glyph(0).part(0).setOptions({ x: 1 }), '!a!:1/!b!'],
       ['setOptions positions a digit', 'B9/B10', (b) => b.glyph(0).part(0).setOptions({ x: 1 }), 'B9:1/B10'],
     ])('reloads the save after %s to the same drawing', (_label, input, decorate, saved) => {
       const builder = new BlissSVGBuilder(input);
@@ -275,8 +275,8 @@ describe('BlissSVGBuilder decorated character layout', () => {
       ['setOptions colours the second digit', 'B9/B10', (b) => b.glyph(1).part(0).setOptions({ color: 'red' }), 'B9/[color=red]>B10', 1],
       ['addPart fuses the first digit with a second base part', 'B9/B10', (b) => b.glyph(0).addPart('B303'), 'B9;B303/B10', 2],
       ['addPart fuses the second digit with a second base part', 'B9/B10', (b) => b.glyph(1).addPart('B303'), 'B9/B10;B303', 2],
-      ['addPart fuses the first letter with a shape', 'Xa/Xb', (b) => b.glyph(0).addPart('C8'), 'Xa;C8/Xb', 2],
-      ['addPart fuses the second letter with a shape', 'Xa/Xb', (b) => b.glyph(1).addPart('C8'), 'Xa/Xb;C8', 2],
+      ['addPart fuses the first letter with a shape', 'Xa/Xb', (b) => b.glyph(0).addPart('C8'), '!a!;C8/!b!', 2],
+      ['addPart fuses the second letter with a shape', 'Xa/Xb', (b) => b.glyph(1).addPart('C8'), '!a!/!b!;C8', 2],
     ])('draws the gap after %s as the written form does, and both saves reload as drawn', (_label, input, decorate, saved, gap) => {
       // regression (row 92): the API kept the second digit's kerning that its
       // save lost on reload; a second base part now drops the spacing on both

@@ -5,19 +5,20 @@ import { filledPathPoints, furthestApart } from './utils/flatten-path.js';
 
 /**
  * Pins how a run of X letters is drawn when a letter of it has no outline
- * among the X letters (`XΓεια`, `Xhαllo`, `Xhello-world`): as an inline text
- * of the same letters is, by the same four steps, while it stays the one
- * character it is read as.
+ * among the X letters (`XΓεια`, `Xhαllo`): as an inline text of the same
+ * letters is, by the same four steps, while it stays the one character it is
+ * read as. A run whose letters all have shapes, a hyphen among them
+ * (`Xhello-world`), is one character for each letter.
  *
  * Covers:
  * - The picture is the one the inline text of the same letters gives: the
  *   letter shapes the text drawing has, a box for a letter nothing draws, the
  *   same box and the same distances to neighbours.
  * - `MISSING_LETTER_SHAPES` names the letters drawn as boxes, once for a run,
- *   with the run as written; a run whose letters all have shapes reports
- *   nothing.
+ *   with the run in its text spelling; a run whose letters all have shapes
+ *   reports nothing.
  * - A text drawer draws the run where the built-in shapes cannot.
- * - The run stays one character and is saved as written.
+ * - The run stays one character and is saved in its text spelling.
  *
  * Does NOT cover:
  * - How a run is read into one character or several, see
@@ -100,17 +101,17 @@ describe('BlissSVGBuilder X letters without shapes', () => {
   });
 
   describe('when it reports what it could not draw', () => {
-    it('names each letter drawn as a box once, with the run as written', () => {
+    it('names each letter drawn as a box once, with the run in its text spelling', () => {
       expect(build('XΓεια').warnings).toEqual([{
         code: WARNING_CODES.MISSING_LETTER_SHAPES,
-        message: 'No letter shape for "Γ", "ε", "ι", "α" in an X code: each is drawn as an empty box.',
-        source: 'XΓεια',
+        message: 'No letter shape for "Γ", "ε", "ι", "α" in an inline text: each is drawn as an empty box.',
+        source: '!Γεια!',
       }]);
     });
 
     it('names only the letters without a shape', () => {
       expect(missingLetters(build('Xhαllo')).map((warning) => warning.message))
-        .toEqual(['No letter shape for "α" in an X code: each is drawn as an empty box.']);
+        .toEqual(['No letter shape for "α" in an inline text: each is drawn as an empty box.']);
     });
 
     it.each(['Xhello-world', 'XM-M', 'XAnna-Karin'])('reports nothing for %s, whose letters all have shapes', (input) => {
@@ -118,12 +119,12 @@ describe('BlissSVGBuilder X letters without shapes', () => {
     });
 
     it.each([
-      ['Xλ', ['Xλ']],
-      ['B291;Xλ', ['Xλ']],
-      ['Xh/Xα/Xl', ['Xhαl']],
-      ['XΓ//Xhαllo', ['XΓ', 'Xhαllo']],
-      ['[color=red]Xλ', ['Xλ']],
-      ['XΓ/XΓ', ['XΓΓ']],
+      ['Xλ', ['!λ!']],
+      ['B291;Xλ', ['!λ!']],
+      ['Xh/Xα/Xl', ['!hαl!']],
+      ['XΓ//Xhαllo', ['!Γ!', '!hαllo!']],
+      ['[color=red]Xλ', ['!λ!']],
+      ['XΓ/XΓ', ['!ΓΓ!']],
     ])('reports %s once for each run, as %j', (input, sources) => {
       expect(missingLetters(build(input)).map((warning) => warning.source)).toEqual(sources);
     });
@@ -165,10 +166,21 @@ describe('BlissSVGBuilder X letters without shapes', () => {
   });
 
   describe('when the run is read and saved', () => {
-    it.each(['XΓεια', 'Xhαllo', 'Xhello-world', 'B291;Xλ', '[color=red]Xλ'])('keeps %s one character and saves it as written', (input) => {
+    it.each([
+      ['XΓεια', '!Γεια!'],
+      ['Xhαllo', '!hαllo!'],
+      ['B291;Xλ', 'B291;!λ!'],
+      ['[color=red]Xλ', '[color=red]!λ!'],
+    ])('keeps %s one character and saves it as %s', (input, saved) => {
       const builder = build(input);
       expect(charactersOf(builder)).toHaveLength(1);
-      expect(builder.toString()).toBe(input);
+      expect(builder.toString()).toBe(saved);
+    });
+
+    it('reads Xhello-world, whose letters all have shapes, as one character for each letter', () => {
+      const builder = build('Xhello-world');
+      expect(charactersOf(builder).map((character) => character.char)).toEqual([...'hello-world']);
+      expect(builder.toString()).toBe('!hello-world!');
     });
 
     it('is drawn the same from what was saved', () => {

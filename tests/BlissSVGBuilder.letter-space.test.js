@@ -105,7 +105,7 @@ describe('BlissSVGBuilder letter space', () => {
 
     it('keeps the number as written in the saved string and the saved object', () => {
       const builder = new BlissSVGBuilder('[letter-space=0.5]||XKarl');
-      expect(builder.toString()).toBe('[letter-space=0.5]||XKarl');
+      expect(builder.toString()).toBe('[letter-space=0.5]||!Karl!');
       expect(builder.toJSON().options).toEqual({ letterSpace: '0.5' });
     });
   });
@@ -116,7 +116,7 @@ describe('BlissSVGBuilder letter space', () => {
     });
 
     it('saves it as the bracket does', () => {
-      expect(new BlissSVGBuilder('XKarl', { letterSpace: 0.5 }).toString()).toBe('[letter-space=0.5]||XKarl');
+      expect(new BlissSVGBuilder('XKarl', { letterSpace: 0.5 }).toString()).toBe('[letter-space=0.5]||!Karl!');
     });
   });
 
@@ -174,7 +174,7 @@ describe('BlissSVGBuilder letter space', () => {
 
     it('saves letter-space only, with the number written in full', () => {
       const builder = new BlissSVGBuilder('[external-glyph-space=1]||XKarl');
-      expect(builder.toString()).toBe('[letter-space=0.2359550561797753]||XKarl');
+      expect(builder.toString()).toBe('[letter-space=0.2359550561797753]||!Karl!');
       expect(builder.toJSON().options).toEqual({ letterSpace: '0.2359550561797753' });
       expect(builder.warnings).toEqual([]);
     });
@@ -187,7 +187,7 @@ describe('BlissSVGBuilder letter space', () => {
     it('reads the options argument the same way', () => {
       const builder = new BlissSVGBuilder('XKarl', { externalGlyphSpace: 1 });
       expect(builder.svgCode).toBe(svgOf('[external-glyph-space=1]||XKarl'));
-      expect(builder.toString()).toBe('[letter-space=0.2359550561797753]||XKarl');
+      expect(builder.toString()).toBe('[letter-space=0.2359550561797753]||!Karl!');
     });
 
     it('reads object input the same way, keeping a number a number', () => {
@@ -207,7 +207,7 @@ describe('BlissSVGBuilder letter space', () => {
       const builder = new BlissSVGBuilder('[external-glyph-space=-1]||XKarl');
       expect(builder.warnings.map(({ code, source }) => ({ code, source })))
         .toEqual([{ code: 'OUT_OF_RANGE_OPTION_VALUE', source: 'external-glyph-space=-1' }]);
-      expect(builder.toString()).toBe('[external-glyph-space=-1]||XKarl');
+      expect(builder.toString()).toBe('[external-glyph-space=-1]||!Karl!');
       expect(builder.svgCode).toBe(svgOf('XKarl'));
     });
 
@@ -224,7 +224,7 @@ describe('BlissSVGBuilder letter space', () => {
     ])('draws and saves %s by letter-space', (input) => {
       const builder = new BlissSVGBuilder(input);
       expect(builder.svgCode).toBe(svgOf('[letter-space=0.5]||XKarl'));
-      expect(builder.toString()).toBe('[letter-space=0.5]||XKarl');
+      expect(builder.toString()).toBe('[letter-space=0.5]||!Karl!');
     });
 
     it('reports the older name as the one ignored', () => {

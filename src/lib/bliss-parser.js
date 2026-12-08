@@ -12,6 +12,7 @@ import {
 import { basePartCount, resolveEffectiveDefinition, resolveWordIndicatorOverlay, SINGLE_CODE_TOKEN } from "./indicator-utils.js";
 import { TEXT_STAND_IN, aroundRegions, characterCountOfText, judgedCodeString, textsOf, withoutReservedMarks } from "./bliss-text-scanner.js";
 import { builtInLettersOf, letterKerningRulesOf, lettersOf } from "./bliss-text-run.js";
+import { textSpellingOf } from "./bliss-x-spelling.js";
 import { TEXT_PART_CODE, KERNING_OPTION_KEYS, MAX_RECURSION_DEPTH, NUMBER_TEXT, OPTION_BRACKET_CONTENT, QUOTED_SPAN, WARNING_CODES, WRITTEN_COORDINATE_PATTERN, admitOptions, isFirstLetterOption, isScopeRefusal, peelCharacterBrackets, serializeOptionValue, textOfValue, withoutEmptyRegion, writtenNumber } from "./bliss-constants.js";
 
 // The coordinate-suffix grammar parsePartString accepts: ':' with EACH axis
@@ -1114,7 +1115,10 @@ export class BlissParser {
     }
     // The two characters the tokenizer keeps for its own marks are replaced
     // before anything is read, one for one, so no input can hold a token.
-    inputString = withoutReservedMarks(inputString.trim());
+    // Then every X run is written as the inline text that means the same, so
+    // that what is read below is the text spelling and nothing else: the one
+    // place a written string is read, shared by every call that takes a code.
+    inputString = textSpellingOf(withoutReservedMarks(inputString.trim()));
     const result = {};
     const parseWarnings = [];
     // The warnings route every option bracket in this parse reports through.

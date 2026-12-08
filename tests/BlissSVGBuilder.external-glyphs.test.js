@@ -318,28 +318,25 @@ describe('BlissSVGBuilder external glyphs', () => {
       expect(reparsed.svgCode).toBe(direct.svgCode);
     });
 
-    it('keeps the glyph codeName in toJSON for the char-scope and bare spellings', () => {
-      const codeNameOf = (input) =>
-        new BlissSVGBuilder(input).toJSON({ preserve: true }).groups[0].glyphs[0].codeName;
-      expect(codeNameOf('Xm/XV/XA')).toBe('Xm');
-      expect(codeNameOf('[color=red]Xm/XV/XA')).toBe('Xm');
+    it('keeps the letter in the glyph\'s part in toJSON for the char-scope and bare spellings', () => {
+      const firstGlyphOf = (input) =>
+        new BlissSVGBuilder(input).toJSON({ preserve: true }).groups[0].glyphs[0];
+      expect(firstGlyphOf('Xm/XV/XA')).toEqual({ parts: [{ text: 'm' }] });
+      expect(firstGlyphOf('[color=red]Xm/XV/XA')).toEqual({ parts: [{ text: 'm' }], options: { color: 'red' } });
     });
 
-    it('keeps the glyph codeName in toJSON when the part option arrives via setOptions', () => {
+    it('keeps the letter in the glyph\'s part in toJSON when the part option arrives via setOptions', () => {
       const b = new BlissSVGBuilder('Xm/XV/XA');
       b.group(0).glyph(0).part(0).setOptions({ 'data-draggable': 'true' });
-      expect(b.toJSON({ preserve: true }).groups[0].glyphs[0].codeName).toBe('Xm');
+      expect(b.toJSON({ preserve: true }).groups[0].glyphs[0].parts[0].text).toBe('m');
     });
 
-    it('keeps the external-glyph metadata in toJSON when the part carries a DSL part-scope option', () => {
-      // `[opts]>` binds the code to the PART, so the glyph itself stays
-      // anonymous by design and there is no glyph codeName to keep. toJSON
-      // normally drops glyph-classification metadata because the code
-      // re-derives it; with no code, it has to be written out instead.
+    it('keeps the letter in the part in toJSON when the part carries a DSL part-scope option', () => {
+      // toJSON drops glyph-classification metadata because what it writes
+      // re-derives it. A letter is written in its part, with or without a
+      // part-scope option, and the part's letter says the glyph is external.
       const glyph = new BlissSVGBuilder('[color=red]>Xm/XV/XA').toJSON({ preserve: true }).groups[0].glyphs[0];
-      expect(glyph.codeName).toBeUndefined();
-      expect(glyph.isExternalGlyph).toBe(true);
-      expect(glyph.char).toBe('m');
+      expect(glyph).toEqual({ parts: [{ text: 'm', options: { color: 'red' } }] });
     });
 
     it('round-trips through toJSON with byte-identical SVG, matching the toString round-trip', () => {
@@ -385,10 +382,9 @@ describe('BlissSVGBuilder external glyphs', () => {
   // trigger of the same user-visible symptom as the part-scope-option describe
   // above (external letters 1.2 units too far apart); GH #38 carries both.
   describe('when a multi-character text-fallback glyph is rebuilt from toJSON', () => {
-    it('writes the external-glyph flag into the JSON, having no code to re-derive it from', () => {
+    it('writes the text into the glyph\'s part in the JSON, which says the glyph is external', () => {
       const glyph = new BlissSVGBuilder('XM/Xhαllo').toJSON({ preserve: true }).groups[0].glyphs[1];
-      expect(glyph.codeName).toBeUndefined();
-      expect(glyph.isExternalGlyph).toBe(true);
+      expect(glyph).toEqual({ parts: [{ text: 'hαllo' }] });
     });
 
     it('reports the rebuilt glyph as an external glyph', () => {
@@ -444,18 +440,18 @@ describe('BlissSVGBuilder external glyphs', () => {
       expect(new BlissSVGBuilder(b.toJSON()).svgCode).toBe(b.svgCode);
     });
 
-    it('keeps the kern table on the anonymous wrapper, not just the external flag', () => {
+    it('keeps the letter of an anonymous wrapper, from which its kern table is read again', () => {
       // `Xm` has no kern pairs, so every other test here would still pass if
-      // the kept set shrank to the flag alone. The wrapper keeps the 56 rules
-      // of `XV`; they are the rules of `V` for the letter that FOLLOWS it, so
-      // they say nothing about this pair, and `Xa` holds no rule for a `V`:
-      // the gap is the plain letter gap.
+      // only the external flag came back. The wrapper has the rules of `V`;
+      // they are for the letter that FOLLOWS it, so they say nothing about
+      // this pair, and `Xa` holds no rule for a `V`: the gap is the plain
+      // letter gap. The next test reads the table where it acts.
       const direct = new BlissSVGBuilder('Xa/[color=red]>XV');
       expect(glyphGap(direct)).toBeCloseTo(glyphGap(new BlissSVGBuilder('Xa/XV')), 6);
       expect(glyphGap(direct)).toBeCloseTo(LETTER_GAP, 6);
       expect(new BlissSVGBuilder(direct.toJSON()).svgCode).toBe(direct.svgCode);
       const json = direct.toJSON().groups[0].glyphs[1];
-      expect(Object.keys(json.kerningRules)).toHaveLength(56);
+      expect(json).toEqual({ parts: [{ text: 'V', options: { color: 'red' } }] });
     });
 
     it('kerns the letter after an anonymous wrapper by the table the wrapper kept', () => {
@@ -468,13 +464,12 @@ describe('BlissSVGBuilder external glyphs', () => {
       expect(new BlissSVGBuilder(direct.toJSON()).svgCode).toBe(direct.svgCode);
     });
 
-    it('keeps external metadata on a flattened word-indicator head', () => {
-      // toJSON({flattenIndicators:true}) bakes the overlay onto the head and
-      // deletes the head's identity code, which makes the head one of the
-      // codeless glyphs this fix covers.
+    it('keeps the letter of a flattened word-indicator head', () => {
+      // toJSON({flattenIndicators:true}) bakes the overlay onto the head; the
+      // head's letter stays in its first part, which says the head is external.
       const b = new BlissSVGBuilder('Xa/Xb;;B81');
       const json = b.toJSON({ flattenIndicators: true });
-      expect(json.groups[0].glyphs[0].isExternalGlyph).toBe(true);
+      expect(json.groups[0].glyphs[0].parts[0]).toEqual({ text: 'a' });
       expect(new BlissSVGBuilder(json).svgCode).toBe(b.svgCode);
     });
 
@@ -486,7 +481,8 @@ describe('BlissSVGBuilder external glyphs', () => {
       // single-char floor needs a neighbour that does not merge with it.
       const single = new BlissSVGBuilder('B291/Xλ');
       expect(new BlissSVGBuilder(single.toJSON()).svgCode).toBe(single.svgCode);
-      expect(single.groups[0].children[1].codeName).toBe('Xλ');
+      expect(single.groups[0].children[1].codeName).toBe('');
+      expect(single.groups[0].children[1].char).toBe('λ');
     });
   });
 });

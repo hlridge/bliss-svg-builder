@@ -75,7 +75,7 @@ const PLACEMENT_ROWS = [
   ['a composition position', '[x=5;y=1]||B291', 'B291'],
   ['a character spacing', '[char-space=4]||B291/B291', 'B291/B291'],
   ['a word spacing', '[word-space=4]||B291//B291', 'B291//B291'],
-  ['an external-letter spacing', '[external-glyph-space=2]||Xab/B291', 'Xab/B291'],
+  ['an external-letter spacing', '[external-glyph-space=2]||Xab/B291', '!ab!/B291'],
   ['a margin', '[margin=2]||B291', 'B291'],
   ['a crop', '[crop=6]||B291', 'B291'],
   ['a centred minimum width', '[center;min-width=20]||B291', 'B291'],
@@ -91,9 +91,9 @@ const KEPT_ROWS = [
   ['a word-level indicator that strips the semantic one', 'B291;;!B81', 'B291;;!B81'],
   ['a head marker', '[color=red]B291^/B313', 'B291^/B313'],
   ['space codes', 'B291//QSP/B313', 'B291//QSP/B313'],
-  ['an external-letter run', '[color=red]Xhello', 'Xhello'],
-  ['a styled letter inside a run', 'Xhe/[color=red]Xl/Xlo', 'Xhello'],
-  ['a failed part', 'B291;[color=red]>Xab', 'B291;Xab'],
+  ['an external-letter run', '[color=red]Xhello', '!hello!'],
+  ['a styled letter inside a run', 'Xhe/[color=red]Xl/Xlo', '!hello!'],
+  ['a failed part', 'B291;[color=red]>Xab', 'B291;!ab!'],
   ['an unknown part', 'B291;[color=red]>ZZZZ', 'B291;ZZZZ'],
 ];
 

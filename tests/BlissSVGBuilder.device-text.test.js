@@ -239,13 +239,13 @@ describe('BlissSVGBuilder device text', () => {
       expect(builder.svgCode).not.toContain('<text');
       expect(builder.svgCode.match(/h2v4h-2z/g)).toHaveLength(4);
       expect(builder.warnings.map((warning) => [warning.code, warning.source]))
-        .toEqual([[WARNING_CODES.MISSING_LETTER_SHAPES, 'XΓεια']]);
+        .toEqual([[WARNING_CODES.MISSING_LETTER_SHAPES, '!Γεια!']]);
     });
 
     it('keeps the run one character, saved as it is where nothing measures', () => {
       const here = builtOn(measureAs(), 'B313/XΓεια');
       expect(charactersOf(here)).toHaveLength(2);
-      expect(here.toString()).toBe('B313/XΓεια');
+      expect(here.toString()).toBe('B313/!Γεια!');
       expect(here.toJSON()).toEqual(builtWithout('B313/XΓεια').toJSON());
     });
   });

@@ -4,16 +4,16 @@ import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
 
 /**
  * Pins the parser X-code handling surface: multi-character Xword
- * expansion into per-character X-codes, semicolon-adjacency
+ * expansion into one letter glyph a character, semicolon-adjacency
  * boundary rules that suppress expansion, and the WORD_AS_PART
  * error emitted when multi-character X-text is used in a ;-part
  * position.
  *
  * Covers:
- * - Multi-character Xword expansion into per-character X-codes
- *   when every character has built-in path data.
- * - Fallback to XTXT_word when any character of the Xword lacks
- *   path data (e.g. Greek alpha).
+ * - Multi-character Xword expansion into one letter glyph a
+ *   character when every character has built-in path data.
+ * - One text glyph for the whole word when any character of the
+ *   Xword lacks path data (e.g. Greek alpha).
  * - Semicolon-adjacency suppression: an Xword preceded or followed
  *   by ; (composition boundary) is preserved as a single literal
  *   part rather than expanded.
@@ -38,8 +38,9 @@ import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
  *   warning names the token exactly as written.
  * - What a run DENOTES: an all-outlined run is a word (many glyphs)
  *   and refuses a ;-part; a run holding a letter with no outline is
- *   ONE text-fallback glyph and accepts one (routed to that glyph, so
- *   its save marks it external as the run alone does).
+ *   ONE text-fallback glyph and accepts one (its save holds the text,
+ *   as the run alone does). Written AS a later part, a run of several
+ *   letters is refused whatever draws it; one letter is a legal part.
  * - Trailing decorations (head marker, coordinate, ;-part, ;;-overlay)
  *   on the last member of a written single-letter sequence, which
  *   ride the merged glyph instead of stranding it.
@@ -47,8 +48,8 @@ import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
  *   the reserved letter namespace (XRAY1).
  *
  * Does NOT cover:
- * - How an expanded run is SPELLED back out: `toString()` re-collapses
- *   it to the compact `Xword` form, so the string cannot witness
+ * - How an expanded run is SPELLED back out: `toString()` writes it
+ *   as one text (`!word!`), so the string cannot witness
  *   whether a run expanded. Tests here read the parsed tree instead;
  *   the spelling itself is pinned in
  *   `BlissSVGBuilder.serialization-canonicalization.test.js`.
@@ -69,25 +70,28 @@ import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
  *   about the failure MODE at whatever boundary the grammar draws, and
  *   are independent of it.
  */
-// The glyph codes a builder's input actually parsed into, one array per word.
+// The glyphs a builder's input actually parsed into, one array per word: a
+// glyph's code, or the letter of a letter glyph (which has no code).
 const glyphCodesByWord = (builder) =>
-  builder.toJSON().groups.map(g => g.glyphs.map(glyph => glyph.codeName));
+  builder.toJSON().groups.map(g => g.glyphs.map(glyph => glyph.codeName ?? glyph.parts[0].text));
+// What a parsed part holds: its code, or the text of a text part.
+const held = (part) => part.text ?? part.codeName;
 
 describe('BlissParser X-codes', () => {
   describe('when Xword has path data for every character', () => {
-    it('expands Xhello into per-character X-codes', () => {
+    it('expands Xhello into one letter glyph for each character', () => {
       const result = BlissParser.parse('Xhello');
-      expect(result.groups[0].glyphs.map(g => g.parts[0].codeName))
-        .toEqual(['Xh', 'Xe', 'Xl', 'Xl', 'Xo']);
+      expect(result.groups[0].glyphs.map(g => g.parts[0].text))
+        .toEqual(['h', 'e', 'l', 'l', 'o']);
     });
   });
 
   describe('when Xword contains a character lacking path data', () => {
-    it('falls back to XTXT_word for the whole word', () => {
-      // Greek alpha (α) has no built-in path; the whole word becomes XTXT_.
+    it('reads the whole word as one text glyph', () => {
+      // Greek alpha (α) has no built-in path; the whole word is one text.
       const result = BlissParser.parse('Xhαllo');
       expect(result.groups[0].glyphs.length).toBe(1);
-      expect(result.groups[0].glyphs[0].parts[0].codeName).toBe('XTXT_hαllo');
+      expect(result.groups[0].glyphs[0].parts[0].text).toBe('hαllo');
     });
   });
 
@@ -99,15 +103,15 @@ describe('BlissParser X-codes', () => {
       // the single glyph across multiple glyphs.
       const result = BlissParser.parse('B81;Xhello');
       expect(result.groups[0].glyphs.length).toBe(1);
-      expect(result.groups[0].glyphs[0].parts.map(p => p.codeName))
-        .toEqual(['B81', 'Xhello']);
+      expect(result.groups[0].glyphs[0].parts.map(held))
+        .toEqual(['B81', 'hello']);
     });
 
     it('does not expand Xword followed by ;', () => {
       const result = BlissParser.parse('Xhello;B81');
       expect(result.groups[0].glyphs.length).toBe(1);
-      expect(result.groups[0].glyphs[0].parts.map(p => p.codeName))
-        .toEqual(['Xhello', 'B81']);
+      expect(result.groups[0].glyphs[0].parts.map(held))
+        .toEqual(['hello', 'B81']);
     });
   });
 
@@ -123,7 +127,7 @@ describe('BlissParser X-codes', () => {
   describe('when a text-fallback X code is written in a ;-part slot', () => {
     it('accepts an outlined external letter as a part', () => {
       const r = BlissParser.parse('B291;Xa');
-      expect(r.groups[0].glyphs[0].parts.map(p => p.codeName)).toEqual(['B291', 'Xa']);
+      expect(r.groups[0].glyphs[0].parts.map(held)).toEqual(['B291', 'a']);
     });
 
     it('accepts the internal text-fallback key as a part', () => {
@@ -139,10 +143,12 @@ describe('BlissParser X-codes', () => {
       expect(builder.svgCode).toBe(new BlissSVGBuilder('B291;XTXT_λ').svgCode);
     });
 
-    it('routes a run that collapses to one glyph written as a part to the text glyph (B291;Xaλ)', () => {
+    it('refuses a run of several letters written as a part, whatever draws it (B291;Xaλ)', () => {
+      // note: a text of several letters is a word, and a word cannot be a
+      // part; that one of its letters has no outline does not change that
       const builder = new BlissSVGBuilder('B291;Xaλ');
-      expect(builder.warnings.map((w) => w.code)).toEqual(['MISSING_LETTER_SHAPES']);
-      expect(builder.svgCode).toBe(new BlissSVGBuilder('B291;XTXT_aλ').svgCode);
+      expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['WORD_AS_PART', '!aλ!']]);
+      expect(builder.svgCode).toBe(new BlissSVGBuilder('B291;Xab').svgCode);
     });
 
     it('still refuses an all-outlined run as a part (B291;Xab stays WORD_AS_PART)', () => {
@@ -150,30 +156,30 @@ describe('BlissParser X-codes', () => {
       expect(builder.warnings.map(w => w.code)).toEqual(['WORD_AS_PART']);
     });
 
-    it('keeps a routed part a single part rather than splitting it across glyphs', () => {
+    it('keeps a refused run a single part rather than splitting it across glyphs', () => {
       // criterion (d): the boundary anchor exists so a WORD cannot split one
       // glyph into many here. Routing the one-glyph answer must not weaken it.
       const oneGlyph = BlissParser.parse('B81;Xhello');
       expect(oneGlyph.groups[0].glyphs).toHaveLength(1);
       const routed = BlissParser.parse('B291;Xaλ');
       expect(routed.groups[0].glyphs).toHaveLength(1);
-      expect(routed.groups[0].glyphs[0].parts.map(p => p.codeName)).toEqual(['B291', 'XTXT_aλ']);
+      expect(routed.groups[0].glyphs[0].parts.map(held)).toEqual(['B291', 'aλ']);
     });
 
-    it('serializes a routed part back to the form that was written', () => {
+    it('serializes a refused run in a part slot back in its text spelling', () => {
       const builder = new BlissSVGBuilder('B291;Xaλ');
-      expect(builder.toString()).toBe('B291;Xaλ');
+      expect(builder.toString()).toBe('B291;!aλ!');
       expect(new BlissSVGBuilder(builder.toString()).svgCode).toBe(builder.svgCode);
       expect(new BlissSVGBuilder(builder.toJSON()).svgCode).toBe(builder.svgCode);
     });
 
-    it('routes a part behind a part option and a coordinate suffix too', () => {
+    it('refuses the run behind a part option and a coordinate suffix too, kept as written', () => {
       const options = new BlissSVGBuilder('B291;[color=red]>Xaλ');
-      expect(options.warnings.map((w) => w.code)).toEqual(['MISSING_LETTER_SHAPES']);
-      expect(options.svgCode).toContain('red');
+      expect(options.warnings.map((w) => w.code)).toEqual(['WORD_AS_PART']);
+      expect(options.toString()).toBe('B291;[color=red]>!aλ!');
       const placed = new BlissSVGBuilder('B291;Xaλ:2,3');
-      expect(placed.warnings.map((w) => w.code)).toEqual(['MISSING_LETTER_SHAPES']);
-      expect(placed.svgCode).toBe(new BlissSVGBuilder('B291;XTXT_aλ:2,3').svgCode);
+      expect(placed.warnings.map((w) => w.code)).toEqual(['WORD_AS_PART']);
+      expect(placed.toString()).toBe('B291;!aλ!:2,3');
     });
 
     it('leaves a part that is not X-plus-letters to fail as the code it is', () => {
@@ -290,7 +296,7 @@ describe('BlissParser X-codes', () => {
       // contrast case, correct today: Greek alpha IS inside the recognised
       // ranges, so the whole run reaches the fallback rule and no letter is lost
       const r = BlissParser.parse('Xhαllo');
-      expect(r.groups[0].glyphs.map(g => g.parts[0].codeName)).toEqual(['XTXT_hαllo']);
+      expect(r.groups[0].glyphs.map(g => g.parts[0].text)).toEqual(['hαllo']);
     });
 
     it.each([
@@ -361,7 +367,7 @@ describe('BlissParser X-codes', () => {
     it('composes the part instead of rejecting the run as a word', () => {
       const builder = new BlissSVGBuilder('Xaλ;C8');
       expect(builder.warnings.map((w) => w.code)).toEqual(['MISSING_LETTER_SHAPES']);
-      expect(builder.toString()).toBe('Xaλ;C8');
+      expect(builder.toString()).toBe('!aλ!;C8');
     });
 
     it('renders it identically to the written twin of the same run', () => {
@@ -369,11 +375,18 @@ describe('BlissParser X-codes', () => {
         .toBe(new BlissSVGBuilder('Xa/Xλ;C8').svgCode);
     });
 
-    it('saves the glyph marked external, as the run alone is', () => {
-      // pins the run routed to its one text glyph before the part: a survivor
-      // of the 2026-11 stryker run left it unrouted and unmarked in the save
-      expect(new BlissSVGBuilder('Xaλ').toJSON().groups[0].glyphs[0].isExternalGlyph).toBe(true);
-      expect(new BlissSVGBuilder('Xaλ;C8').toJSON().groups[0].glyphs[0].isExternalGlyph).toBe(true);
+    it('saves the glyph with its text in its first part, as the run alone is', () => {
+      // pins the run read as its one text glyph before the part: a survivor
+      // of the 2026-11 stryker run left it unrouted and unmarked in the save.
+      // The saved text is what the glyph is read back from; the save writes
+      // no external flag beside it.
+      for (const input of ['Xaλ', 'Xaλ;C8']) {
+        const builder = new BlissSVGBuilder(input);
+        const saved = builder.toJSON().groups[0].glyphs[0];
+        expect(saved.parts[0]).toEqual({ text: 'aλ' });
+        expect(saved.isExternalGlyph).toBeUndefined();
+        expect(new BlissSVGBuilder(builder.toJSON()).svgCode).toBe(builder.svgCode);
+      }
     });
   });
 
@@ -388,18 +401,19 @@ describe('BlissParser X-codes', () => {
       [';C8', 'a ;-part'],
     ])('merges the sequence when the last letter carries %s (%s)', (decoration) => {
       const written = new BlissSVGBuilder(`Xa/Xλ${decoration}`);
-      expect(written.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', 'Xaλ']]);
+      expect(written.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', '!aλ!']]);
       expect(written.toString()).toBe(new BlissSVGBuilder(`Xaλ${decoration}`).toString());
     });
 
     it('routes a lone decorated fallback letter to the text glyph', () => {
       const result = BlissParser.parse('B291/Xλ;;B81');
-      expect(result.groups[0].glyphs.map(g => g.parts[0].codeName)).toEqual(['B291', 'XTXT_λ']);
+      expect(result.groups[0].glyphs.map(g => held(g.parts[0]))).toEqual(['B291', 'λ']);
     });
 
     it('leaves an all-outlined sequence unmerged, with the decoration on its last letter', () => {
       const result = BlissParser.parse('Xa/Xb^');
-      expect(result.groups[0].glyphs.map(g => g.parts[0].codeName)).toEqual(['Xa', 'Xb']);
+      expect(result.groups[0].glyphs.map(g => g.parts[0].text)).toEqual(['a', 'b']);
+      expect(result.groups[0].glyphs.map(g => Boolean(g.isHeadGlyph))).toEqual([false, true]);
     });
 
     it('puts a run decoration on the last expanded glyph, not the first', () => {
@@ -407,8 +421,9 @@ describe('BlissParser X-codes', () => {
       // decoration to the first glyph moves it in the twin too, so comparing the
       // two spellings cannot see it. Also pins that ^ and : end the token; if
       // either left the boundary set the whole run would fail as one code
-      expect(new BlissSVGBuilder('Xab^').toString()).toBe('Xa/Xb^');
-      expect(new BlissSVGBuilder('Xab:5').toString()).toBe('Xa/Xb:5');
+      // (a text's own `^` marks its last letter, so `!ab!^` is the b's)
+      expect(new BlissSVGBuilder('Xab^').toString()).toBe('!ab!^');
+      expect(new BlissSVGBuilder('Xab:5').toString()).toBe('!a!/!b!:5');
       expect(new BlissSVGBuilder('Xab^').warnings).toEqual([]);
     });
   });
@@ -527,8 +542,8 @@ describe('BlissParser X-codes', () => {
   describe('when an X-run is followed by a semicolon that starts no part', () => {
     it('expands a run carrying a word-level indicator overlay', () => {
       const builder = new BlissSVGBuilder('B216/XOH;;B99');
-      expect(glyphCodesByWord(builder)).toEqual([['B216', 'XO', 'XH']]);
-      expect(builder.toString()).toBe('B216/XOH;;B99');
+      expect(glyphCodesByWord(builder)).toEqual([['B216', 'O', 'H']]);
+      expect(builder.toString()).toBe('B216/!OH!;;B99');
       expect(builder.warnings).toEqual([]);
     });
 
@@ -539,7 +554,7 @@ describe('BlissParser X-codes', () => {
 
     it('expands a run followed by an inert trailing semicolon', () => {
       const builder = new BlissSVGBuilder('Xab;');
-      expect(glyphCodesByWord(builder)).toEqual([['Xa', 'Xb']]);
+      expect(glyphCodesByWord(builder)).toEqual([['a', 'b']]);
       expect(builder.warnings).toEqual([]);
     });
 
@@ -564,7 +579,7 @@ describe('BlissParser X-codes', () => {
 
     it('expands an option-prefixed run carrying an overlay', () => {
       const builder = new BlissSVGBuilder('[color=red]Xab;;B81');
-      expect(builder.toString()).toBe('[color=red]Xa/Xb;;B81');
+      expect(builder.toString()).toBe('[color=red]!a!/!b!;;B81');
       expect(builder.warnings).toEqual([]);
     });
 
@@ -578,7 +593,7 @@ describe('BlissParser X-codes', () => {
       // the value's ; is placeholder-stored before expansion runs; if it ever
       // leaked into the raw string the guard would read it as a part boundary
       const builder = new BlissSVGBuilder('[data-x="a;b"]Xab;;B81');
-      expect(builder.toString()).toBe('[data-x="a;b"]Xa/Xb;;B81');
+      expect(builder.toString()).toBe('[data-x="a;b"]!a!/!b!;;B81');
       expect(builder.warnings).toEqual([]);
     });
   });

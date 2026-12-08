@@ -92,7 +92,7 @@ describe('BlissSVGBuilder API word space', () => {
       ['B291', 'B4/B291', 'B291//B4/B291'],
       ['B291', 'B4;C8', 'B291//B4;C8'],
       ['B291', 'B300', 'B291//B300'],
-      ['B291', 'Xa', 'B291//Xa'],
+      ['B291', 'Xa', 'B291//!a!'],
       ['B9', 'B9', 'B9//B9'],
     ])('on %s, addGroup(%s) inserts the ordinary word space and saves %s', (start, code, spelling) => {
       const builder = new BlissSVGBuilder(start).addGroup(code);

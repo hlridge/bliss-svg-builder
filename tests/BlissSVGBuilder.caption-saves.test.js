@@ -192,9 +192,12 @@ describe('BlissSVGBuilder caption saves', () => {
       ['B513/!Karl!'],
       ['!Hi!!'],
       ['!a{b}!'],
-      ['XKarl'],
     ])('writes %s as it was written, in both saves', (input) => {
       expect(bothSaves(new BlissSVGBuilder(input))).toEqual([input, input]);
+    });
+
+    it('writes XKarl as the text it is, in both saves', () => {
+      expect(bothSaves(new BlissSVGBuilder('XKarl'))).toEqual(['!Karl!', '!Karl!']);
     });
   });
 

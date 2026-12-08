@@ -151,29 +151,29 @@ describe('BlissSVGBuilder serialization canonicalization', () => {
   });
 
   describe('when consecutive glyphs are single outlined external letters', () => {
-    it('re-collapses the run into the compact word it was written as', () => {
-      expect(serialized('XBlissary')).toBe('XBlissary');
-      expect(serialized('Xhello')).toBe('Xhello');
-      expect(serialized('Xab')).toBe('Xab');
+    it('re-collapses the run into one text, the compact spelling of its letters', () => {
+      expect(serialized('XBlissary')).toBe('!Blissary!');
+      expect(serialized('Xhello')).toBe('!hello!');
+      expect(serialized('Xab')).toBe('!ab!');
     });
 
     it('collapses a run written out letter by letter', () => {
-      expect(serialized('Xa/Xb')).toBe('Xab');
-      expect(serialized('Xa/Xb/Xc')).toBe('Xabc');
+      expect(serialized('Xa/Xb')).toBe('!ab!');
+      expect(serialized('Xa/Xb/Xc')).toBe('!abc!');
     });
 
     it('leaves a single letter alone', () => {
-      expect(serialized('XB')).toBe('XB');
-      expect(serialized('XB/B291')).toBe('XB/B291');
+      expect(serialized('XB')).toBe('!B!');
+      expect(serialized('XB/B291')).toBe('!B!/B291');
     });
 
     it('collapses behind a kerning marker, which is its own segment', () => {
-      expect(serialized('RK:3/Xab')).toBe('RK:3/Xab');
-      expect(serialized('AK:2/Xab')).toBe('AK:2/Xab');
+      expect(serialized('RK:3/Xab')).toBe('RK:3/!ab!');
+      expect(serialized('AK:2/Xab')).toBe('AK:2/!ab!');
     });
 
     it('collapses under a word-level indicator overlay', () => {
-      expect(serialized('Xab;;B81')).toBe('Xab;;B81');
+      expect(serialized('Xab;;B81')).toBe('!ab!;;B81');
     });
 
     it('renders the same picture and settles after one cycle', () => {
@@ -186,54 +186,54 @@ describe('BlissSVGBuilder serialization canonicalization', () => {
 
   describe('when a member of an external-letter run carries its own decoration', () => {
     it('keeps a run explicit around a coordinate', () => {
-      expect(serialized('Xa:1,2/Xb')).toBe('Xa:1,2/Xb');
-      expect(serialized('Xa/Xb:1,2')).toBe('Xa/Xb:1,2');
+      expect(serialized('Xa:1,2/Xb')).toBe('!a!:1,2/!b!');
+      expect(serialized('Xa/Xb:1,2')).toBe('!a!/!b!:1,2');
     });
 
     it('keeps a run explicit around an option bracket at either scope', () => {
       // A glyph-scope bracket rides the FIRST expanded letter, so the written
       // `[color=red]Xab` is not the same statement as an undecorated run.
-      expect(serialized('[color=red]Xab')).toBe('[color=red]Xa/Xb');
-      expect(serialized('Xa/[color=red]>Xb')).toBe('Xa/[color=red]>Xb');
+      expect(serialized('[color=red]Xab')).toBe('[color=red]!a!/!b!');
+      expect(serialized('Xa/[color=red]>Xb')).toBe('!a!/[color=red]>!b!');
     });
 
-    it('keeps a run explicit around a head marker', () => {
-      expect(serialized('Xa^/Xb')).toBe('Xa^/Xb');
-      expect(serialized('Xa/Xb^')).toBe('Xa/Xb^');
+    it('keeps a marked letter out of the text after it, and ends a text at the letter it marks', () => {
+      expect(serialized('Xa^/Xb')).toBe('!a!^/!b!');
+      expect(serialized('Xa/Xb^')).toBe('!ab!^');
     });
 
     it('collapses the letters either side of a marked one, but not through it', () => {
       // pins that the collapse reads the segments AFTER the marker is stamped
-      // on: run it earlier and the marked letter would be folded into the word,
-      // which has nowhere to carry a `^`
-      expect(serialized('Xa^/Xb/Xc')).toBe('Xa^/Xbc');
-      expect(serialized('Xa/Xb/Xc^')).toBe('Xab/Xc^');
-      expect(serialized('Xa/Xb^/Xc')).toBe('Xa/Xb^/Xc');
+      // on: run it earlier and a marked letter would be folded into a text,
+      // which carries a `^` for its last letter only
+      expect(serialized('Xa^/Xb/Xc')).toBe('!a!^/!bc!');
+      expect(serialized('Xa/Xb/Xc^')).toBe('!abc!^');
+      expect(serialized('Xa/Xb^/Xc')).toBe('!ab!^/!c!');
       expect(roundTrip('Xa^/Xb/Xc')).toEqual(INTACT);
     });
 
     it('keeps a run explicit around a kerning marker written inside it', () => {
-      expect(serialized('Xa/RK:3/Xb')).toBe('Xa/RK:3/Xb');
+      expect(serialized('Xa/RK:3/Xb')).toBe('!a!/RK:3/!b!');
     });
   });
 
   describe('when an external-letter run meets a boundary', () => {
     it('stops at a word break', () => {
-      expect(serialized('Xa//Xb')).toBe('Xa//Xb');
-      expect(serialized('Xab//Xcd')).toBe('Xab//Xcd');
+      expect(serialized('Xa//Xb')).toBe('!a!//!b!');
+      expect(serialized('Xab//Xcd')).toBe('!ab!//!cd!');
     });
 
     it('stops at a glyph that is not an external letter', () => {
-      expect(serialized('Xa/B291/Xb')).toBe('Xa/B291/Xb');
+      expect(serialized('Xa/B291/Xb')).toBe('!a!/B291/!b!');
     });
 
     it('never absorbs a multi-letter text fallback into a run', () => {
       // `Xaλ` is ONE glyph already (λ has no outline, so the whole run falls
       // back to text). Folding a neighbouring letter into it would change a
       // two-glyph word into a one-glyph word on reparse.
-      expect(serialized('Xc/Xaλ')).toBe('Xc/Xaλ');
-      expect(serialized('Xaλ/Xc')).toBe('Xaλ/Xc');
-      expect(serialized('XM/Xhαllo')).toBe('XM/Xhαllo');
+      expect(serialized('Xc/Xaλ')).toBe('!c!/!aλ!');
+      expect(serialized('Xaλ/Xc')).toBe('!aλ!/!c!');
+      expect(serialized('XM/Xhαllo')).toBe('!M!/!hαllo!');
       expect(roundTrip('Xc/Xaλ')).toEqual(INTACT);
       expect(roundTrip('Xaλ/Xc')).toEqual(INTACT);
     });
@@ -277,8 +277,8 @@ describe('BlissSVGBuilder serialization canonicalization', () => {
     it.todo('reports the merge when a round trip cannot keep the two glyphs apart');
 
     it('leaves a word that is already one text-fallback glyph alone', () => {
-      expect(serialized('Xhαllo')).toBe('Xhαllo');
-      expect(serialized('Xλόγος')).toBe('Xλόγος');
+      expect(serialized('Xhαllo')).toBe('!hαllo!');
+      expect(serialized('Xλόγος')).toBe('!λόγος!');
       expect(roundTrip('Xhαllo')).toEqual(INTACT);
     });
   });

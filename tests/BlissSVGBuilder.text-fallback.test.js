@@ -267,7 +267,7 @@ describe('BlissSVGBuilder text fallback', () => {
       ['Xḿ', 'm with acute'],
     ])('renders %s as a box since the letter lacks hardcoded data (%s)', (input) => {
       const builder = new BlissSVGBuilder(input);
-      expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', input]]);
+      expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', `!${input.slice(1)}!`]]);
       expect(builder.svgCode).not.toContain('<text');
       expect(builder.svgCode.match(/h2v4h-2z/g)).toHaveLength(1);
       expect(externalGlyphPaths(builder.svgCode)).toHaveLength(0);
@@ -275,22 +275,22 @@ describe('BlissSVGBuilder text fallback', () => {
 
     it('renders Xpiǎ as one character when one mid-word char lacks hardcoded data', () => {
       const builder = new BlissSVGBuilder('Xpiǎ');
-      expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', 'Xpiǎ']]);
+      expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', '!piǎ!']]);
       expect(builder.toJSON().groups[0].glyphs).toHaveLength(1);
       // p and i in one filled path, then the box of ǎ
       expect(externalGlyphPaths(builder.svgCode)).toHaveLength(1);
       expect(builder.svgCode.match(/h2v4h-2z/g)).toHaveLength(1);
-      expect(builder.toString()).toBe('Xpiǎ');
+      expect(builder.toString()).toBe('!piǎ!');
     });
 
     it('renders Xhello//Xpiǎ as paths for the hardcoded word and one character for the fallback word', () => {
       const builder = new BlissSVGBuilder('Xhello//Xpiǎ');
-      expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', 'Xpiǎ']]);
+      expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', '!piǎ!']]);
       // five letters of the outlined word, then p and i of the other in one path
       expect(externalGlyphPaths(builder.svgCode)).toHaveLength(6);
       expect(builder.toJSON().groups[1].glyphs).toHaveLength(1);
       expect(builder.svgCode.match(/h2v4h-2z/g)).toHaveLength(1);
-      expect(builder.toString()).toBe('Xhello//Xpiǎ');
+      expect(builder.toString()).toBe('!hello!//!piǎ!');
       expect(new BlissSVGBuilder(builder.toString()).svgCode).toBe(builder.svgCode);
     });
   });
@@ -312,7 +312,7 @@ describe('BlissSVGBuilder text fallback', () => {
       // survives, the same shape a trailing `B291//` already serializes to
       const builder = new BlissSVGBuilder('Xhello//Xpi漢');
       expect(builder.toJSON().groups[0].glyphs).toHaveLength(5);
-      expect(builder.toString()).toBe('Xhello//');
+      expect(builder.toString()).toBe('!hello!//');
       expect(new BlissSVGBuilder(builder.toString()).svgCode).toBe(builder.svgCode);
     });
   });
@@ -325,7 +325,7 @@ describe('BlissSVGBuilder text fallback', () => {
       const bracketed = new BlissSVGBuilder('[color=green]Xλ');
       expect(bracketed.svgCode).toContain('h2v4h-2z');
       expect(bracketed.svgCode).toContain('green');
-      expect(bracketed.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', 'Xλ']]);
+      expect(bracketed.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', '!λ!']]);
       // regression: the bracket used to defeat XTXT_ routing entirely —
       // UNKNOWN_CODE and no render while bare Xλ rendered
       expect(renderSvg('Xλ')).toContain('h2v4h-2z');
@@ -333,14 +333,14 @@ describe('BlissSVGBuilder text fallback', () => {
 
     it('round-trips the bracketed fallback letter byte-stably', () => {
       const b = new BlissSVGBuilder('[color=green]Xλ');
-      expect(b.toString()).toBe('[color=green]Xλ');
+      expect(b.toString()).toBe('[color=green]!λ!');
       expect(new BlissSVGBuilder(b.toString()).svgCode).toBe(b.svgCode);
     });
 
     it('renders a part-option-prefixed fallback letter, reporting only its missing shape', () => {
       const b = new BlissSVGBuilder('[color=red]>Xλ');
       expect(b.svgCode).toContain('h2v4h-2z');
-      expect(b.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', 'Xλ']]);
+      expect(b.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', '!λ!']]);
     });
 
     // pins the outlined-letter pass-through: only a FALLBACK letter is
@@ -356,18 +356,18 @@ describe('BlissSVGBuilder text fallback', () => {
 
   describe('when an option bracket precedes a multi-letter X-run', () => {
     it('behaves exactly like the written /-expansion for outlined letters', () => {
-      // X-runs are string-level sugar (toString of Xab IS Xa/Xb), so the
+      // an X-run is its letters (a bracket before Xab rides the first), so the
       // prefixed form must equal its expansion: option on the first glyph
       const sugar = new BlissSVGBuilder('[color=green]Xab');
       const written = new BlissSVGBuilder('[color=green]Xa/Xb');
       expect(sugar.warnings).toEqual([]);
       expect(sugar.svgCode).toBe(written.svgCode);
-      expect(sugar.toString()).toBe('[color=green]Xa/Xb');
+      expect(sugar.toString()).toBe('[color=green]!a!/!b!');
     });
 
     it('keeps an all-fallback run as one styled text glyph', () => {
       const b = new BlissSVGBuilder('[color=green]Xλμ');
-      expect(b.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', 'Xλμ']]);
+      expect(b.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', '!λμ!']]);
       expect(b.toJSON().groups[0].glyphs).toHaveLength(1);
       expect(b.svgCode.match(/h2v4h-2z/g)).toHaveLength(2);
       expect(b.svgCode).toContain('green');
@@ -385,7 +385,7 @@ describe('BlissSVGBuilder text fallback', () => {
   describe('when an option-prefixed member sits inside an X-sequence', () => {
     it('stands alone instead of merging into the whole-run fallback', () => {
       const b = new BlissSVGBuilder('Xa/[color=green]Xλ/Xb');
-      expect(b.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', 'Xλ']]);
+      expect(b.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', '!λ!']]);
       // a and b stay outlined paths; only the styled λ falls back, to its box
       expect(b.toJSON().groups[0].glyphs).toHaveLength(3);
       expect(b.svgCode.match(/h2v4h-2z/g)).toHaveLength(1);
@@ -404,7 +404,7 @@ describe('BlissSVGBuilder text fallback', () => {
     // the boundary this describe really guards.
     it('routes a fallback letter to the text glyph', () => {
       const b = new BlissSVGBuilder('B291;Xλ');
-      expect(b.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', 'Xλ']]);
+      expect(b.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', '!λ!']]);
       expect(b.svgCode).toContain('h2v4h-2z');
       expect(b.svgCode).toBe(new BlissSVGBuilder('B291;XTXT_λ').svgCode);
     });

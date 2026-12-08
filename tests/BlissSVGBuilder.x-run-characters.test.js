@@ -1,22 +1,23 @@
 import { describe, it, expect } from 'vitest';
 import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
-import { filledPathPoints, furthestApart } from './utils/flatten-path.js';
 
 /**
  * Pins which characters an X run may hold: letters of the accepted blocks,
  * joined by a hyphen-minus that stands between two letters, so a hyphenated
- * name such as `XAnna-Karin` draws as one text glyph instead of nothing.
+ * name such as `XAnna-Karin` draws its letters, the hyphen one of them,
+ * instead of nothing.
  *
  * Covers:
- * - A hyphen between two letters: the run is one text glyph (no outline holds
- *   a hyphen), drawn without a warning and written back byte-identically
- *   through `toString()` and `toJSON()`, spaced from an outlined letter as any
- *   external glyph is.
+ * - A hyphen between two letters: the run is one character for each letter,
+ *   drawn without a warning as the text of the same letters is, saved as that
+ *   text and rebuilt byte-identically from `toString()` and `toJSON()`, spaced
+ *   from a letter before or after it as any letter is.
  * - A hyphen that does not stand between two letters (leading, trailing,
  *   doubled, before a digit): the token is refused whole, as before.
- * - A hyphenated run in the other places a one-glyph run is written (a `;;`
- *   list, a `;` part slot, under a part, behind a bracket, with a head marker,
- *   inside a definition), read there as `Xhαllo` is read.
+ * - A hyphenated run in the places it used to be one glyph (a `;;` list, a
+ *   `;` part slot, under a part, behind a bracket, with a head marker): read
+ *   there as the word of letters it is, refused where only one character can
+ *   stand, beside what `Xhαllo` does there. Inside a definition, as written.
  * - define()'s namespace guard on a name with a hyphen: refused where the
  *   written name is a run (`XAB-C`), accepted where it is not (`XRAY-1`), and
  *   the guard's anchors (`MAXWELL`).
@@ -57,18 +58,16 @@ const gapAfterFirstGlyph = (builder) => {
 describe('BlissSVGBuilder x-run characters', () => {
   describe('when a hyphen joins two letters of a run', () => {
     it.each(['XM-M', 'XMM-M', 'XM-M-M', 'XAnna-Karin'])(
-      'draws %s as one text glyph without a warning and writes it back as written',
+      'draws %s as one character for each letter without a warning and writes it back as a text',
       (input) => {
         const run = render(input);
+        const spelled = `!${input.slice(1)}!`;
         expect(run.warnings).toEqual([]);
-        expect(run.toJSON().groups[0].glyphs).toHaveLength(1);
-        expect(inkCount(run)).toBe(1);
-        // every letter of the run, the hyphen too, with the ink a text of
-        // them has: the text is one character and one path a letter, the run
-        // one path for them all
-        const text = render(`!${input.slice(1)}!`);
-        expect(furthestApart(filledPathPoints(run.svgCode), filledPathPoints(text.svgCode))).toBeLessThan(0.00021);
-        expect(run.toString()).toBe(input);
+        expect(run.toJSON().groups[0].glyphs).toHaveLength(input.length - 1);
+        // every letter of the run, the hyphen too, drawn element by element
+        // as a text of them is
+        expect(drawnOf(run)).toEqual(drawnOf(render(spelled)));
+        expect(run.toString()).toBe(spelled);
         expect(render(run.toString()).svgCode).toBe(run.svgCode);
       },
     );
@@ -84,12 +83,16 @@ describe('BlissSVGBuilder x-run characters', () => {
     // pins the run pass reading a run whose second character is the hyphen: a
     // two-letter lookahead left XM-M to the part slot, which draws the same
     // text but spaces it as a Bliss character, 2 apart
-    it.each(['XM/XAnna-Karin', 'XM/XM-M', 'XM-M/XM'])(
-      'spaces %s the letter gap apart, not the character gap',
-      (input) => {
+    it.each([
+      ['XM/XAnna-Karin', '!MAnna-Karin!'],
+      ['XM/XM-M', '!MM-M!'],
+      ['XM-M/XM', '!M-MM!'],
+    ])(
+      'spaces %s the letter gap apart, not the character gap, and saves the one run as %s',
+      (input, saved) => {
         const pair = render(input);
         expect(gapAfterFirstGlyph(pair)).toBeCloseTo(272 / 356, 6);
-        expect(pair.toString()).toBe(input);
+        expect(pair.toString()).toBe(saved);
       },
     );
   });
@@ -102,24 +105,30 @@ describe('BlissSVGBuilder x-run characters', () => {
     });
   });
 
-  // scenario: Xhαllo is the documented one-glyph run (Greek has no outlines);
-  // a hyphenated run is one glyph for the same reason and reads the same way.
-  describe('when a hyphenated run is written where a one-glyph run can be', () => {
+  // scenario: a hyphenated run is a word of its letters, the hyphen one of
+  // them. It reads as that word wherever a word can stand; where only one
+  // character can (a `;` part slot, under a `;` part) it is refused as any
+  // word is and kept as written. Xhαllo (Greek has no outlines) is still one
+  // character, so it takes a `;` part; as a later part it is refused too, a
+  // text of several letters whatever draws it.
+  describe('when a hyphenated run is written where it used to be one glyph', () => {
+    const TEN_LETTERS = Array(10).fill(1);
     it.each([
-      ['before a ;; indicator list', (run) => `${run};;B81`],
-      ['after a Bliss character, before a ;; list', (run) => `B291/${run};;B81`],
-      ['in a ; part slot', (run) => `B291;${run}`],
-      ['under a ; part', (run) => `${run};C8`],
-      ['behind an option bracket', (run) => `[color=red]${run}`],
-      ['with a head marker', (run) => `B291/${run}^`],
-    ])('reads it %s as it reads Xhαllo there', (_, at) => {
+      ['before a ;; indicator list', (run) => `${run};;B81`, [], [TEN_LETTERS], ['MISSING_LETTER_SHAPES'], [[1]]],
+      ['after a Bliss character, before a ;; list', (run) => `B291/${run};;B81`, [], [[1, ...TEN_LETTERS]], ['MISSING_LETTER_SHAPES'], [[1, 1]]],
+      ['in a ; part slot', (run) => `B291;${run}`, ['WORD_AS_PART'], [[2]], ['WORD_AS_PART'], [[2]]],
+      ['under a ; part', (run) => `${run};C8`, ['WORD_AS_PART'], [[2]], ['MISSING_LETTER_SHAPES'], [[2]]],
+      ['behind an option bracket', (run) => `[color=red]${run}`, [], [TEN_LETTERS], ['MISSING_LETTER_SHAPES'], [[1]]],
+      ['with a head marker', (run) => `B291/${run}^`, [], [[1, ...TEN_LETTERS]], ['MISSING_LETTER_SHAPES'], [[1, 1]]],
+    ])('reads it %s as the word of ten letters it is, beside what Xhαllo is there', (_, at, hyphenCodes, hyphenTree, greekCodes, greekTree) => {
       const hyphen = render(at('XAnna-Karin'));
       const greek = render(at('Xhαllo'));
-      expect(hyphen.warnings).toEqual([]);
-      // α has no letter shape, which is all that is reported
-      expect(codesOf(greek)).toEqual(['MISSING_LETTER_SHAPES']);
-      expect(treeOf(hyphen)).toEqual(treeOf(greek));
-      expect(hyphen.toString().replace('XAnna-Karin', 'Xhαllo')).toBe(greek.toString());
+      expect(codesOf(hyphen)).toEqual(hyphenCodes);
+      expect(treeOf(hyphen)).toEqual(hyphenTree);
+      expect(codesOf(greek)).toEqual(greekCodes);
+      expect(treeOf(greek)).toEqual(greekTree);
+      expect(hyphen.toString()).toBe(at('!Anna-Karin!'));
+      expect(greek.toString()).toBe(at('!hαllo!'));
       expect(render(hyphen.toString()).svgCode).toBe(hyphen.svgCode);
     });
   });
@@ -187,7 +196,7 @@ describe('BlissSVGBuilder x-run characters', () => {
     ])('draws %s as one text glyph, a box for the letter with no shape yet (%s)', (input) => {
       const run = render(input);
       // nothing but the missing shape is reported: the letter is read
-      expect(run.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', input]]);
+      expect(run.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', `!${input.slice(1)}!`]]);
       expect(run.toJSON().groups[0].glyphs).toHaveLength(1);
       expect(drawnOf(run)).toEqual(drawnOf(render(`!${input.slice(1)}!`)));
       expect(run.svgCode.match(/h2v4h-2z/g)).toHaveLength(1);

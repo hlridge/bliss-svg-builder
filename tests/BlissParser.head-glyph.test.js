@@ -330,7 +330,7 @@ describe('BlissParser head-glyph marker', () => {
       const result = BlissParser.parse('Xa^');
 
       expect(result.groups[0].glyphs[0].isHeadGlyph).toBe(true);
-      expect(result.groups[0].glyphs[0].parts[0].codeName).toBe('Xa');
+      expect(result.groups[0].glyphs[0].parts[0].text).toBe('a');
     });
 
     it('detects ^ following a composite-definition glyph code (B291^)', () => {

@@ -311,7 +311,9 @@ describe('BlissSVGBuilder JSON output', () => {
       expect(glyph.isBlissGlyph).toBeUndefined();
       expect(glyph.char).toBeUndefined();
       expect(glyph.kerningRules).toBeUndefined();
-      expect(glyph.codeName).toBe('Xa');
+      // a letter has no code name: its part holds the letter
+      expect(glyph.codeName).toBeUndefined();
+      expect(glyph.parts).toEqual([{ text: 'a' }]);
     });
 
     it('drops glyph shrinksPrecedingWordSpace for punctuation glyphs', () => {

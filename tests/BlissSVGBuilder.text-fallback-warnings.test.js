@@ -2,20 +2,22 @@ import { afterAll, beforeAll, describe, it, expect } from 'vitest';
 import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
 
 /**
- * Pins that a warning about a letter or run drawn as text names it the way it
- * was written, in the X notation, never by the internal name (`XTXT_…`) the
- * parser reads it under.
+ * Pins that a warning about a letter or run drawn as text and written in the X
+ * notation names it in its text spelling (`Xλ` as `!λ!`), the one spelling a
+ * text is read and saved in, never by the internal name (`XTXT_…`).
  *
  * Covers:
  * - A position that cannot be read (MALFORMED_COORDINATES) on a letter or run
  *   drawn as text, alone, in a word, behind a character or part option, after a
  *   kerning marker, before a `;;`, and added through the mutation API.
- * - A part after such a letter that cannot be read (UNKNOWN_CODE).
+ * - What follows a head marker on such a letter and cannot be read
+ *   (MALFORMED_COORDINATES, as after any text).
  * - A misplaced head marker (MISPLACED_HEAD_MARKER), the fix the message
  *   suggests included, behind each kind of option bracket.
  * - A `;;` that is not the last part of a word holding such letters
  *   (MALFORMED_WORD_INDICATOR), with one or two of them in the word.
- * - Letters that merge into one text glyph (`Xa/Xλ`), named as the run.
+ * - Letters that merge into one text glyph (`Xa/Xλ`), named as the run
+ *   (`!aλ!`).
  * - A bare alias holding such a letter, reported where it is used.
  * - The text around such a letter quoted unchanged: an option value holding
  *   the internal name's letters, and a code that merely contains them.
@@ -36,32 +38,32 @@ import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
  */
 
 const MALFORMED_POSITIONS = [
-  ['Xλ:abc', 'Xλ:abc'],
-  ['Xhαllo:abc', 'Xhαllo:abc'],
-  ['XAnna-Karin:abc', 'XAnna-Karin:abc'],
-  ['Xpiǎ:abc', 'Xpiǎ:abc'],
-  ['Xλ:1,2,3', 'Xλ:1,2,3'],
-  ['B313/Xλ:abc', 'Xλ:abc'],
-  ['B313//Xhαllo:abc', 'Xhαllo:abc'],
-  ['[color=red]Xλ:abc', 'Xλ:abc'],
-  ['[color=red]>Xλ:abc', 'Xλ:abc'],
-  ['RK:2/Xλ:abc', 'Xλ:abc'],
-  ['Xλ:abc;;B81', 'Xλ:abc'],
+  ['Xλ:abc', '!λ!:abc'],
+  ['Xhαllo:abc', '!hαllo!:abc'],
+  ['XAnna-Karin:abc', '!Anna-Karin!:abc'],
+  ['Xpiǎ:abc', '!piǎ!:abc'],
+  ['Xλ:1,2,3', '!λ!:1,2,3'],
+  ['B313/Xλ:abc', '!λ!:abc'],
+  ['B313//Xhαllo:abc', '!hαllo!:abc'],
+  ['[color=red]Xλ:abc', '!λ!:abc'],
+  ['[color=red]>Xλ:abc', '!λ!:abc'],
+  ['RK:2/Xλ:abc', '!λ!:abc'],
+  ['Xλ:abc;;B81', '!λ!:abc'],
 ];
 
 const MISPLACED_HEAD_MARKERS = [
-  ['Xλ^;B81', 'Xλ^;B81', 'Xλ;B81^'],
-  ['Xhαllo^;B81', 'Xhαllo^;B81', 'Xhαllo;B81^'],
-  ['[color=red]Xλ^;B81', '[color=red]Xλ^;B81', '[color=red]Xλ;B81^'],
-  ['[color=red]>Xλ^;B81', '[color=red]>Xλ^;B81', '[color=red]>Xλ;B81^'],
-  ['>Xλ^;B81', '>Xλ^;B81', '>Xλ;B81^'],
+  ['Xλ^;B81', '!λ!^;B81', '!λ!;B81^'],
+  ['Xhαllo^;B81', '!hαllo!^;B81', '!hαllo!;B81^'],
+  ['[color=red]Xλ^;B81', '[color=red]!λ!^;B81', '[color=red]!λ!;B81^'],
+  ['[color=red]>Xλ^;B81', '[color=red]>!λ!^;B81', '[color=red]>!λ!;B81^'],
+  ['>Xλ^;B81', '>!λ!^;B81', '>!λ!;B81^'],
 ];
 
 const MISPLACED_WORD_INDICATORS = [
-  ['Xλ;;B81/B313', 'Xλ;;B81/B313'],
-  ['B313/Xλ;;B81/B313', 'B313/Xλ;;B81/B313'],
-  ['Xλ/B313/Xμ;;B81/B313', 'Xλ/B313/Xμ;;B81/B313'],
-  ['Xhαllo;;B81;;B86', 'Xhαllo;;B81;;B86'],
+  ['Xλ;;B81/B313', '!λ!;;B81/B313'],
+  ['B313/Xλ;;B81/B313', 'B313/!λ!;;B81/B313'],
+  ['Xλ/B313/Xμ;;B81/B313', '!λ!/B313/!μ!;;B81/B313'],
+  ['Xhαllo;;B81;;B86', '!hαllo!;;B81;;B86'],
 ];
 
 const TEXT_BASES = ['Xλ', 'Xhαllo', 'XAnna-Karin', 'Xa/Xλ', '[color=red]Xλ', '[color=red]>Xλ'];
@@ -94,22 +96,24 @@ describe('BlissSVGBuilder text-fallback warnings', () => {
       ]);
     });
 
-    it('reports the run as written when the mutation API adds it', () => {
+    it('reports the run in its text spelling when the mutation API adds it', () => {
       const builder = new BlissSVGBuilder('B313');
       builder.addGlyph('Xhαllo:abc');
-      expect(reported(builder.warnings)).toEqual([['MALFORMED_COORDINATES', 'Xhαllo:abc']]);
+      expect(reported(builder.warnings)).toEqual([['MALFORMED_COORDINATES', '!hαllo!:abc']]);
     });
   });
 
-  describe('when a part after a letter drawn as text cannot be read', () => {
-    it('reports Xλ^:abc as written, quoted in the message', () => {
+  describe('when what follows a head marker on a letter drawn as text cannot be read', () => {
+    // note: what stands after a text is read as its position, so the report is
+    // the one a text gets (`!λ!^:abc`), not an unknown code
+    it('reports Xλ^:abc as a position that cannot be read, quoted in the message', () => {
       expect(warningsOf('Xλ^:abc')).toEqual([
-        { code: 'UNKNOWN_CODE', message: 'Unknown or invalid code: "Xλ^:abc"', source: 'Xλ^:abc' },
+        { code: 'MALFORMED_COORDINATES', message: 'Invalid format: !λ!^:abc', source: '!λ!^:abc' },
       ]);
     });
 
-    it('reports the part a doubled head marker leaves on a run as the run', () => {
-      expect(reported(warningsOf('Xhαllo^^'))).toEqual([['UNKNOWN_CODE', 'Xhαllo^']]);
+    it('reports what a doubled head marker leaves on a run the same way, naming the run', () => {
+      expect(reported(warningsOf('Xhαllo^^'))).toEqual([['MALFORMED_COORDINATES', '!hαllo!^']]);
     });
   });
 
@@ -118,7 +122,7 @@ describe('BlissSVGBuilder text-fallback warnings', () => {
       const [missingShapes, ...others] = warningsOf(input);
       // the letter's missing shape is reported for itself, as the run alone
       expect([missingShapes.code, missingShapes.source])
-        .toEqual(['MISSING_LETTER_SHAPES', input.includes('hαllo') ? 'Xhαllo' : 'Xλ']);
+        .toEqual(['MISSING_LETTER_SHAPES', input.includes('hαllo') ? '!hαllo!' : '!λ!']);
       expect(others).toEqual([{
         code: 'MISPLACED_HEAD_MARKER',
         message: `Head marker (^) ignored on "${source}": it must mark the end of a character, after its indicators (e.g. "${fix}"), not the base before them.`,
@@ -145,18 +149,18 @@ describe('BlissSVGBuilder text-fallback warnings', () => {
   });
 
   describe('when single letters merge into one text glyph', () => {
-    // note: Xa/Xλ is read as the run Xaλ, one glyph, so the position written on
+    // note: Xa/Xλ is read as the run !aλ!, one glyph, so the position written on
     // its last letter is the run's and the warning names the run.
     it('names the run the letters draw', () => {
-      expect(reported(warningsOf('Xa/Xλ:abc'))).toEqual([['MALFORMED_COORDINATES', 'Xaλ:abc']]);
+      expect(reported(warningsOf('Xa/Xλ:abc'))).toEqual([['MALFORMED_COORDINATES', '!aλ!:abc']]);
     });
   });
 
   describe('when the text around a letter drawn as text holds the internal name', () => {
     it("quotes an option value's own text unchanged", () => {
       expect(reported(warningsOf('[data-note=a/XTXT_b]Xλ^;B81'))).toEqual([
-        ['MISSING_LETTER_SHAPES', 'Xλ'],
-        ['MISPLACED_HEAD_MARKER', '[data-note=a/XTXT_b]Xλ^;B81'],
+        ['MISSING_LETTER_SHAPES', '!λ!'],
+        ['MISPLACED_HEAD_MARKER', '[data-note=a/XTXT_b]!λ!^;B81'],
       ]);
     });
 

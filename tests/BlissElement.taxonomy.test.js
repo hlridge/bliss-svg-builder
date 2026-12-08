@@ -123,7 +123,8 @@ describe('BlissElement snapshot taxonomy', () => {
       expect(blissGlyph.codeName).toBe('B291');
       expect(blissGlyph.isBlissGlyph).toBe(true);
       expect(blissGlyph.isExternalGlyph).toBe(false);
-      expect(externalGlyph.codeName).toBe('Xa');
+      // a letter reports its letter and no code name
+      expect(externalGlyph.codeName).toBe('');
       expect(externalGlyph.char).toBe('a');
       expect(externalGlyph.isExternalGlyph).toBe(true);
       expect(shapeGlyph.codeName).toBe('');

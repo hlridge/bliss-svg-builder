@@ -149,8 +149,9 @@ describe('BlissSVGBuilder inline text storage', () => {
       expect(builder.glyph(1).part(1).isText).toBe(false);
     });
 
-    it('reports isText false for letters typed as codes', () => {
-      expect(new BlissSVGBuilder('XKarl').query((element) => element.isText)).toEqual([]);
+    it('reports isText for letters typed as X codes, the text they are', () => {
+      const letters = new BlissSVGBuilder('XKarl').query((element) => element.isText);
+      expect(letters.map((element) => element.char)).toEqual(['K', 'a', 'r', 'l']);
     });
 
     it('takes the width of its run\'s box and draws its letters as a filled path', () => {

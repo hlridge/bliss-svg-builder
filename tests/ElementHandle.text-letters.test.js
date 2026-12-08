@@ -255,14 +255,13 @@ describe('ElementHandle text letters', () => {
       expect(reported(builder)).toEqual(reported(written));
     });
 
-    it('keeps letters typed as X codes in the words of any word, until they are read as a text', () => {
-      // control: X letters go their own way, so the text's refusal is taken
-      // for a text alone
+    it('refuses letters typed as X codes in the same words, quoting their text spelling', () => {
+      // X letters are read as the text they spell, so the refusal is the text's
       const builder = edited('B313', (b) => b.glyph(0).addPart('Xab'));
       expect(builder.warnings).toEqual([{
         code: 'WORD_AS_PART',
-        message: '"Xab" is a word and cannot be composed with ;',
-        source: 'Xab',
+        message: 'Multi-character text "ab" is a word and cannot be composed with ;',
+        source: '!ab!',
       }]);
     });
 

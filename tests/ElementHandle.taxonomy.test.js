@@ -61,11 +61,11 @@ describe('ElementHandle taxonomy', () => {
       expect(glyph.part(0).codeName).toBe('H');
     });
 
-    it('surfaces the input code for a single-char external-glyph fallback', () => {
+    it('returns empty string for a single-char external-glyph fallback, whose letter is its char', () => {
       const b = new BlissSVGBuilder('Xα');
       const glyph = b.glyph(0);
       expect(glyph.isExternalGlyph).toBe(true);
-      expect(glyph.codeName).toBe('Xα');
+      expect(glyph.codeName).toBe('');
       expect(glyph.char).toBe('α');
     });
 

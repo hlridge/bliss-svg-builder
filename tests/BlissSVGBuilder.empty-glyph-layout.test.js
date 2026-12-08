@@ -119,8 +119,8 @@ describe('BlissSVGBuilder empty-glyph layout', () => {
       b.glyph(1).part(0).detach();
 
       // the emptied glyph contributes no segment, so the two letters become a
-      // run and re-collapse to the compact spelling (#19)
-      expect(b.toString()).toBe('XAV');
+      // run and are written as one text (#19)
+      expect(b.toString()).toBe('!AV!');
       expect(b.svgCode).toBe(new BlissSVGBuilder('XA/XV').svgCode);
     });
 
@@ -131,7 +131,7 @@ describe('BlissSVGBuilder empty-glyph layout', () => {
       const b = new BlissSVGBuilder('XA/XV/B291');
       b.glyph(1).part(0).detach();
 
-      expect(b.toString()).toBe('XA/B291');
+      expect(b.toString()).toBe('!A!/B291');
       expect(b.svgCode).toBe(new BlissSVGBuilder('XA/B291').svgCode);
     });
   });

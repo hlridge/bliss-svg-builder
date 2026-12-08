@@ -68,7 +68,7 @@ describe('BlissSVGBuilder edited character layout', () => {
       ['remove takes the shape off the first digit', 'B9;B303/B10', (b) => b.glyph(0).part(1).remove(), 'B9/B10', 1],
       ['remove takes the shape off the second digit', 'B9/B10;B303', (b) => b.glyph(1).part(1).remove(), 'B9/B10', 1],
       ['replacePart makes the second base part of a digit an indicator', 'B9;B303/B10', (b) => b.glyph(0).replacePart(1, 'B86'), 'B9;B86/B10', 1],
-      ['remove takes the shape off a letter', 'Xa;C8/Xb', (b) => b.glyph(0).part(1).remove(), 'Xab', 272 / 356],
+      ['remove takes the shape off a letter', 'Xa;C8/Xb', (b) => b.glyph(0).part(1).remove(), '!ab!', 272 / 356],
     ])('gives the spacing back after %s, and both saves reload as drawn', (_label, input, edit, saved, gap) => {
       // pins the character carrying its base code's spacing while a second
       // base part turns it off, so the layout can turn it on again; dropped
@@ -99,7 +99,7 @@ describe('BlissSVGBuilder edited character layout', () => {
     it.each([
       ['the first digit', 'B9:0,0/B10', (b) => b.glyph(0).insertPart(0, 'B86'), 'B86;B9:0,0/B10'],
       ['the second digit', 'B9/B10:0,0', (b) => b.glyph(1).insertPart(0, 'B86'), 'B9/B86;B10:0,0'],
-      ['the first letter', 'Xa:0,0/Xb', (b) => b.glyph(0).insertPart(0, 'B86'), 'B86;Xa:0,0/Xb'],
+      ['the first letter', 'Xa:0,0/Xb', (b) => b.glyph(0).insertPart(0, 'B86'), 'B86;!a!:0,0/!b!'],
     ])('spaces %s as a Bliss character, as its written form is spaced, and both saves reload as drawn', (_label, input, edit, saved) => {
       // control: written first, the indicator is drawn where it stands, an
       // ordinary part of a character composed on the fly, on the API route as
@@ -125,14 +125,14 @@ describe('BlissSVGBuilder edited character layout', () => {
     it.each([
       ['replacePart puts a Bliss character where a digit led', 'B9/B10', (b) => b.glyph(0).replacePart(0, 'B303'), 'B303/B10', 2],
       ['replacePart puts a digit where a Bliss character led', 'B303/B10', (b) => b.glyph(0).replacePart(0, 'B9'), 'B9/B10', 1],
-      ['replacePart puts a Bliss character where a letter led', 'Xa/Xb', (b) => b.glyph(0).replacePart(0, 'B313'), 'B313/Xb', 2],
-      ['replacePart puts a letter where a Bliss character led', 'B313/Xb', (b) => b.glyph(0).replacePart(0, 'Xa'), 'Xab', 272 / 356],
-      ['replace on the part puts a Bliss character where a letter led', 'Xa/Xb', (b) => b.glyph(0).part(0).replace('B313'), 'B313/Xb', 2],
-      ['replace on the part puts a letter where a Bliss character led', 'B313/Xb', (b) => b.glyph(0).part(0).replace('Xa'), 'Xab', 272 / 356],
-      ['insertPart puts a letter before an indicator', 'B86/Xb', (b) => b.glyph(0).insertPart(0, 'Xa'), 'Xa;B86/Xb', 272 / 356],
-      ['removePart takes a shape from before a letter', 'C8;Xa/Xb', (b) => b.glyph(0).removePart(0), 'Xab', 272 / 356],
-      ['remove takes a shape from before a letter', 'C8;Xa/Xb', (b) => b.glyph(0).part(0).remove(), 'Xab', 272 / 356],
-      ['detach takes a shape from before a letter', 'C8;Xa/Xb', (b) => b.glyph(0).part(0).detach(), 'Xab', 272 / 356],
+      ['replacePart puts a Bliss character where a letter led', 'Xa/Xb', (b) => b.glyph(0).replacePart(0, 'B313'), 'B313/!b!', 2],
+      ['replacePart puts a letter where a Bliss character led', 'B313/Xb', (b) => b.glyph(0).replacePart(0, 'Xa'), '!ab!', 272 / 356],
+      ['replace on the part puts a Bliss character where a letter led', 'Xa/Xb', (b) => b.glyph(0).part(0).replace('B313'), 'B313/!b!', 2],
+      ['replace on the part puts a letter where a Bliss character led', 'B313/Xb', (b) => b.glyph(0).part(0).replace('Xa'), '!ab!', 272 / 356],
+      ['insertPart puts a letter before an indicator', 'B86/Xb', (b) => b.glyph(0).insertPart(0, 'Xa'), '!a!;B86/!b!', 272 / 356],
+      ['removePart takes a shape from before a letter', 'C8;Xa/Xb', (b) => b.glyph(0).removePart(0), '!ab!', 272 / 356],
+      ['remove takes a shape from before a letter', 'C8;Xa/Xb', (b) => b.glyph(0).part(0).remove(), '!ab!', 272 / 356],
+      ['detach takes a shape from before a letter', 'C8;Xa/Xb', (b) => b.glyph(0).part(0).detach(), '!ab!', 272 / 356],
       ['removePart takes a shape from before a digit', 'B303;B9/B10', (b) => b.glyph(0).removePart(0), 'B9/B10', 1],
     ])('spaces the character by the part that leads it after %s, and both saves reload as drawn', (_label, input, edit, saved, gap) => {
       // regression: the spacing data stayed as the character was first read,
@@ -157,14 +157,14 @@ describe('BlissSVGBuilder edited character layout', () => {
       builder.glyph(1).part(0).detach();
       expect([builder.glyph(1).char, builder.glyph(1).isExternalGlyph]).toEqual(['', false]);
       builder.glyph(1).addPart('B313');
-      expect(builder.toString()).toBe('XT/B313/XV');
+      expect(builder.toString()).toBe('!T!/B313/!V!');
       expect(builder.svgCode).toBe(new BlissSVGBuilder('XT/B313/XV').svgCode);
     });
 
     it('spaces a letter that addPart puts first in an empty builder as the letter', () => {
       const builder = new BlissSVGBuilder('');
       builder.addPart('Xa').addGlyph('Xb');
-      expect(builder.toString()).toBe('Xab');
+      expect(builder.toString()).toBe('!ab!');
       expect(builder.svgCode).toBe(new BlissSVGBuilder('Xab').svgCode);
     });
 
