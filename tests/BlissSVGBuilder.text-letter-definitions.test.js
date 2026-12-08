@@ -292,6 +292,16 @@ describe('BlissSVGBuilder text letter definitions', () => {
       expect(firstGap(build('TLDKERNED/!T!'))).toBeCloseTo(272 / 356, 10);
       expect(firstGap(build('!AT!'))).toBeLessThan(272 / 356);
     });
+
+    // regression guard, red until the save writes the gap: the default save
+    // spells the glyph out as its letter, and the letter's own table then
+    // kerns the pair on reload. Backlog: "The default save of a typed glyph
+    // with kerningRules of its own reloads without them".
+    it('reloads its default save to the same picture', () => {
+      const builder = build('TLDKERNED/!V!');
+      expect(new BlissSVGBuilder(builder.toString()).svgCode).toBe(builder.svgCode);
+      expect(new BlissSVGBuilder(builder.toJSON()).svgCode).toBe(builder.svgCode);
+    });
   });
 
   describe('when define() is handed a typed definition that writes a text', () => {
