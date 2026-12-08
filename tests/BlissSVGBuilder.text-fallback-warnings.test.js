@@ -130,10 +130,10 @@ describe('BlissSVGBuilder text-fallback warnings', () => {
       }]);
     });
 
-    it('reports a bare alias holding one with the code string as defined', () => {
+    it('reports a bare alias holding one with the code string as it is stored, in the text spelling', () => {
       expect(reported(warningsOf('B313/TEXT_HEAD_LATE'))).toEqual([
-        ['MISSING_LETTER_SHAPES', 'Xλ'],
-        ['MISPLACED_HEAD_MARKER', 'Xλ^;B81'],
+        ['MISSING_LETTER_SHAPES', '!λ!'],
+        ['MISPLACED_HEAD_MARKER', '!λ!^;B81'],
       ]);
     });
   });

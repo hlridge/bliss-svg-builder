@@ -18,8 +18,9 @@ import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
  * - Typed glyphs and shapes, a definition one deeper, a bare alias of several
  *   codes named as a part, a composition object written by hand, and merge()
  *   expanding a definition made after the builder it merges.
- * - A run of outlined letters in a later part (`Xab`, `XTXT_ab`): a word,
- *   reported as the string reports it rather than drawn as text.
+ * - A run of outlined letters in a later part: written as `Xab` the
+ *   definition is refused, since the run is a word; under the routing key
+ *   (`XTXT_ab`) it is reported as the string reports it, not drawn as text.
  * - Controls that reloaded as drawn already: a letter, a text letter, a
  *   routing key, a part bracket placing its part.
  *
@@ -52,7 +53,6 @@ const DEFINITIONS = {
   RS_EMPTY_FIRST: { type: 'glyph', codeString: ';[color=red]B86', isIndicator: true },
   RS_ALIAS_EMPTY_FIRST: { codeString: ';[color=red]B86' },
   RS_ALIAS_RED: { codeString: 'B291;[color=red]B313' },
-  RS_RUN: { type: 'glyph', codeString: 'B291;Xab' },
   RS_KEY_RUN: { type: 'glyph', codeString: 'B291;XTXT_ab' },
   RS_LETTER: { type: 'glyph', codeString: 'B291;Xa' },
   RS_TEXT_LETTER: { type: 'glyph', codeString: 'B291;Xλ' },
@@ -158,8 +158,17 @@ describe('BlissSVGBuilder code string slot rules', () => {
     // that a composition object's codes are read before its definitions are
     // expanded; read after, the run became a text glyph that drew
     // (killed mutant, C30 Task 3b)
+    it('refuses a glyph of B291;Xab where it is defined, naming the run', () => {
+      const { defined, errors } = BlissSVGBuilder.define({ RS_RUN: { type: 'glyph', codeString: 'B291;Xab' } });
+      expect(defined).toEqual([]);
+      expect(errors).toEqual([
+        '"RS_RUN": define("RS_RUN"): a glyph definition cannot be a multi-character word ("!ab!" is one character for each of its letters). Define a word as a bare alias (omit type:"glyph").',
+      ]);
+      expect(reportsOf(new BlissSVGBuilder('B313;RS_RUN'))).toEqual([['UNKNOWN_CODE', 'RS_RUN']]);
+    });
+
     it.each([
-      'RS_RUN', 'B313;RS_RUN', 'RS_KEY_RUN', 'B313;RS_KEY_RUN',
+      'RS_KEY_RUN', 'B313;RS_KEY_RUN',
     ])('reloads %s from its preserve JSON reporting the word, not drawing it as text', (input) => {
       const written = new BlissSVGBuilder(input);
       const reloaded = fromPreserveJson(input);

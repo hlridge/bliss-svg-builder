@@ -17,7 +17,8 @@ import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
  * - A hyphenated run in the places it used to be one glyph (a `;;` list, a
  *   `;` part slot, under a part, behind a bracket, with a head marker): read
  *   there as the word of letters it is, refused where only one character can
- *   stand, beside what `Xhαllo` does there. Inside a definition, as written.
+ *   stand, beside what `Xhαllo` does there. Inside a definition: a word
+ *   alias draws as the written word, and a typed glyph or shape is refused.
  * - define()'s namespace guard on a name with a hyphen: refused where the
  *   written name is a run (`XAB-C`), accepted where it is not (`XRAY-1`), and
  *   the guard's anchors (`MAXWELL`).
@@ -145,13 +146,13 @@ describe('BlissSVGBuilder x-run characters', () => {
       }
     });
 
-    it('accepts it as the one character of a glyph definition', () => {
+    it('refuses it as a glyph definition: the run is a word of ten letters, and a glyph is one character', () => {
       const result = BlissSVGBuilder.define({ HYPHENRUNGLYPH: { type: 'glyph', codeString: 'XAnna-Karin' } });
       try {
-        expect(result.errors).toEqual([]);
-        const glyph = render('HYPHENRUNGLYPH');
-        expect(glyph.warnings).toEqual([]);
-        expect(glyph.svgCode).toBe(render('XAnna-Karin').svgCode);
+        expect(result.defined).toEqual([]);
+        expect(result.errors).toHaveLength(1);
+        expect(result.errors[0]).toContain('a glyph definition cannot be a multi-character word ("!Anna-Karin!" is one character for each of its letters)');
+        expect(codesOf(render('HYPHENRUNGLYPH'))).toEqual(['UNKNOWN_CODE']);
       } finally {
         BlissSVGBuilder.removeDefinition('HYPHENRUNGLYPH');
       }
@@ -160,7 +161,7 @@ describe('BlissSVGBuilder x-run characters', () => {
     it('refuses it in a shape definition, as it refuses Xhαllo: a shape draws no letters', () => {
       const result = BlissSVGBuilder.define({ HYPHENRUNSHAPE: { type: 'shape', codeString: 'XAnna-Karin' } });
       expect(result.defined).toEqual([]);
-      expect(result.errors[0]).toContain('cannot reference externalGlyph "XAnna-Karin"');
+      expect(result.errors[0]).toContain('cannot reference externalGlyph "!Anna-Karin!"');
     });
   });
 

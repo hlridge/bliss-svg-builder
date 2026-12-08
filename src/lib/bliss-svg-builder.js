@@ -6,7 +6,7 @@
 
 import { blissElementDefinitions, builtInCodes, isSpaceGlyph, protectedCodes } from "./bliss-element-definitions.js";
 import { BlissElement } from "./bliss-element.js";
-import { BlissParser, withContentSetAside, COORD_SUFFIX_PATTERN, X_RUN_BODY, MAX_INPUT_LENGTH, classifyXCode, giveLetterData, layoutDefinitionOf, processXCodes, slotCodeOf, extractPositionFromOptions, normalizePositionFields, pullsInWordSpace, refuseTextAsWord, resolveKerning, kerningOptionEntries, textIsWordInPart, withoutFirstLetterOptions, withoutInputWhitespace } from "./bliss-parser.js";
+import { BlissParser, withContentSetAside, COORD_SUFFIX_PATTERN, MAX_INPUT_LENGTH, classifyXCode, giveLetterData, layoutDefinitionOf, processXCodes, slotCodeOf, extractPositionFromOptions, normalizePositionFields, pullsInWordSpace, refuseTextAsWord, resolveKerning, kerningOptionEntries, textIsWordInPart, withoutFirstLetterOptions, withoutInputWhitespace } from "./bliss-parser.js";
 import { TEXT_STAND_IN, characterCountOfText, closesWithCaption, fitsShortForm, judgedCodeString, textsOf, withoutReservedMarks } from "./bliss-text-scanner.js";
 import { TEXT_PART_CODE, writtenNumber, TEXT_EM_SIZE, LINE_BREAK_PATTERN, CAPTION_OPTION_KEYS, CAPTION_DEFAULT_SIZE, BOOLEAN_OPTION_KEYS, INTERNAL_OPTIONS, KERNING_OPTION_KEYS, PUBLICATION_MAP, KNOWN_OPTION_KEYS, GLOBAL_ONLY_OPTION_KEYS, TRANSIENT_REFUSED_OPTION_KEYS, transientRefusalMessage, isDocumentDefiningAttribute, isLibraryOwnedRootAttribute, isImageAttribute, ANCHOR_ATTRIBUTE_NAMES, BAND_HEIGHT, DEFAULT_STROKE_WIDTH, admitOptions, canonicalOptionKey, optionNameIsAlreadyRefused, layerKeyNameRefusal, reservedAttributeMessage, unsafeAttributeNameMessage, programmaticOptionKey, deleteOptionByName, removeElementOption, optionsWithFirstCaption, GEOMETRY_OPTION_KEYS, SIZE_OPTION_KEYS, COMPUTED_GEOMETRY_INPUTS, ELEMENT_CLASSES, BACKGROUND_AREA_ELEMENTS, CURATED_ATTRIBUTE_SOURCES, CONTAINER_SHADOWED_ATTRIBUTES, targetOfClass, judgeNumericOptionValue, judgeTextOptionValue, judgeKeywordOptionValue, bareElementKeyRefusal, KEYWORD_OPTION_VALUES, textOfValue, escapeHtml, isSafeAttributeName, camelToKebab, isNamedOptionKey, INTERNAL_ONLY_SPELLINGS, isLayerAttributeKey, isElementLayerKey, parseLayerAttributeKey, generateKey, LIB_VERSION, WARNING_CODES, serializeOptionValue, peelCharacterBrackets, WRITTEN_COORDINATE_PATTERN, writtenWidth } from "./bliss-constants.js";
 import { ElementHandle, assertCodeArg, assertKeyArgs, assertOptsArg } from "./element-handle.js";
@@ -15,7 +15,7 @@ import { resolveHeadIndex, headScanCode } from "./bliss-head-glyph-exclusions.js
 import { translateFilters, filterReach, numberFilters, fillFilterIds } from "./bliss-filters.js";
 import { builtInLettersOf, guardedTextDrawer, layoutTextRun, lettersOf, textRunPaths, textRunDeviceText, withoutEndSpaces, CAPTION_LETTER_SPACE } from "./bliss-text-run.js";
 import { deviceRunMeasurer } from "./bliss-text-measure.js";
-import { textOfXCode } from "./bliss-x-spelling.js";
+import { textOfXCode, textSpellingOf } from "./bliss-x-spelling.js";
 import { placeCaptions } from "./bliss-caption-layout.js";
 
 // Pre-parsed error placeholder (REFSQUARE + question mark). Parsed once at module
@@ -3879,7 +3879,7 @@ class BlissSVGBuilder {
     // rule every element is named by, which reads a key in the options as its
     // text, over the one beside it, and refuses it written bare.
     const [own] = reading.parts;
-    const contents = own.parts ?? [{ codeName: own.codeName }];
+    const contents = own.parts ?? [own.text === undefined ? { codeName: own.codeName } : { text: own.text }];
     const named = BlissSVGBuilder.#isPartNamed(parts[0], code);
     if (!named && !BlissSVGBuilder.#startsWithParts(parts, contents)) return;
     if (!named) {
@@ -5111,13 +5111,14 @@ class BlissSVGBuilder {
   }
 
 
-  // The external-character namespace: X followed by a run body as the parser
-  // reads one (letters, a hyphen allowed between two of them). Built from the
-  // parser's own grammar so the two cannot drift: written input of this shape
-  // is always read as external text, never as a definition name, so such a
-  // definition would be unreachable and define() refuses the name. A name that
-  // leaves the grammar (XRAY1, XRAY-1) reaches its definition.
-  static #X_NAMESPACE_PATTERN = new RegExp(`^X${X_RUN_BODY}$`);
+  // A definition's code string as it is judged and stored: every X run written
+  // as the inline text that means the same, by the reader a written string
+  // goes through, so a definition is the same whichever spelling wrote it and
+  // no reader of a stored code string meets an X run. Then read as an input
+  // string is, without the whitespace outside its brackets and text blocks.
+  static #readCodeString(written) {
+    return withoutInputWhitespace(textSpellingOf(written));
+  }
 
   // A multi-letter external-letter run is a word WITHOUT a `/` in it: XOH is
   // shorthand for XO/XH. Asking the parser's own expansion keeps a typed
@@ -5160,7 +5161,11 @@ class BlissSVGBuilder {
       const hex = invisible[0].codePointAt(0).toString(16).toUpperCase().padStart(4, '0');
       throw new Error(`Definition code contains an invisible character (U+${hex}). Use visible characters only.`);
     }
-    if (BlissSVGBuilder.#X_NAMESPACE_PATTERN.test(code)) {
+    // A name an X run is written by (X and letters, a hyphen allowed between
+    // two of them) is read as the text of those letters wherever it is
+    // written, never as a name, so a definition under it could not be reached.
+    // A name that leaves that grammar (XRAY1, XRAY-1) reaches its definition.
+    if (textOfXCode(code) !== null) {
       throw new Error(`"${code}" collides with the external-character namespace (X followed by letters): the parser reads such tokens as external text, so this definition would be unreachable. Choose a name that is not X followed by letters.`);
     }
     if (BlissSVGBuilder.#RESERVED_SYNTAX_NAMES.has(code)) {
@@ -6130,11 +6135,18 @@ class BlissSVGBuilder {
   // at 0, because only the layout knows whether it is inert, and a kept name is
   // the one direction that can move ink. Nested parts are not compared, since
   // a part's own name writes them back on every save whatever this answers.
+  //
+  // A part that holds a text draws that text and has no code to follow: the
+  // name it is written by leads to no definition a code names, so two such
+  // parts are the same where their texts are.
   static #startsWithParts(parts, named) {
     if (parts.length < named.length) return false;
     return named.every((part, i) => {
       const candidate = parts[i];
-      return BlissSVGBuilder.#drawnCode(candidate.codeName) === BlissSVGBuilder.#drawnCode(part.codeName)
+      const sameDrawn = candidate.text !== undefined || part.text !== undefined
+        ? candidate.text === part.text
+        : BlissSVGBuilder.#drawnCode(candidate.codeName) === BlissSVGBuilder.#drawnCode(part.codeName);
+      return sameDrawn
         && candidate.x === part.x && candidate.y === part.y
         && BlissSVGBuilder.#optionsKey(candidate.options) === BlissSVGBuilder.#optionsKey(part.options);
     });
@@ -6950,7 +6962,7 @@ class BlissSVGBuilder {
         // as given: a copy ran the caller's accessors on an object their class
         // never made, so one reading a private field threw.
         const written = definition?.codeString;
-        const codeString = typeof written === 'string' ? withoutInputWhitespace(written) : written;
+        const codeString = typeof written === 'string' ? BlissSVGBuilder.#readCodeString(written) : written;
         const type = definition?.type;
 
         if (type && type !== 'glyph' && type !== 'shape' && type !== 'externalGlyph') {
@@ -7140,7 +7152,7 @@ class BlissSVGBuilder {
     // itself read as given. Every later use of the patch's code string reads
     // this one, and so does the definition it is stored on.
     let newCodeString = typeof changes.codeString === 'string'
-      ? withoutInputWhitespace(changes.codeString) : changes.codeString;
+      ? BlissSVGBuilder.#readCodeString(changes.codeString) : changes.codeString;
 
     const def = blissElementDefinitions[code];
 
@@ -7190,6 +7202,14 @@ class BlissSVGBuilder {
       if (judged.includes(';;')) {
         throw new Error(`patchDefinition("${code}"): a definition cannot contain a word-level indicator (";;"); apply a word indicator at the use site (WORD;;INDICATOR).`);
       }
+      const allowedRefTypes = type === 'glyph' ? ['glyph', 'shape', 'externalGlyph']
+        : type === 'shape' ? ['shape']
+        : ['glyph', 'shape', 'bare', 'externalGlyph'];
+      // A shape's references are judged before it is judged as a word, as
+      // define() judges one: a shape draws no letter, so a text in it is
+      // refused for its letters however many it holds.
+      const refError = BlissSVGBuilder.#validateReferences(code, newCodeString, allowedRefTypes);
+      if (type === 'shape' && refError) throw new Error(`patchDefinition(${refError})`);
       if ((type === 'glyph' || type === 'shape') && (judged.includes('/') || BlissSVGBuilder.#typedWordTextOf(newCodeString))) {
         throw new Error(`patchDefinition("${code}"): a ${type} definition cannot be a multi-character word (${BlissSVGBuilder.#wordReasonOf(newCodeString)}). Define a word as a bare alias (omit type:"${type}").`);
       }
@@ -7198,10 +7218,6 @@ class BlissSVGBuilder {
       if (patchRunWord) {
         throw new Error(`patchDefinition("${code}"): a ${type} definition cannot be a multi-character word ("${newCodeString}" is shorthand for "${patchRunWord}"). Define a word as a bare alias (omit type:"${type}").`);
       }
-      const allowedRefTypes = type === 'glyph' ? ['glyph', 'shape', 'externalGlyph']
-        : type === 'shape' ? ['shape']
-        : ['glyph', 'shape', 'bare', 'externalGlyph'];
-      const refError = BlissSVGBuilder.#validateReferences(code, newCodeString, allowedRefTypes);
       if (refError) throw new Error(`patchDefinition(${refError})`);
       if (BlissSVGBuilder.#hasCircularReference(code, newCodeString)) {
         throw new Error(`patchDefinition("${code}"): circular reference detected`);

@@ -462,9 +462,9 @@ describe('BlissParser X-codes', () => {
     beforeAll(() => BlissSVGBuilder.define(RUN_DEFS));
     afterAll(() => Object.keys(RUN_DEFS).forEach(k => BlissSVGBuilder.removeDefinition(k)));
 
-    it('expands the run into per-character X-codes', () => {
+    it('expands the run into one letter glyph a character', () => {
       const builder = new BlissSVGBuilder('DEFXRUNWORD');
-      expect(glyphCodesByWord(builder)).toEqual([['B216', 'XO', 'XH']]);
+      expect(glyphCodesByWord(builder)).toEqual([['B216', 'O', 'H']]);
       expect(builder.warnings).toEqual([]);
     });
 
@@ -475,7 +475,7 @@ describe('BlissParser X-codes', () => {
 
     it('expands a run reached through a nested definition', () => {
       const builder = new BlissSVGBuilder('DEFXRUNNESTED');
-      expect(glyphCodesByWord(builder)).toEqual([['B216', 'XO', 'XH', 'B291']]);
+      expect(glyphCodesByWord(builder)).toEqual([['B216', 'O', 'H', 'B291']]);
       expect(builder.warnings).toEqual([]);
     });
 
@@ -521,8 +521,8 @@ describe('BlissParser X-codes', () => {
       // a definition keeps `//` raw, so unlike the top level the expansion pass
       // sees the ';//' sequence; the ';' there composes nothing
       const builder = new BlissSVGBuilder('DEFXSEMIBREAK');
-      expect(glyphCodesByWord(builder)[0]).toEqual(['Xa', 'Xb']);
-      expect(builder.toString()).toBe('Xab//B291');
+      expect(glyphCodesByWord(builder)[0]).toEqual(['a', 'b']);
+      expect(builder.toString()).toBe('!ab!//B291');
       expect(builder.warnings).toEqual([]);
     });
 
@@ -530,8 +530,8 @@ describe('BlissParser X-codes', () => {
       // Greek lambda has no outline, so the whole run falls back to one XTXT_
       // glyph. Without expansion on this path the lambda was UNKNOWN_CODE.
       const builder = new BlissSVGBuilder('DEFXRUNMIXED');
-      expect(builder.toString()).toBe('Xaλ');
-      expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', 'Xaλ']]);
+      expect(builder.toString()).toBe('!aλ!');
+      expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', '!aλ!']]);
     });
   });
 

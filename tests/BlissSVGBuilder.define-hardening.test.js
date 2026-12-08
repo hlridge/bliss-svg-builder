@@ -345,23 +345,25 @@ describe('BlissSVGBuilder define hardening', () => {
   // codeString containing `/`, but a multi-letter external-letter run is a word
   // WITHOUT a `/`: `XOH` is shorthand for `XO/XH`. Such a definition used to
   // register as one character and then expand to two glyphs at use, dropping
-  // its glyph identity. The guard cannot be a plain string test, since a run
-  // holding a letter with no built-in outline is one text glyph and stays legal.
+  // its glyph identity. A run is stored as the inline text it means, and a
+  // text of several letters is a word whichever letters it holds: one with no
+  // built-in outline was one text glyph and legal, and is a word of its
+  // letters now.
   describe('when a typed definition codeString is a multi-letter external-letter run', () => {
     it('rejects a glyph definition whose codeString expands to a letter sequence', () => {
       const code = trackCode('XRUNGLYPH1');
       const result = BlissSVGBuilder.define({ [code]: { type: 'glyph', codeString: 'XOH' } });
       expect(result.defined).toEqual([]);
       expect(result.errors[0]).toContain('multi-character word');
-      expect(result.errors[0]).toContain('XO/XH');
+      expect(result.errors[0]).toContain('"!OH!" is one character for each of its letters');
       expect(BlissSVGBuilder.isDefined(code)).toBe(false);
     });
 
-    it('rejects a shape definition whose codeString expands to a letter sequence', () => {
+    it('rejects a shape definition whose codeString is a letter sequence, for the letters it writes', () => {
       const code = trackCode('XRUNSHAPE1');
       const result = BlissSVGBuilder.define({ [code]: { type: 'shape', codeString: 'XOH' } });
       expect(result.defined).toEqual([]);
-      expect(result.errors[0]).toContain('multi-character word');
+      expect(result.errors[0]).toContain('cannot reference externalGlyph "!OH!"');
       expect(BlissSVGBuilder.isDefined(code)).toBe(false);
     });
 
@@ -373,12 +375,14 @@ describe('BlissSVGBuilder define hardening', () => {
       expect(BlissSVGBuilder.getDefinition(code).codeString).toBe('B291');
     });
 
-    it('keeps accepting a run that collapses to a single text-fallback glyph', () => {
-      // Greek lambda has no built-in outline, so Xaλ is ONE text glyph, not a
-      // word; rejecting it would over-apply the guard
+    it('rejects a run holding a letter with no built-in outline, a word of its letters as any run is', () => {
+      // Greek lambda has no built-in outline; Xaλ was ONE text glyph and
+      // accepted, and is two letters now
       const code = trackCode('XRUNTEXT1');
       const result = BlissSVGBuilder.define({ [code]: { type: 'glyph', codeString: 'Xaλ' } });
-      expect(result.defined).toEqual([code]);
+      expect(result.defined).toEqual([]);
+      expect(result.errors[0]).toContain('a glyph definition cannot be a multi-character word ("!aλ!" is one character for each of its letters)');
+      expect(BlissSVGBuilder.isDefined(code)).toBe(false);
     });
 
     it('rejects a glyph definition whose run carries a ;-part', () => {
@@ -391,11 +395,14 @@ describe('BlissSVGBuilder define hardening', () => {
       expect(BlissSVGBuilder.isDefined(code)).toBe(false);
     });
 
-    it('keeps accepting a one-glyph run that carries a ;-part', () => {
-      // Xaλ is one text glyph, so composing a part onto it is a single character
+    it('rejects a run holding a letter with no built-in outline that carries a ;-part', () => {
+      // Xaλ was one text glyph, so a part composed onto it made one character;
+      // it is two letters now, and a word takes no part
       const code = trackCode('XRUNPART2');
       const result = BlissSVGBuilder.define({ [code]: { type: 'glyph', codeString: 'Xaλ;C8' } });
-      expect(result.defined).toEqual([code]);
+      expect(result.defined).toEqual([]);
+      expect(result.errors[0]).toContain('a glyph definition cannot be a multi-character word ("!aλ!" is one character for each of its letters)');
+      expect(BlissSVGBuilder.isDefined(code)).toBe(false);
     });
 
     it('keeps accepting a bare alias whose codeString is a letter sequence', () => {

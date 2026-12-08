@@ -179,16 +179,18 @@ describe('BlissSVGBuilder custom shapes', () => {
 
   describe('when a shape holds other spellings of letters', () => {
     // note: an `X` code with no outline is a letter drawn as text; it was
-    // accepted because the reference check skipped codes it did not know
+    // accepted because the reference check skipped codes it did not know.
+    // An X run is stored as the inline text it means, so the refusal names
+    // the text.
     const LETTER_SPELLINGS = [
-      ['Xλ', 'Xλ'],
-      ['Xaλ', 'Xaλ'],
+      ['Xλ', '!λ!'],
+      ['Xaλ', '!aλ!'],
       ['XTXT_λ', 'XTXT_λ'],
       ['XTXT_aλ', 'XTXT_aλ'],
-      ['[color=red]Xλ', 'Xλ'],
-      ['HL8;Xλ:2,0', 'Xλ'],
+      ['[color=red]Xλ', '!λ!'],
+      ['HL8;Xλ:2,0', '!λ!'],
       ['HL8;XTXT_λ:2,0', 'XTXT_λ'],
-      ['Xλ^', 'Xλ'],
+      ['Xλ^', '!λ!'],
     ];
 
     it.each(LETTER_SPELLINGS)('define() refuses %s as it refuses Xa, naming %s', (codeString, letter) => {
@@ -206,8 +208,15 @@ describe('BlissSVGBuilder custom shapes', () => {
       expect(new BlissSVGBuilder('PATCHED_SHAPE').svgCode).toBe(before);
     });
 
-    it.each(['Xab', 'XTXT_ab'])('refuses %s, a run of outlined letters, as a word', (codeString) => {
-      const result = BlissSVGBuilder.define({ [track('LETTER_SHAPE')]: { type: 'shape', codeString } });
+    it('refuses Xab, a run of outlined letters, for the letters it writes, naming the text', () => {
+      const result = BlissSVGBuilder.define({ [track('LETTER_SHAPE')]: { type: 'shape', codeString: 'Xab' } });
+      expect(result.defined).toEqual([]);
+      expect(result.errors).toHaveLength(1);
+      expect(result.errors[0]).toContain('cannot reference externalGlyph "!ab!"');
+    });
+
+    it('refuses XTXT_ab, a run of outlined letters, as a word', () => {
+      const result = BlissSVGBuilder.define({ [track('LETTER_SHAPE')]: { type: 'shape', codeString: 'XTXT_ab' } });
       expect(result.defined).toEqual([]);
       expect(result.errors).toHaveLength(1);
       expect(result.errors[0]).toContain('a shape definition cannot be a multi-character word');

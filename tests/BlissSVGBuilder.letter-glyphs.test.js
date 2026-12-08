@@ -156,10 +156,10 @@ describe('BlissSVGBuilder letter glyphs', () => {
     });
 
     it.each([
-      ['LG_A', 'Xa'],
-      ['LG_A/Xb', 'Xab'],
-      ['XA/LG_CAP_V', 'XAV'],
-      ['LG_A;B86/Xb', 'Xa;B86/Xb'],
+      ['LG_A', '!a!'],
+      ['LG_A/Xb', '!ab!'],
+      ['XA/LG_CAP_V', '!AV!'],
+      ['LG_A;B86/Xb', '!a!;B86/!b!'],
     ])('saves %s as the letters, %s', (input, saved) => {
       expect(new BlissSVGBuilder(input).toString()).toBe(saved);
     });
@@ -167,20 +167,20 @@ describe('BlissSVGBuilder letter glyphs', () => {
 
   describe('when a glyph names a custom external glyph', () => {
     it.each([
-      ['LG_MY_LETTER', 'MY_LETTER'],
-      ['LG_MY_LETTER/Xb', 'MY_LETTER/Xb'],
-      ['B291/LG_MY_LETTER', 'B291/MY_LETTER'],
-    ])('draws %s as %s', (input, twin) => {
+      ['LG_MY_LETTER', 'MY_LETTER', 'MY_LETTER'],
+      ['LG_MY_LETTER/Xb', 'MY_LETTER/Xb', 'MY_LETTER/!b!'],
+      ['B291/LG_MY_LETTER', 'B291/MY_LETTER', 'B291/MY_LETTER'],
+    ])('draws %s as %s, saved %s', (input, twin, saved) => {
       expect(svgOf(input)).toBe(svgOf(twin));
-      expect(new BlissSVGBuilder(input).toString()).toBe(twin);
+      expect(new BlissSVGBuilder(input).toString()).toBe(saved);
       expect(reloadsOf(input)).toEqual(EVERY_SAVE);
     });
   });
 
   describe('when a glyph of one letter is flagged as a compound indicator', () => {
     it.each([
-      ['B291;LG_IND_A', 'B291;Xa:2.782303370786517'],
-      ['B291;;LG_IND_A', 'B291;Xa:2.782303370786517'],
+      ['B291;LG_IND_A', 'B291;!a!:2.782303370786517'],
+      ['B291;;LG_IND_A', 'B291;!a!:2.782303370786517'],
     ])('centres it as one indicator: %s draws and saves as %s', (input, saved) => {
       const builder = new BlissSVGBuilder(input);
       expect(builder.warnings).toEqual([]);

@@ -7,9 +7,11 @@ import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
  * its place, on every route a code can be used by.
  *
  * Covers:
- * - Glyphs of `Xλ`, `Xaλ` (one text glyph) and `[color=red]Xλ`: alone,
- *   beside a Bliss character, under an indicator or a coordinate, in a word
- *   with `;;`, after a space, as a part, and named by another glyph.
+ * - Glyphs of `Xλ` and `[color=red]Xλ`: alone, beside a Bliss character,
+ *   under an indicator or a coordinate, in a word with `;;`, after a space,
+ *   as a part, and named by another glyph.
+ * - A glyph of `Xaλ`, refused: a run of two letters is a word, and a glyph
+ *   is one character.
  * - Decorated beside an outlined letter: spaced as the letter is, not as a
  *   Bliss character.
  * - The API routes (addGlyph, insertGlyph, addPart, replaceGlyph,
@@ -28,7 +30,6 @@ import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
 
 const FIXTURES = {
   TL_LAMBDA: { type: 'glyph', codeString: 'Xλ' },
-  TL_A_LAMBDA: { type: 'glyph', codeString: 'Xaλ' },
   TL_RED_LAMBDA: { type: 'glyph', codeString: '[color=red]Xλ' },
   TL_KEYED: { type: 'glyph', codeString: 'XTXT_λ' },
   TL_NAMED: { type: 'glyph', codeString: 'TL_LAMBDA' },
@@ -66,7 +67,6 @@ describe('BlissSVGBuilder text-letter glyphs', () => {
   describe('when a glyph of a letter drawn as text is used where the letter is', () => {
     it.each([
       ['TL_LAMBDA', 'Xλ'],
-      ['TL_A_LAMBDA', 'Xaλ'],
       ['TL_RED_LAMBDA', '[color=red]>Xλ'],
       ['TL_KEYED', 'Xλ'],
       ['TL_NAMED', 'Xλ'],
@@ -78,7 +78,6 @@ describe('BlissSVGBuilder text-letter glyphs', () => {
       ['TL_LAMBDA;;B81', 'Xλ;;B81'],
       ['B291/TL_LAMBDA;;B81', 'B291/Xλ;;B81'],
       ['B291//TL_LAMBDA', 'B291//Xλ'],
-      ['B313/TL_A_LAMBDA/B313', 'B313/Xaλ/B313'],
       ['B291;TL_LAMBDA', 'B291;Xλ'],
       ['TL_ON_SQUARE', 'B291;Xλ:2,0'],
     ])('draws %s as %s, reporting only what that reports', (input, twin) => {
@@ -90,11 +89,23 @@ describe('BlissSVGBuilder text-letter glyphs', () => {
     });
 
     it.each([
-      ['TL_LAMBDA', 'Xλ'],
-      ['TL_A_LAMBDA', 'Xaλ'],
-      ['B291;TL_LAMBDA', 'B291;Xλ'],
+      ['TL_LAMBDA', '!λ!'],
+      ['B291;TL_LAMBDA', 'B291;!λ!'],
     ])('saves %s as the letter, %s', (input, saved) => {
       expect(new BlissSVGBuilder(input).toString()).toBe(saved);
+    });
+  });
+
+  describe('when a glyph is handed a run holding a letter with no outline', () => {
+    it('refuses Xaλ as the word of two letters it is, leaving the name unknown', () => {
+      const { defined, errors } = BlissSVGBuilder.define({ TL_A_LAMBDA: { type: 'glyph', codeString: 'Xaλ' } });
+      expect(defined).toEqual([]);
+      expect(errors).toEqual([
+        '"TL_A_LAMBDA": define("TL_A_LAMBDA"): a glyph definition cannot be a multi-character word ("!aλ!" is one character for each of its letters). Define a word as a bare alias (omit type:"glyph").',
+      ]);
+      expect(BlissSVGBuilder.isDefined('TL_A_LAMBDA')).toBe(false);
+      expect(new BlissSVGBuilder('B313/TL_A_LAMBDA/B313').warnings.map(({ code, source }) => [code, source]))
+        .toEqual([['UNKNOWN_CODE', 'TL_A_LAMBDA']]);
     });
   });
 

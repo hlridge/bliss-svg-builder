@@ -98,10 +98,10 @@ describe('BlissSVGBuilder define code string whitespace', () => {
     it.each([
       ['typed', { type: 'shape' }],
       ['detected', {}],
-    ])('refuses a %s getPath shape whose code string " Xa Xb " reads as the word XaXb', (_, typing) => {
+    ])('refuses a %s getPath shape whose code string " Xa Xb " reads as the run XaXb, naming its text', (_, typing) => {
       // pins the code string handed to the shape reader as read on both routes to it; the detected one went unpinned
       const result = defineTracked({ WS_RUN: { ...typing, getPath: () => 'M0,0L8,8', width: 8, height: 8, codeString: ' Xa Xb ' } });
-      expect(result.errors).toEqual([expect.stringContaining('a shape definition cannot be a multi-character word ("XaXb"')]);
+      expect(result.errors).toEqual([expect.stringContaining('cannot reference externalGlyph "!aXb!"')]);
     });
   });
 

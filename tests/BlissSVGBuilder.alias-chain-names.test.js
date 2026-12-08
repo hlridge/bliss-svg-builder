@@ -18,8 +18,9 @@
  * - An alias of a letter drawn as text, in a slot, alone in one, through
  *   `addPart()` and a composition object, drawing as the letter written there
  *   and reloading as drawn; its name kept under `preserve` written alone too,
- *   where its link places the letter as well; its part handle naming the
- *   letter. A typed glyph named with an X is no such letter.
+ *   where its link places the letter as well; its part handle reporting the
+ *   letter's place and no code name. A typed glyph named with an X is no such
+ *   letter.
  *
  * Does NOT cover:
  * - An alias of a code with a position, or of several codes, whose codes
@@ -186,7 +187,7 @@ describe('BlissSVGBuilder alias chain names', () => {
       // regression: the slot read the letter as an unknown code
       const builder = new BlissSVGBuilder(input);
       expect(builder.warnings.map((warning) => [warning.code, warning.source]))
-        .toEqual([['MISSING_LETTER_SHAPES', 'Xλ']]);
+        .toEqual([['MISSING_LETTER_SHAPES', '!λ!']]);
       expect(builder.svgCode).toBe(svgOf(expansion));
     });
 
@@ -194,7 +195,7 @@ describe('BlissSVGBuilder alias chain names', () => {
       const builder = new BlissSVGBuilder('B313');
       builder.glyph(0).addPart('CN_LL2');
       expect(builder.warnings.map((warning) => [warning.code, warning.source]))
-        .toEqual([['MISSING_LETTER_SHAPES', 'Xλ']]);
+        .toEqual([['MISSING_LETTER_SHAPES', '!λ!']]);
       expect(builder.svgCode).toBe(svgOf('B313;[color=blue]>Xλ'));
     });
 
@@ -219,9 +220,9 @@ describe('BlissSVGBuilder alias chain names', () => {
       expect(new BlissSVGBuilder(builder.toJSON({ preserve: true })).svgCode).toBe(builder.svgCode);
     });
 
-    it('names the letter on the part handle of an alias whose link places it', () => {
+    it('reports the letter of an alias whose link places it as the part a letter is: no code name, where the link places it', () => {
       const part = new BlissSVGBuilder('B313;CN_LLP2').glyph(0).part(1);
-      expect(part.codeName).toBe('Xλ');
+      expect(part.codeName).toBe('');
       expect([part.x, part.y]).toEqual([1, 0]);
     });
 

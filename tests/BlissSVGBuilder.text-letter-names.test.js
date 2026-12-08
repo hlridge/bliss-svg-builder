@@ -15,6 +15,13 @@ import { BlissSVGBuilder } from '../src/index.js';
  *   moved, in a word, under a bracket and a `;;` list, through a chain of
  *   names and a link that places the letter, and for a run a font draws.
  *   The default save writes the text.
+ * - A name whose own code string places its letter (`!a!:2,0`): kept by a
+ *   preserve save alone, through a further name and as a later part, where
+ *   the part handle reports the letter's place and no name.
+ * - A bare name for a typed glyph of one letter: the preserve save writes
+ *   the name written, not the glyph's, in the string and in the object,
+ *   through a chain, in a word and for a letter a font draws; an object
+ *   whose letter is no longer the name's is spelled out.
  * - A name for a run a font draws: one character where it leads one, moved
  *   with the position its name gives it, and a word in a later part, in a
  *   string and in a composition object.
@@ -45,6 +52,16 @@ const DEFINITIONS = {
   TLNOVER: { codeString: '!a!;C8' },
   TLNTWO: { codeString: '!a!;!b!:3,0' },
   TLNPLACED: { codeString: '!a!:2,0' },
+  TLNPLACEDBLUE: { codeString: 'TLNPLACED', defaultOptions: { color: 'blue' } },
+  TLNPLACEDMOVED: { codeString: 'TLNPLACED:1,0' },
+  TLNPLACEDACROSS: { codeString: '!a!:2,' },
+  TLNPLACEDDOWN: { codeString: '!a!:,3' },
+  TLNGLYPH: { type: 'glyph', codeString: '!a!' },
+  TLNGLYPHNAME: { codeString: 'TLNGLYPH' },
+  TLNGLYPHRED: { codeString: 'TLNGLYPH', defaultOptions: { color: 'red' } },
+  TLNGLYPHCHAIN: { codeString: 'TLNGLYPHNAME' },
+  TLNFONTGLYPH: { type: 'glyph', codeString: '!λ!' },
+  TLNFONTGLYPHNAME: { codeString: 'TLNFONTGLYPH' },
 };
 
 const build = (input) => new BlissSVGBuilder(input);
@@ -123,6 +140,13 @@ describe('BlissSVGBuilder text letter names', () => {
       ['TLNDEFAULTRED', '[color=red]>!a!'],
       ['TLNFONTRED', '[color=red]>!λ!'],
       ['TLNFONTRUN', '!λμ!'],
+      ['TLNPLACED', '!a!:2,0'],
+      ['TLNPLACEDBLUE', '[color=blue]>!a!:2,0'],
+      ['TLNPLACEDMOVED', '!a!:3,0'],
+      ['TLNPLACEDMOVED:1,1', '!a!:4,1'],
+      ['TLNFONTPLACED', '!λμ!:2,0'],
+      ['B313;TLNPLACEDBLUE', 'B313;[color=blue]>!a!:2,0'],
+      ['TLNPLACED/!b!', '!a!:2,0/!b!'],
     ])('writes %s as written, where the default save writes %s', (written, text) => {
       const builder = build(written);
 
@@ -132,11 +156,38 @@ describe('BlissSVGBuilder text letter names', () => {
 
     it.each([
       'TLNLETTER', 'TLNLETTER:2,0', 'TLNLETTER/!b!', 'TLNCHAIN', 'TLNMOVED', 'TLNMOVED:2,0', 'TLNRED', 'TLNFONTRUN',
-      'TLNFONTPLACED', 'TLNFONTPLACED:2,0',
+      'TLNFONTPLACED', 'TLNFONTPLACED:2,0', 'TLNPLACED', 'TLNPLACEDBLUE', 'TLNPLACEDMOVED:1,1', 'B313;TLNPLACEDBLUE',
     ])('reloads the preserve object of %s to the same drawing', (written) => {
       const builder = build(written);
 
       expect(build(builder.toJSON({ preserve: true })).svgCode).toBe(builder.svgCode);
+    });
+
+    it.each([
+      ['TLNPLACED', '!a!:2,0'],
+      ['TLNPLACEDBLUE', '[color=blue]>!a!:2,0'],
+      ['TLNPLACEDMOVED', '!a!:3,0'],
+      ['B313;TLNPLACEDBLUE', 'B313;[color=blue]>!a!:2,0'],
+      ['B313;TLNPLACEDMOVED:1,1', 'B313;!a!:4,1'],
+      // pins that an axis the name leaves empty is no position: read as written it was refused
+      ['B313;TLNPLACEDACROSS', 'B313;!a!:2'],
+      ['B313;TLNPLACEDDOWN', 'B313;!a!:,3'],
+      ['TLNPLACEDACROSS:1,1', '!a!:3,1'],
+      ['TLNPLACEDDOWN:1,1', '!a!:1,4'],
+    ])('draws %s, whose name places its letter, as %s', (written, text) => {
+      const builder = build(written);
+
+      expect(builder.warnings).toEqual([]);
+      expect(builder.svgCode).toBe(svgOf(text));
+      expect(build(builder.toString({ preserve: true })).svgCode).toBe(builder.svgCode);
+    });
+
+    it('reports the letter of a name that places it as the part it is: no name, at its place', () => {
+      const part = build('B313;TLNPLACEDBLUE').glyph(0).part(1);
+      const written = build('B313;[color=blue]>!a!:2,0').glyph(0).part(1);
+
+      expect([part.codeName, part.x, part.y]).toEqual(['', 2, 0]);
+      expect([part.codeName, part.x, part.y]).toEqual([written.codeName, written.x, written.y]);
     });
 
     it('adds a position written on a name to the one its link gives the letter', () => {
@@ -145,6 +196,69 @@ describe('BlissSVGBuilder text letter names', () => {
       expect(moved.toString()).toBe('!a!:3,0');
       expect(svgOf(moved.toString({ preserve: true }))).toBe(moved.svgCode);
       expect(moved.toString({ preserve: true })).toContain('TLNMOVED');
+    });
+  });
+
+  describe('when a bare name stands for a typed glyph of one letter', () => {
+    it.each([
+      ['TLNGLYPHNAME', '!a!'],
+      ['TLNGLYPHRED', '[color=red]>!a!'],
+      ['TLNGLYPHCHAIN', '!a!'],
+      ['TLNGLYPHNAME/!b!', '!ab!'],
+      ['B291/TLNGLYPHNAME', 'B291/!a!'],
+      ['TLNGLYPHNAME;;B81', '!a!;;B81'],
+      ['[color=blue]TLNGLYPHNAME', '[color=blue]!a!'],
+      ['TLNGLYPHNAME:2,0', '!a!:2,0'],
+      ['B291;TLNGLYPHNAME', 'B291;!a!'],
+      ['TLNFONTGLYPHNAME', '!λ!'],
+    ])('writes %s as written under preserve, where the default save writes %s', (written, text) => {
+      const builder = build(written);
+
+      expect(builder.toString({ preserve: true })).toBe(written);
+      expect(builder.toString()).toBe(text);
+      expect(svgOf(written)).toBe(svgOf(text));
+    });
+
+    it.each([
+      ['TLNGLYPHNAME', 'TLNGLYPH', 'a'],
+      ['TLNGLYPHCHAIN', 'TLNGLYPH', 'a'],
+      ['TLNFONTGLYPHNAME', 'TLNFONTGLYPH', 'λ'],
+    ])('names the character %s and its part %s in the preserve object', (written, glyphName, letter) => {
+      const builder = build(written);
+      const [character] = builder.toJSON({ preserve: true }).groups[0].glyphs;
+
+      expect(character).toEqual({ codeName: written, parts: [{ codeName: glyphName, text: letter }] });
+      expect(build(builder.toJSON({ preserve: true })).svgCode).toBe(builder.svgCode);
+    });
+
+    it('keeps the name beside the colour its own defaultOptions give the letter', () => {
+      const [character] = build('TLNGLYPHRED').toJSON({ preserve: true }).groups[0].glyphs;
+
+      expect(character).toEqual({
+        codeName: 'TLNGLYPHRED',
+        parts: [{ codeName: 'TLNGLYPH', options: { color: 'red' }, text: 'a' }],
+      });
+    });
+
+    it('spells out a character that carries the name over another letter', () => {
+      // pins that the letters are compared: a name kept here would reload as its own letter
+      const other = build({ groups: [{ glyphs: [{ codeName: 'TLNGLYPHNAME', parts: [{ text: 'b' }] }] }] });
+
+      expect(other.toString({ preserve: true })).toBe('!b!');
+      expect(other.svgCode).toBe(svgOf('!b!'));
+    });
+
+    it.each([
+      ['glyphCode', 'a', 'TLNGLYPH', '!a!'],
+      ['codeName', 'a', 'TLNGLYPH', '!a!'],
+      ['glyphCode', 'b', '!b!', '!b!'],
+      ['codeName', 'b', '!b!', '!b!'],
+    ])('reads an object naming the glyph by %s over the letter %s as %s, drawn as %s', (field, letter, kept, drawn) => {
+      // pins that the object's letter is drawn: the glyph's own once took the place of any letter
+      const builder = build({ groups: [{ glyphs: [{ [field]: 'TLNGLYPH', parts: [{ text: letter }] }] }] });
+
+      expect(builder.toString({ preserve: true })).toBe(kept);
+      expect(builder.svgCode).toBe(svgOf(drawn));
     });
   });
 

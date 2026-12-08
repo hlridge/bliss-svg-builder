@@ -23,6 +23,8 @@ import { BlissSVGBuilder } from '../src/index.js';
  * - A position or kerning key in the character bracket leading a
  *   one-character code string, refused whatever its value: that bracket is
  *   the definition's own options, judged as `defaultOptions` is.
+ * - A typed glyph holding a letter run in a part slot (`B291;Xabc`), refused
+ *   as the word the run is.
  * - The registry after a refusal, the other definitions in the same call, an
  *   existing name, and the exact wording of each refusal.
  * - patchDefinition(): the same refusals, the definition left unchanged, and a
@@ -37,9 +39,8 @@ import { BlissSVGBuilder } from '../src/index.js';
  * - Every key that character bracket refuses, for each definition kind and
  *   on both surfaces, see
  *   `BlissSVGBuilder.code-string-own-bracket-refusals.test.js`.
- * - A part the reader cannot take for a code at all (`B291;!`), or one a `;`
- *   slot cannot hold (`B291;Xabc`): accepted and reported where the code is
- *   used; an open backlog row, whose tripwire the letter-run row is.
+ * - A part the reader cannot take for a code at all (`B291;!`): accepted and
+ *   reported where the code is used; an open backlog row.
  * - Whitespace in a code string, dropped as an input string drops it (so
  *   `C8: 1` reads as `C8:1`), see
  *   `BlissSVGBuilder.define-code-string-whitespace.test.js`.
@@ -222,16 +223,16 @@ describe('BlissSVGBuilder define readable code string', () => {
     });
   });
 
-  describe('when a part fails for a reason only the use site reports', () => {
-    // note: `Xabc` reads as a code, a three-letter word, which a `;` slot
-    // cannot hold; the use site reports WORD_AS_PART. Only an unreadable
-    // coordinate is refused as a failed part here; this class is an open
-    // backlog row, and this row is its tripwire
-    it('defines a glyph holding a letter run as a part', () => {
-      expect(defineTracked('WORDPART', { type: 'glyph', codeString: 'B291;Xabc' }).defined)
-        .toEqual(['WORDPART']);
-      expect(new BlissSVGBuilder('WORDPART').warnings.map((warning) => warning.code))
-        .toContain('WORD_AS_PART');
+  describe('when a part is a letter run, which no part slot can hold', () => {
+    // note: `Xabc` is the text of three letters, a word, and a glyph is one
+    // character, so define() refuses it as it refuses `B291;!abc!`. It used
+    // to define and report WORD_AS_PART at every use
+    it('refuses a glyph holding a letter run as a part, naming the text', () => {
+      const result = defineTracked('WORDPART', { type: 'glyph', codeString: 'B291;Xabc' });
+      expect(result.defined).toEqual([]);
+      expect(result.errors).toHaveLength(1);
+      expect(result.errors[0]).toContain('a glyph definition cannot be a multi-character word ("!abc!" is one character for each of its letters)');
+      expect(BlissSVGBuilder.isDefined('WORDPART')).toBe(false);
     });
   });
 

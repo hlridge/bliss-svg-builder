@@ -18,6 +18,9 @@ import { BlissSVGBuilder } from '../src/index.js';
  *   preserve save.
  *   Where its code string places or styles the letter it is still that
  *   letter beside another: a letter gap apart, every save reloading.
+ * - A typed glyph of one letter with a kerning table of its own kerns by
+ *   that table and not the letter's: in a string, under a bare name, with a
+ *   part, put in by the API, and read back from a preserve save.
  * - `define()` and `patchDefinition()` refuse a typed definition whose text
  *   is several letters, whatever draws them, naming the text; a shape that
  *   writes a letter is refused as one that names an X letter.
@@ -45,6 +48,8 @@ const DEFINITIONS = {
   TLDPLACEDGLYPH: { type: 'glyph', codeString: '!a!:2,0' },
   TLDREDGLYPH: { type: 'glyph', codeString: '[color=red]>!a!' },
   TLDPLACEDCAP: { type: 'glyph', codeString: '!A!:2,0' },
+  TLDKERNED: { type: 'glyph', codeString: '!A!', kerningRules: { V: -2 } },
+  TLDKERNEDNAME: { codeString: 'TLDKERNED' },
 };
 
 const build = (input) => new BlissSVGBuilder(input);
@@ -254,6 +259,41 @@ describe('BlissSVGBuilder text letter definitions', () => {
     });
   });
 
+  describe('when a typed glyph of one letter sets a kerning table of its own', () => {
+    // The letter gap with nothing set, and the room the glyph's own rule for
+    // V adds to it (a rule is how much nearer the next letter stands).
+    const OWN_GAP = 272 / 356 + 2;
+    const firstGap = (builder) => {
+      const [first, second] = builder.groups[0].children;
+      return second.x - (first.x + first.width);
+    };
+    const edited = (input, edit) => {
+      const builder = build(input);
+      edit(builder);
+      return builder;
+    };
+
+    it.each([
+      ['written before the letter', () => build('TLDKERNED/!V!')],
+      ['written by a bare name for it', () => build('TLDKERNEDNAME/!V!')],
+      ['holding a part', () => build('TLDKERNED;B86/!V!')],
+      ['put first by replacePart()', () => edited('B313/!V!', (builder) => builder.glyph(0).replacePart(0, 'TLDKERNED'))],
+      ['put in by insertGlyph()', () => edited('!V!', (builder) => builder.group(0).insertGlyph(0, 'TLDKERNED'))],
+      ['read from its preserve string', () => build(build('TLDKERNED/!V!').toString({ preserve: true }))],
+      ['read from its preserve object', () => build(build('TLDKERNED/!V!').toJSON({ preserve: true }))],
+    ])('kerns by its own table and not by that of the letter, %s', (_, made) => {
+      // regression: the letter's own table replaced the one the glyph sets,
+      // so the glyph stood as the bare letter does
+      expect(firstGap(made())).toBeCloseTo(OWN_GAP, 10);
+      expect(firstGap(build('!AV!'))).toBeLessThan(272 / 356);
+    });
+
+    it('sets the rules of the letter aside whole: a letter its table does not name stands the plain gap away', () => {
+      expect(firstGap(build('TLDKERNED/!T!'))).toBeCloseTo(272 / 356, 10);
+      expect(firstGap(build('!AT!'))).toBeLessThan(272 / 356);
+    });
+  });
+
   describe('when define() is handed a typed definition that writes a text', () => {
     it.each([
       ['!Karl!', '!Karl!'],
@@ -279,7 +319,7 @@ describe('BlissSVGBuilder text letter definitions', () => {
 
     it('refuses a shape that writes a letter, as one that names an X letter', () => {
       expect(errorOf('TLDREFUSED', { type: 'shape', codeString: '!a!' })).toContain('cannot reference externalGlyph "!a!"');
-      expect(errorOf('TLDREFUSED', { type: 'shape', codeString: 'Xa' })).toContain('cannot reference externalGlyph "Xa"');
+      expect(errorOf('TLDREFUSED', { type: 'shape', codeString: 'Xa' })).toContain('cannot reference externalGlyph "!a!"');
     });
   });
 
