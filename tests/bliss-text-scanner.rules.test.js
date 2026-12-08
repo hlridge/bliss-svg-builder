@@ -399,6 +399,21 @@ describe('bliss-text-scanner rules', () => {
       expect(judgedCodeString(TEXT_STAND_IN + '/!a!')).toBe('\uFFFD/' + TEXT_STAND_IN);
     });
 
+    // regression: a typed stand-in passed for a text where the code string writes
+    // neither mark, and a reader asking for that text's letters threw
+    it('replaces a reserved character where the code string writes neither mark', () => {
+      const replaced = String.fromCharCode(0xFFFD);
+
+      expect(judgedCodeString(TEXT_STAND_IN)).toBe(replaced);
+      expect(judgedCodeString('B313/' + TEXT_STAND_IN)).toBe('B313/' + replaced);
+    });
+
+    // pins the test for "neither mark"; killed its negated pattern, a survivor of
+    // the 2026-12 stryker run
+    it('reads a text whose only letter is a mark it looks for', () => {
+      expect(judgedCodeString('!{!')).toBe(TEXT_STAND_IN);
+    });
+
     it('returns a code string that writes neither mark as written', () => {
       expect(judgedCodeString('[color=red]B313/B291;B81:2,0')).toBe('[color=red]B313/B291;B81:2,0');
     });

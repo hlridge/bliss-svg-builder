@@ -219,11 +219,13 @@ export const characterCountOfText = (text) => builtInLettersOf(text)?.length ?? 
 // stands, and is removed. An inline text is content too: a stand-in is left
 // for each character it is, with the `/` that parts characters between them,
 // so a text of several letters is judged as the word it is, and what is
-// written on a text (a position, a head marker) is still judged. A code
-// string that writes neither mark holds neither, and is returned as written.
+// written on a text (a position, a head marker) is still judged. The
+// reserved characters are replaced in every answer, so a typed stand-in never
+// passes for a text; a code string that writes neither mark holds neither
+// kind of content, and is otherwise returned as written.
 export function judgedCodeString(codeString) {
-  if (!/[!{]/.test(codeString)) return codeString;
   const read = withoutReservedMarks(codeString);
+  if (!/[!{]/.test(read)) return read;
   return aroundRegions(read, (region) => {
     if (region.kind === 'caption') return '';
     if (region.kind === 'text') return new Array(characterCountOfText(region.content)).fill(TEXT_STAND_IN).join('/');

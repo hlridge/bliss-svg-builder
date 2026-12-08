@@ -214,6 +214,7 @@ describe('BlissParser inline text', () => {
       PLAINNAME: { codeString: 'B313' },
       TEXTGLYPH: { type: 'glyph', codeString: '!Karl!' },
       TEXTMARKED: { codeString: 'B313/' + String.fromCharCode(0xFDD0) + '0' + String.fromCharCode(0xFDD1) },
+      TEXTSTANDIN: { codeString: String.fromCharCode(0xFDD0) },
       BRACKETWORD: { codeString: '[color=red]B313/B291' },
       BRACKETPARTS: { codeString: 'B291;[color=red;stroke-width=1]>B81' },
     };
@@ -316,6 +317,19 @@ describe('BlissParser inline text', () => {
 
       expect(parts[0]).toEqual([textPart('x')]);
       expect(parts[2]).toEqual([{ error: 'Invalid format: \uFFFD0\uFFFD', errorSource: '\uFFFD0\uFFFD' }]);
+    });
+
+    // regression: a code string that is the stand-in for a text, with no text mark
+    // in it, passed for a text, and the reader threw asking for its letters
+    it('reads a code string that is one reserved mark as an unknown code, behind a part bracket and in a composition object', () => {
+      const replaced = String.fromCharCode(0xFFFD);
+      const behindBracket = new BlissSVGBuilder('[color=red]>TEXTSTANDIN/B313');
+      const inObject = new BlissSVGBuilder({ groups: [{ glyphs: [{ glyphCode: 'TEXTSTANDIN', parts: [{ codeName: 'TEXTSTANDIN' }] }] }] });
+
+      expect(behindBracket.warnings.map((w) => [w.code, w.source])).toEqual([['UNKNOWN_CODE', replaced]]);
+      expect(behindBracket.toString()).toBe(`[color=red]>${replaced}/B313`);
+      expect(inObject.warnings.map((w) => [w.code, w.source])).toEqual([['UNKNOWN_CODE', replaced]]);
+      expect(inObject.toString()).toBe(replaced);
     });
 
     it('reads a code string that holds neither a text nor a block as it did before texts were read', () => {
