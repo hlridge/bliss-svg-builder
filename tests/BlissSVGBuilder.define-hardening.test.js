@@ -116,7 +116,7 @@ describe('BlissSVGBuilder define hardening', () => {
 
     it('reports isBuiltIn true while keeping the alias emission', () => {
       expect(BlissSVGBuilder.getDefinition('B29').isBuiltIn).toBe(true);
-      expect(new BlissSVGBuilder('B29').toString()).toBe('Xa');
+      expect(new BlissSVGBuilder('B29').toString()).toBe('!a!');
       expect(new BlissSVGBuilder('B29').svgCode).toBe(new BlissSVGBuilder('Xa').svgCode);
     });
   });

@@ -494,14 +494,14 @@ describe('BlissSVGBuilder JSON output', () => {
       expect(part2.parts).toBeDefined();
     });
 
-    it('B29 (bare alias to Xa) and B29:0,0 produce similar trees', () => {
+    it('B29 (a name for the letter a) and B29:0,0 produce similar trees', () => {
       const json1 = new BlissSVGBuilder('B29').toJSON({ deep: true });
       const json2 = new BlissSVGBuilder('B29:0,0').toJSON({ deep: true });
       const part1 = json1.groups[0].glyphs[0].parts[0];
       const part2 = json2.groups[0].glyphs[0].parts[0];
-      // B29 is a bare alias (not builtIn), resolves to Xa
-      expect(part1.codeName).toBe('Xa');
-      expect(part2.codeName).toBe('Xa');
+      // B29 is a bare name (not builtIn) for the text of the letter a
+      expect(part1.text).toBe('a');
+      expect(part2.text).toBe('a');
     });
 
     it('B291 renders identically to B291:0,0', () => {

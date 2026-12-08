@@ -314,7 +314,7 @@ const glyphData = {
     codeString: "B291;B459"
   },
   B118: {
-    codeString: "Xa;Xb:3.1994382,0;Xc:6.3988764,0"
+    codeString: "!a!;!b!:3.1994382,0;!c!:6.3988764,0"
   },
   B119: {
     codeString: "P4W:0,6;P4E:4,10;P4W:0,14",
@@ -3161,7 +3161,7 @@ const glyphData = {
     codeString: "B411;B457:2,0"
   },
   B972: {
-    codeString: "XA;XB:3.8370787;XC:7.6741573"
+    codeString: "!A!;!B!:3.8370787;!C!:7.6741573"
   },
   B973: {
     codeString: "B651;LARR4S:0,14"

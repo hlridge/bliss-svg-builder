@@ -574,33 +574,33 @@ Object.defineProperty(blissElementDefinitions, TEXT_PART_CODE, {
 });
 builtInCodes.add(TEXT_PART_CODE);
 
-// Letter aliases: B-codes that map to external glyph X-codes.
+// Letter aliases: B-codes that name a one-letter text.
 // Registered after builtInCodes so they're treated as aliases, not built-in Bliss glyphs.
 const letterAliases = {
-  B29: { codeString: "Xa" },  B30: { codeString: "Xb" },  B31: { codeString: "Xc" },
-  B32: { codeString: "Xd" },  B33: { codeString: "Xe" },  B34: { codeString: "Xf" },
-  B35: { codeString: "Xg" },  B36: { codeString: "Xh" },  B37: { codeString: "Xi" },
-  B38: { codeString: "Xj" },  B39: { codeString: "Xk" },  B40: { codeString: "Xl" },
-  B41: { codeString: "Xm" },  B42: { codeString: "Xn" },  B43: { codeString: "Xo" },
-  B44: { codeString: "Xp" },  B45: { codeString: "Xq" },  B46: { codeString: "Xr" },
-  B47: { codeString: "Xs" },  B48: { codeString: "Xt" },  B49: { codeString: "Xu" },
-  B50: { codeString: "Xv" },  B51: { codeString: "Xw" },  B52: { codeString: "Xx" },
-  B53: { codeString: "Xy" },  B54: { codeString: "Xz" },
-  B55: { codeString: "XA" },  B56: { codeString: "XB" },  B57: { codeString: "XC" },
-  B58: { codeString: "XD" },  B59: { codeString: "XE" },  B60: { codeString: "XF" },
-  B61: { codeString: "XG" },  B62: { codeString: "XH" },  B63: { codeString: "XI" },
-  B64: { codeString: "XJ" },  B65: { codeString: "XK" },  B66: { codeString: "XL" },
-  B67: { codeString: "XM" },  B68: { codeString: "XN" },  B69: { codeString: "XO" },
-  B70: { codeString: "XP" },  B71: { codeString: "XQ" },  B72: { codeString: "XR" },
-  B73: { codeString: "XS" },  B74: { codeString: "XT" },  B75: { codeString: "XU" },
-  B76: { codeString: "XV" },  B77: { codeString: "XW" },  B78: { codeString: "XX" },
-  B79: { codeString: "XY" },  B80: { codeString: "XZ" },
+  B29: { codeString: "!a!" },  B30: { codeString: "!b!" },  B31: { codeString: "!c!" },
+  B32: { codeString: "!d!" },  B33: { codeString: "!e!" },  B34: { codeString: "!f!" },
+  B35: { codeString: "!g!" },  B36: { codeString: "!h!" },  B37: { codeString: "!i!" },
+  B38: { codeString: "!j!" },  B39: { codeString: "!k!" },  B40: { codeString: "!l!" },
+  B41: { codeString: "!m!" },  B42: { codeString: "!n!" },  B43: { codeString: "!o!" },
+  B44: { codeString: "!p!" },  B45: { codeString: "!q!" },  B46: { codeString: "!r!" },
+  B47: { codeString: "!s!" },  B48: { codeString: "!t!" },  B49: { codeString: "!u!" },
+  B50: { codeString: "!v!" },  B51: { codeString: "!w!" },  B52: { codeString: "!x!" },
+  B53: { codeString: "!y!" },  B54: { codeString: "!z!" },
+  B55: { codeString: "!A!" },  B56: { codeString: "!B!" },  B57: { codeString: "!C!" },
+  B58: { codeString: "!D!" },  B59: { codeString: "!E!" },  B60: { codeString: "!F!" },
+  B61: { codeString: "!G!" },  B62: { codeString: "!H!" },  B63: { codeString: "!I!" },
+  B64: { codeString: "!J!" },  B65: { codeString: "!K!" },  B66: { codeString: "!L!" },
+  B67: { codeString: "!M!" },  B68: { codeString: "!N!" },  B69: { codeString: "!O!" },
+  B70: { codeString: "!P!" },  B71: { codeString: "!Q!" },  B72: { codeString: "!R!" },
+  B73: { codeString: "!S!" },  B74: { codeString: "!T!" },  B75: { codeString: "!U!" },
+  B76: { codeString: "!V!" },  B77: { codeString: "!W!" },  B78: { codeString: "!X!" },
+  B79: { codeString: "!Y!" },  B80: { codeString: "!Z!" },
 };
 Object.assign(blissElementDefinitions, letterAliases);
 
 // Every code shipped with the library is permanent vocabulary: the letter
 // aliases stay OUT of builtInCodes (so resolution and decomposition keep
-// treating them as aliases — B29 emits Xa) but must be just as immune to
+// treating them as aliases: B29 saves as the letter a) but must be just as immune to
 // overwrite/patch/remove, or a portable composition using letters could
 // render differently per instance. This is the guard set for those three
 // routes and the isBuiltIn report; builtInCodes stays the resolution set.

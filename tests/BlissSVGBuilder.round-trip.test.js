@@ -376,12 +376,12 @@ describe('BlissSVGBuilder round-trip identity', () => {
   });
 
   describe('when round-tripping bare-alias B-codes that resolve to X-codes', () => {
-    // B29 → Xa is a bare alias: resolves transparently to the X-code.
-    it('B29 (bare alias to Xa) round-trips with identical SVG', () => {
+    // B29 is a bare name for the text of the letter a: it resolves to the letter.
+    it('B29 (a name for the letter a) round-trips with identical SVG', () => {
       const original = new BlissSVGBuilder('B29');
       const json = original.toJSON();
       const part = json.groups[0].glyphs[0].parts[0];
-      expect(part.codeName).toBe('Xa');
+      expect(part.text).toBe('a');
       expect(part.parts).toBeUndefined();
       const rebuilt = new BlissSVGBuilder(json);
       expect(rebuilt.svgCode).toBe(original.svgCode);

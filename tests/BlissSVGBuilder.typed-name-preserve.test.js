@@ -425,7 +425,7 @@ describe('BlissSVGBuilder typed-name preserve', () => {
 
     it('keeps letter-alias emission unchanged', () => {
       const b = new BlissSVGBuilder('B29');
-      expect(b.toString()).toBe('Xa');
+      expect(b.toString()).toBe('!a!');
       expect(b.toString({ preserve: true })).toBe('B29');
     });
   });
