@@ -168,8 +168,10 @@ export function withContentSetAside(codeString) {
   return { code, restore: (rewritten) => rewritten.replace(new RegExp(TEXT_TOKEN, 'g'), (token, number) => kept[number]) };
 }
 
-// Whether a code string writes an inline text.
-const writesText = (codeString) => judgedCodeString(codeString).includes(TEXT_STAND_IN);
+// Whether a code string writes an inline text, asked of one already judged
+// (judgedCodeString), where a stand-in is left for each. Judged a second time
+// the stand-in is a reserved mark like any typed one, and no text is found.
+const judgedWritesText = (judged) => judged.includes(TEXT_STAND_IN);
 
 // One place takes one caption. A caption written as an option beats a block,
 // and the first block beats a later one; each caption that lost is named to
@@ -2039,7 +2041,7 @@ export class BlissParser {
           // goes to the first character of a word. A text opens only where a
           // character starts, so a code string of one character that writes
           // a text starts with it.
-          const namesTextCharacter = baseIsBareAlias && resolvedCodeString != null && writesText(resolvedCodeString);
+          const namesTextCharacter = baseIsBareAlias && resolvedCodeString != null && judgedWritesText(resolvedCodeString);
 
           // Use base code lookup for words, a misplaced char indicator (both
           // render the base definition; the misplaced part is dropped), an
@@ -2232,6 +2234,16 @@ export class BlissParser {
                 delete character.shrinksPrecedingWordSpace;
                 if (definition.kerningRules) character.kerningRules = definition.kerningRules;
                 if (definition.shrinksPrecedingWordSpace === true) character.shrinksPrecedingWordSpace = true;
+              } else if (firstBaseCode(drawnCodeString) === TEXT_STAND_IN) {
+                // A text gives its character the letter it is where it is
+                // read as that character's own part. Held inside the one
+                // part of a name it is out of that reader's sight, so the
+                // name takes the letter's layout data here, as a name of
+                // any code takes its code's.
+                const { isExternalGlyph, char, kerningRules } = layoutDefinitionOf(potentialBaseCode, definitions);
+                if (isExternalGlyph) character.isExternalGlyph = true;
+                if (typeof char === 'string') character.char = char;
+                if (kerningRules) character.kerningRules = kerningRules;
               }
               return [{
                 ...character,

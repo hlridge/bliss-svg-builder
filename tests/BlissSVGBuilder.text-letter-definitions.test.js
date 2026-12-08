@@ -10,11 +10,14 @@ import { BlissSVGBuilder } from '../src/index.js';
  * - A bare name for a text of several letters is read as any name of a word
  *   is: a head marker, a character bracket, a `;` part and a part slot are
  *   reported on the name, and a position goes on its first character.
+ *   A name for a run a font draws is one character, moved as the run is.
  * - A bare name for one letter is that letter: alone, with a position, as a
  *   part, through a chain of names, and where the letter is a `/`.
  * - A typed glyph of one letter reports the letter under its own name, stands
  *   and kerns as the same glyph of an X letter, and is saved by name in a
  *   preserve save.
+ *   Where its code string places or styles the letter it is still that
+ *   letter beside another: a letter gap apart, every save reloading.
  * - `define()` and `patchDefinition()` refuse a typed definition whose text
  *   is several letters, whatever draws them, naming the text; a shape that
  *   writes a letter is refused as one that names an X letter.
@@ -39,6 +42,9 @@ const DEFINITIONS = {
   TLDGLYPH: { type: 'glyph', codeString: '!a!' },
   TLDXGLYPH: { type: 'glyph', codeString: 'Xa' },
   TLDPARTGLYPH: { type: 'glyph', codeString: 'H;!a!' },
+  TLDPLACEDGLYPH: { type: 'glyph', codeString: '!a!:2,0' },
+  TLDREDGLYPH: { type: 'glyph', codeString: '[color=red]>!a!' },
+  TLDPLACEDCAP: { type: 'glyph', codeString: '!A!:2,0' },
 };
 
 const build = (input) => new BlissSVGBuilder(input);
@@ -99,6 +105,15 @@ describe('BlissSVGBuilder text letter definitions', () => {
     it('stays one character under a bare name while a font draws the run', () => {
       // pins the split between a bare name and a typed glyph in define()'s word check
       expect(charactersOf('TLDFONTRUN')).toHaveLength(1);
+    });
+
+    // regression: a position on the name refused the run as a word in a part,
+    // once the code string a name stands for was judged a second time and its
+    // text no longer found (2026-12-08)
+    it('moves a run a font draws as the run written with the position is moved', () => {
+      expect(reportsOf('TLDFONTRUN:2,0')).toEqual([['MISSING_LETTER_SHAPES', '!λμ!']]);
+      expect(svgOf('TLDFONTRUN:2,0')).toBe(svgOf('!λμ!:2,0'));
+      expect(build('TLDFONTRUN:2,0').toString()).toBe('!λμ!:2,0');
     });
 
     it('refuses a name for a run a font draws where it stands in a part: several letters are a word there', () => {
@@ -187,6 +202,32 @@ describe('BlissSVGBuilder text letter definitions', () => {
     ])('draws %s what the letter draws there', (_, input, written) => {
       expect(reportsOf(input)).toEqual([]);
       expect(svgOf(input)).toBe(svgOf(written));
+    });
+
+    // regression: a glyph whose code string places or styles its letter
+    // reported no letter, so it stood a character gap from the next letter
+    // and its saves reloaded to another drawing (2026-12-08)
+    it.each([
+      ['places the letter, before a letter', 'TLDPLACEDGLYPH/!b!', '!a!:2,0/!b!'],
+      ['places the letter, after a letter', '!b!/TLDPLACEDGLYPH', '!b!/!a!:2,0'],
+      ['styles the letter, before a letter', 'TLDREDGLYPH/!b!', '[color=red]>!a!/!b!'],
+      ['styles the letter, after a letter', '!b!/TLDREDGLYPH', '!b!/[color=red]>!a!'],
+      // pins the letter's kerning table on the name: without it A and V stand unkerned
+      ['places a letter that kerns with the next', 'TLDPLACEDCAP/!V!', '!A!:2,0/!V!'],
+    ])('is the letter where its code string %s: drawn and saved as the letter written so', (_, input, written) => {
+      const builder = build(input);
+
+      expect(builder.warnings).toEqual([]);
+      expect(builder.svgCode).toBe(svgOf(written));
+      expect(builder.toString()).toBe(written);
+      expect(svgOf(builder.toJSON())).toBe(builder.svgCode);
+      expect(svgOf(builder.toJSON({ preserve: true }))).toBe(builder.svgCode);
+    });
+
+    it('reports the letter it places, as the glyph of the letter alone does', () => {
+      const [character] = charactersOf('TLDPLACEDGLYPH');
+
+      expect([character.codeName, character.char, character.isExternalGlyph]).toEqual(['TLDPLACEDGLYPH', 'a', true]);
     });
 
     it('is saved by name in a preserve save and as the letter in the default one', () => {
