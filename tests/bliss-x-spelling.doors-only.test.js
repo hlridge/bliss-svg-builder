@@ -13,19 +13,23 @@
  *
  * A line "speaks of X" when a capital X starts a word in it (`Xa`, `'X'`,
  * `X run`, `X_RUN_BODY`), when it names something the module exports or the
- * module's file, or when it names a helper in the X style (`isXCode`). The
- * few words that start with X and are no code (`XML`) are named below; a
- * capital X that means something else (the x axis, the letter itself) is
- * listed with the lines, under its own heading, so it too was looked at.
+ * module's file, when it names a helper in the X style (`isXCode`), or when
+ * it writes the letter by its number (`88`, `0x58`, `\x58`, `\u0058`), as a
+ * reader written without the capital would. The few words that start with X
+ * and are no code (`XML`) are named below; a capital X that means something
+ * else (the x axis, the letter itself) is listed with the lines, under its
+ * own heading, so it too was looked at.
  *
  * Covers:
- * - Every `.js` file under `src`: the lines that speak of X are exactly the
- *   listed ones, so both a new mention and a listed line that has gone fail.
+ * - Every file under `src` but the types and the font's licence, whatever
+ *   its extension: the lines that speak of X are exactly the listed ones, so
+ *   both a new mention and a listed line that has gone fail.
  * - The two files that are about X as a whole: the module, and the letter
  *   outline data, whose table is keyed by `X` and the letter.
  * - The names of the helpers that read X codes before the doors existed:
  *   none is written anywhere under `src`, the two whole files included.
- * - That the scan can fail: lines it must flag and lines it must pass.
+ * - That the scan can fail: lines it must flag and lines it must pass, files
+ *   it must read and the two it leaves unread.
  *
  * Does NOT cover:
  * - What the module writes for an X run, see `bliss-x-spelling.test.js`.
@@ -36,9 +40,11 @@
  *   `BlissSVGBuilder.x-codes-removed.test.js`.
  * - `src/index.d.ts`: the types describe X codes to the people who write
  *   them, which is no handling of them.
+ * - A helper whose name ends in a capital X with nothing after it
+ *   (`bodyFromX`): the scan cannot tell it from `offsetX`.
  */
 import { describe, it, expect } from 'vitest';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as xSpelling from '../src/lib/bliss-x-spelling.js';
 
@@ -50,19 +56,31 @@ const ORDINARY_WORDS = new Set(['XML', 'XMLNS', 'XSS']);
 const X_WORD = /(?<![\p{L}\p{N}_$])X[\p{L}\p{N}_]*/gu;
 // A helper named in the X style, where the X stands inside the name.
 const X_HELPER = /[a-z]X(?:Codes?|Runs?|Names?|Letters?|Spelling|TXT)/;
+// The letter written by its number: the character code as a number of its
+// own (not a digit run inside a longer number or a name), or as an escape.
+const X_BY_NUMBER = /(?<![\w.])(?:88|0x58)(?![\w.])|\\x58|\\u0058|\\u\{0*58\}/i;
 // What the module exports, and the name it is imported by.
 const MODULE_NAMES = [...Object.keys(xSpelling), 'bliss-x-spelling'];
 
 const speaksOfX = (line) =>
   (line.match(X_WORD) ?? []).some((word) => !ORDINARY_WORDS.has(word))
   || X_HELPER.test(line)
+  || X_BY_NUMBER.test(line)
   || MODULE_NAMES.some((name) => line.includes(name));
 
-// Every `.js` file under `src`, as a path from it with forward slashes.
-const sourceFiles = () => readdirSync(SRC, { recursive: true })
+// The two files under `src` that are no source: the types, which describe X
+// codes to the people who write them, and the font's licence.
+const NOT_READ = ['index.d.ts', 'external-font-data/FONT_LICENSE'];
+const isRead = (file) => !NOT_READ.includes(file);
+
+// Every file under `src`, as a path from it with forward slashes.
+const filesUnderSrc = () => readdirSync(SRC, { recursive: true })
+  .filter((file) => statSync(resolve(SRC, file)).isFile())
   .map((file) => file.replaceAll('\\', '/'))
-  .filter((file) => file.endsWith('.js'))
   .sort();
+
+// The files the scan reads.
+const sourceFiles = () => filesUnderSrc().filter(isRead);
 
 // A file's lines, trimmed: the source mixes line endings and indentation.
 const linesOf = (file) => readFileSync(resolve(SRC, file), 'utf8')
@@ -160,6 +178,7 @@ describe('bliss-x-spelling doors only', () => {
       const listed = [...WHOLE_FILES, ...Object.keys(AT_A_DOOR), ...Object.keys(NOT_AN_X_CODE)];
 
       expect(listed.filter((file) => !sourceFiles().includes(file))).toEqual([]);
+      expect(NOT_READ.filter((file) => !filesUnderSrc().includes(file))).toEqual([]);
     });
 
     it('keeps both whole files about X', () => {
@@ -190,6 +209,11 @@ describe('bliss-x-spelling doors only', () => {
       ['return textSpellingOf(codeString);'],
       ['const text = textOfXCode(code);'],
       ['import { anything } from "./bliss-x-spelling.js";'],
+      ['if (code.charCodeAt(0) === 88) return read(code);'],
+      ['const isRun = code.codePointAt(0) === 0x58;'],
+      ['const LETTER_RUN = /^\\x58[a-z]+$/;'],
+      ["const mark = '\\u0058';"],
+      ["const mark = '\\u{58}';"],
     ])('flags %s', (line) => {
       expect(speaksOfX(line)).toBe(true);
     });
@@ -200,8 +224,27 @@ describe('bliss-x-spelling doors only', () => {
       ['const offsetX = box.x + anchorOffsetX;'],
       ['const x = options.x ?? 0;'],
       ['const boxX = 2, lineX2 = 4;'],
+      ['const ratio = 0.88, wide = 188, deep = 8.88;'],
     ])('passes %s', (line) => {
       expect(speaksOfX(line)).toBe(false);
+    });
+  });
+
+  describe('when the scan is asked about a file', () => {
+    it.each([
+      ['index.js'],
+      ['lib/reader.mjs'],
+      ['lib/reader.ts'],
+      ['lib/letters.json'],
+    ])('reads %s', (file) => {
+      expect(isRead(file)).toBe(true);
+    });
+
+    it.each([
+      ['index.d.ts'],
+      ['external-font-data/FONT_LICENSE'],
+    ])('leaves %s unread', (file) => {
+      expect(isRead(file)).toBe(false);
     });
   });
 });

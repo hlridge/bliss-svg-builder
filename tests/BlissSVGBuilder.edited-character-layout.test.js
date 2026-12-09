@@ -26,8 +26,9 @@ import { BlissSVGBuilder } from '../src/index.js';
  *   space before a full stop put there or taken away, which keeps the width
  *   it was read with and is named by the save.
  * - A word space decided after such an edit (`insertGroup` before the edited
- *   word), read from the part that leads the character now; and a glyph of
- *   your own with a kerning table of its own, put first by a part call.
+ *   word), read from the part that leads the character now; a glyph of your
+ *   own with a kerning table of its own, put first by a part call; and one
+ *   drawn by its own outline, after which a letter stands as after a letter.
  *
  * Does NOT cover:
  * - The same characters written directly or named by a definition, see
@@ -46,8 +47,12 @@ const gapAfterFirstIn = (builder) => {
   return second.x - (first.x + first.width);
 };
 
-// A glyph of a letter that kerns by a table of its own, unlike the letter.
-const FIXTURES = { EDITKERNED: { type: 'glyph', codeString: 'XA', kerningRules: { V: -2 } } };
+// A glyph of a letter that kerns by a table of its own, unlike the letter,
+// and a glyph drawn by its own outline, which stands among letters as one.
+const FIXTURES = {
+  EDITKERNED: { type: 'glyph', codeString: 'XA', kerningRules: { V: -2 } },
+  EDITOUTLINED: { type: 'externalGlyph', getPath: (x, y) => `M${x},${y}h2v8h-2z`, width: 2, char: 'τ' },
+};
 
 beforeAll(() => {
   expect(BlissSVGBuilder.define(FIXTURES).errors).toEqual([]);
@@ -176,6 +181,17 @@ describe('BlissSVGBuilder edited character layout', () => {
       builder.glyph(0).replacePart(0, 'EDITKERNED');
       expect(builder.svgCode).toBe(new BlissSVGBuilder('EDITKERNED/XV').svgCode);
       expect(builder.svgCode).not.toBe(new BlissSVGBuilder('XAV').svgCode);
+    });
+
+    it('spaces the letter after a glyph drawn by its own outline, put where a letter led, as after a letter', () => {
+      // pins the outlined-glyph flag read again with the part: left out, the
+      // next letter stood a character gap away, at 14 (2026-12 hand mutant)
+      const builder = new BlissSVGBuilder('B313/Xa/Xb');
+      builder.glyph(1).replacePart(0, 'EDITOUTLINED');
+      expect([builder.glyph(1).char, builder.glyph(1).isExternalGlyph]).toEqual(['τ', true]);
+      expect(builder.groups[0].children[2].x).toBeCloseTo(12 + 272 / 356, 6);
+      expect(builder.toString()).toBe('B313/EDITOUTLINED/!b!');
+      expect(builder.svgCode).toBe(new BlissSVGBuilder('B313/EDITOUTLINED/Xb').svgCode);
     });
 
     it.each([
