@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { hasPathData, createTextFallbackGlyph } from '../src/lib/bliss-shape-creators.js';
+import { createTextShape } from '../src/lib/bliss-shape-creators.js';
+import { builtInLetterShapeOf } from '../src/lib/bliss-text-run.js';
 import { BlissSVGBuilder } from '../src/index.js';
-import { filledPathPoints, furthestApart } from './utils/flatten-path.js';
+import { filledPathPoints } from './utils/flatten-path.js';
 import { blissElementDefinitions } from '../src/lib/bliss-element-definitions.js';
 
 /**
@@ -9,17 +10,18 @@ import { blissElementDefinitions } from '../src/lib/bliss-element-definitions.js
  * data render via <path>; a run holding a character without is one character,
  * drawn as a text of its letters is (where nothing draws a letter, a box for
  * it and a warning, see `BlissSVGBuilder.x-letters-without-shapes.test.js`).
- * The boundary is `hasPathData`, the fallback constructor is
- * `createTextFallbackGlyph`, and the user-visible surface is the X-prefix
- * DSL (Xhello, Xα, Xc/Xa/Xf/Xé, Xhello//Xpiǎ).
+ * The boundary is whether a letter has a built-in shape
+ * (`builtInLetterShapeOf`), the shape of a text is made by
+ * `createTextShape`, and the user-visible surface is the X-prefix DSL
+ * (Xhello, Xα, Xc/Xa/Xf/Xé, Xhello//Xpiǎ).
  *
  * Covers:
- * - `hasPathData` predicate across the hardcoded character set (ASCII a-z /
- *   A-Z, Swedish å/ä/ö/Å/Ä/Ö, Latin Extended é/ñ/ü/ç, Cyrillic) and outside
- *   it (Greek, CJK).
- * - `createTextFallbackGlyph` shape: getPath emits the letters as filled
- *   shapes in the color; single-char glyphs carry `char` + `glyphCode`,
- *   multi-char glyphs carry only an alias-style `codeName` (`XTXT_<str>`).
+ * - Which letters have a built-in shape, across the hardcoded character set
+ *   (ASCII a-z / A-Z, Swedish å/ä/ö/Å/Ä/Ö, Latin Extended é/ñ/ü/ç, Cyrillic)
+ *   and outside it (Greek, CJK).
+ * - The shape `createTextShape` makes: getPath emits the letters as filled
+ *   shapes in the color; the shape carries no letter, glyph code or code
+ *   name, which belong to the character that holds it.
  * - Builder rendering of X-prefixed multi-character strings (Xhello → 5
  *   paths, Xα → 1 box, Xcafé → 4 paths) and explicit X-code sequences
  *   joined by `/` (Xh/Xα/Xl/Xl/Xo collapses to 1 character since one char lacks
@@ -44,18 +46,19 @@ import { blissElementDefinitions } from '../src/lib/bliss-element-definitions.js
  *   member of an X-sequence stands alone instead of merging into the
  *   whole-run fallback. A `;`-part slot routes the one-glyph answer
  *   (`B291;Xλ`) and still refuses a word (`B291;Xab`).
- * - The internal routing key naming letters that all have outlines
- *   (`XTXT_hello`, `XTXT_a`) read as those letters: the same picture,
- *   warnings and save as the plain letters, alone, in a part slot and
- *   before a `;` part.
- * - XTXT_ singleton isolation: rendering a text-fallback input does not
- *   leak `XTXT_` keys into the global definitions registry, and two
- *   builders with different XTXT_ inputs render independently.
+ * - The old internal key `XTXT_` (`XTXT_hello`, `XTXT_a`, `XTXT_hαllo`)
+ *   read as the unknown code it is, never as the letters after it: alone,
+ *   in a part slot, before a `;` part and in a definition.
+ * - Registry isolation: rendering a letter drawn as text registers nothing
+ *   under `XTXT_`, and two builders with different such inputs render
+ *   independently.
  *
  * Does NOT cover:
- * - XTXT_ round-trip through `toJSON` (the rendered-SVG-identity contract),
- *   see `BlissSVGBuilder.round-trip.test.js` describe-path
- *   `... > when XTXT_ inputs round-trip through toJSON`.
+ * - The round trip of a letter drawn as text through `toJSON` (the
+ *   rendered-SVG-identity contract), see
+ *   `BlissSVGBuilder.round-trip.test.js`.
+ * - The old internal key everywhere else it can be handed in, see
+ *   `BlissSVGBuilder.x-codes-removed.test.js`.
  * - External glyph rendering for non-text X-codes (the canonical Xa
  *   single-char form is touched here as a regression check; the broader
  *   external-glyph contract lives in `BlissSVGBuilder.external-glyphs.test.js`).
@@ -69,65 +72,68 @@ describe('BlissSVGBuilder text fallback', () => {
   const renderSvg = (input) => new BlissSVGBuilder(input).svgCode;
   const externalGlyphPaths = (svg) => svg.match(/<path[^>]*stroke="none"[^>]*>/g) ?? [];
   const externalGlyphPathDs = (svg) => [...svg.matchAll(/<path[^>]*stroke="none"[^>]*d="([^"]+)"/g)];
+  const hasBuiltInShape = (letter) => builtInLetterShapeOf(letter) !== null;
   const firstMx = (d) => {
     const m = d.match(/M(-?\d+\.?\d*),/);
     return m ? parseFloat(m[1]) : null;
   };
 
-  describe('when checking hasPathData for individual characters', () => {
+  describe('when asking whether an individual letter has a built-in shape', () => {
     it('reports true for hardcoded ASCII lowercase characters', () => {
-      expect(hasPathData('a')).toBe(true);
-      expect(hasPathData('z')).toBe(true);
-      expect(hasPathData('m')).toBe(true);
+      expect(hasBuiltInShape('a')).toBe(true);
+      expect(hasBuiltInShape('z')).toBe(true);
+      expect(hasBuiltInShape('m')).toBe(true);
     });
 
     it('reports true for hardcoded ASCII uppercase characters', () => {
-      expect(hasPathData('A')).toBe(true);
-      expect(hasPathData('Z')).toBe(true);
+      expect(hasBuiltInShape('A')).toBe(true);
+      expect(hasBuiltInShape('Z')).toBe(true);
     });
 
     it('reports true for hardcoded Swedish characters (å/ä/ö/Å/Ä/Ö)', () => {
-      expect(hasPathData('å')).toBe(true);
-      expect(hasPathData('ä')).toBe(true);
-      expect(hasPathData('ö')).toBe(true);
-      expect(hasPathData('Å')).toBe(true);
-      expect(hasPathData('Ä')).toBe(true);
-      expect(hasPathData('Ö')).toBe(true);
+      expect(hasBuiltInShape('å')).toBe(true);
+      expect(hasBuiltInShape('ä')).toBe(true);
+      expect(hasBuiltInShape('ö')).toBe(true);
+      expect(hasBuiltInShape('Å')).toBe(true);
+      expect(hasBuiltInShape('Ä')).toBe(true);
+      expect(hasBuiltInShape('Ö')).toBe(true);
     });
 
     it('reports false for characters not in the hardcoded set', () => {
-      expect(hasPathData('α')).toBe(false); // Greek alpha
-      expect(hasPathData('β')).toBe(false); // Greek beta
-      expect(hasPathData('漢')).toBe(false); // Chinese
-      expect(hasPathData('あ')).toBe(false); // Japanese hiragana
+      expect(hasBuiltInShape('α')).toBe(false); // Greek alpha
+      expect(hasBuiltInShape('β')).toBe(false); // Greek beta
+      expect(hasBuiltInShape('漢')).toBe(false); // Chinese
+      expect(hasBuiltInShape('あ')).toBe(false); // Japanese hiragana
     });
 
     it('reports true for hardcoded Latin Extended characters', () => {
-      expect(hasPathData('é')).toBe(true);
-      expect(hasPathData('ñ')).toBe(true);
-      expect(hasPathData('ü')).toBe(true);
-      expect(hasPathData('ç')).toBe(true);
+      expect(hasBuiltInShape('é')).toBe(true);
+      expect(hasBuiltInShape('ñ')).toBe(true);
+      expect(hasBuiltInShape('ü')).toBe(true);
+      expect(hasBuiltInShape('ç')).toBe(true);
     });
 
     it('reports true for hardcoded Cyrillic characters', () => {
-      expect(hasPathData('я')).toBe(true);
-      expect(hasPathData('б')).toBe(true);
-      expect(hasPathData('Ж')).toBe(true);
+      expect(hasBuiltInShape('я')).toBe(true);
+      expect(hasBuiltInShape('б')).toBe(true);
+      expect(hasBuiltInShape('Ж')).toBe(true);
     });
   });
 
-  describe('when creating a text fallback glyph directly', () => {
-    it('returns a glyph object with required properties for a single character', () => {
-      const glyph = createTextFallbackGlyph('é');
+  describe('when creating a text shape directly', () => {
+    it('returns a shape with what a part is drawn by for a single character, and nothing that names the letter', () => {
+      const glyph = createTextShape('é');
       expect(glyph).toHaveProperty('getPath');
       expect(glyph).toHaveProperty('width');
       expect(glyph).toHaveProperty('height');
-      expect(glyph).toHaveProperty('isExternalGlyph', true);
-      expect(glyph).toHaveProperty('char', 'é');
+      // the character that holds the shape says what letter it is
+      expect(glyph.isExternalGlyph).toBeUndefined();
+      expect(glyph.char).toBeUndefined();
+      expect(glyph.glyphCode).toBeUndefined();
     });
 
     it('emits the letter from getPath as a filled shape, not a text element', () => {
-      const glyph = createTextFallbackGlyph('é');
+      const glyph = createTextShape('é');
       const pathOutput = glyph.getPath(0, 0, {});
       // closes the path of lines it is written into, and opens the next
       expect(pathOutput).toMatch(/^"\/><path stroke="none" fill="#000000" d="M[^"]+"\/><path d="$/);
@@ -135,20 +141,20 @@ describe('BlissSVGBuilder text fallback', () => {
     });
 
     it('applies the color option to the rendered text element', () => {
-      const glyph = createTextFallbackGlyph('ñ');
+      const glyph = createTextShape('ñ');
       const pathOutput = glyph.getPath(0, 0, { color: 'red' });
       expect(pathOutput).toContain('fill="red"');
     });
 
-    it('exposes only an alias-style codeName (no char, no glyphCode) for multi-character strings', () => {
-      const glyph = createTextFallbackGlyph('héllo');
+    it('exposes no code name, letter or glyph code for multi-character strings', () => {
+      const glyph = createTextShape('héllo');
       const pathOutput = glyph.getPath(0, 0, {});
       expect(pathOutput).toMatch(/^"\/><path stroke="none" fill="#000000" d="M[^"]+"\/><path d="$/);
-      // Multi-char text fallback isn't a single glyph: no `char`, no
-      // `glyphCode`. Identity is carried by an alias-style `codeName`.
+      // A text of several letters is a shape and nothing more: no `char`,
+      // no `glyphCode`, and no code name of the library's own.
       expect(glyph.char).toBeUndefined();
       expect(glyph.glyphCode).toBeUndefined();
-      expect(glyph.codeName).toBe('XTXT_héllo');
+      expect(glyph.codeName).toBeUndefined();
     });
   });
 
@@ -396,17 +402,15 @@ describe('BlissSVGBuilder text fallback', () => {
 
   describe('when an X-code sits in a ;-part slot', () => {
     // This describe used to pin the opposite: `B291;Xλ` warned UNKNOWN_CODE
-    // because the part slot never routed X codes at all. That was a routing
-    // hole rather than a contract (the very same glyph was reachable by
-    // writing `B291;XTXT_λ`), and it became visibly asymmetric once a `;`-part
-    // was legalized ON a one-glyph run. The part slot now asks the shared run
-    // grammar for the ONE-glyph answer; the word answer still fails, which is
-    // the boundary this describe really guards.
-    it('routes a fallback letter to the text glyph', () => {
+    // because the part slot never read X codes at all. A letter written in a
+    // slot is read as the one-letter text it spells; a word still fails,
+    // which is the boundary this describe really guards.
+    it('draws a letter with no built-in shape as its text', () => {
       const b = new BlissSVGBuilder('B291;Xλ');
       expect(b.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', '!λ!']]);
       expect(b.svgCode).toContain('h2v4h-2z');
-      expect(b.svgCode).toBe(new BlissSVGBuilder('B291;XTXT_λ').svgCode);
+      expect(b.svgCode).toBe(new BlissSVGBuilder('B291;!λ!').svgCode);
+      expect(b.svgCode).not.toBe(new BlissSVGBuilder('B291;XTXT_λ').svgCode);
     });
 
     it('refuses a word, so a run never splits one glyph across many', () => {
@@ -446,11 +450,11 @@ describe('BlissSVGBuilder text fallback', () => {
       }
     });
 
-    it('still ingests a legal text-fallback code arriving from a real toJSON', () => {
+    it('still ingests a letter drawn as text arriving from a real toJSON, and the old internal key as the unknown code it is', () => {
       for (const input of ['Xλ', 'Xhαllo', 'XTXT_hi']) {
         const direct = new BlissSVGBuilder(input);
         // a letter with no shape is reported, and the same from the save
-        expect(direct.warnings.map((w) => w.code)).toEqual(input === 'XTXT_hi' ? [] : ['MISSING_LETTER_SHAPES']);
+        expect(direct.warnings.map((w) => w.code)).toEqual(input === 'XTXT_hi' ? ['UNKNOWN_CODE'] : ['MISSING_LETTER_SHAPES']);
         const rebuilt = new BlissSVGBuilder(direct.toJSON());
         expect(rebuilt.warnings).toEqual(direct.warnings);
         expect(rebuilt.svgCode).toBe(direct.svgCode);
@@ -468,27 +472,26 @@ describe('BlissSVGBuilder text fallback', () => {
     });
   });
 
-  describe('when the internal routing key names letters that all have outlines', () => {
-    // The text fallback exists for letters that CANNOT be drawn from outlines, so
-    // naming it for letters that can asks for nothing the outlines do not already
-    // give. Reading it as those letters is what makes it round-trip: the key is
-    // never serialized, so `XTXT_hello` came back as `Xhello` and reparsed as five
-    // outlined letters, a different picture with no warning. (GH #19 fold-in.)
-    it('renders the outlined letters rather than one text element', () => {
+  describe('when the old internal key is written before letters', () => {
+    // `XTXT_` was the library's own key for a run drawn as text, and a typed
+    // one was read as the letters after it by accident. It is a code name
+    // like any other now: where nothing is defined under it, an unknown code,
+    // saved as written, so it reads back as the same unknown code.
+    it('reads XTXT_hello as one unknown code, not as five outlined letters', () => {
       const builder = new BlissSVGBuilder('XTXT_hello');
-      expect(builder.toJSON().groups[0].glyphs).toHaveLength(5);
+      expect(builder.toJSON().groups[0].glyphs).toHaveLength(1);
       expect(builder.svgCode).not.toContain('<text');
-      expect(builder.warnings).toEqual([]);
+      expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['UNKNOWN_CODE', 'XTXT_hello']]);
     });
 
-    it('draws the same picture as the letters written plainly', () => {
+    it('does not draw the picture of the letters written plainly', () => {
       expect(new BlissSVGBuilder('XTXT_hello').svgCode)
-        .toBe(new BlissSVGBuilder('Xhello').svgCode);
+        .not.toBe(new BlissSVGBuilder('Xhello').svgCode);
       expect(new BlissSVGBuilder('B291/XTXT_hello').svgCode)
-        .toBe(new BlissSVGBuilder('B291/Xhello').svgCode);
+        .not.toBe(new BlissSVGBuilder('B291/Xhello').svgCode);
     });
 
-    it('survives a round trip that it used to fail', () => {
+    it('survives a round trip, saved as written', () => {
       for (const input of ['XTXT_hello', 'XTXT_a', 'B291/XTXT_hello', 'Xb/XTXT_a']) {
         const builder = new BlissSVGBuilder(input);
         expect(new BlissSVGBuilder(builder.toString()).svgCode).toBe(builder.svgCode);
@@ -499,83 +502,71 @@ describe('BlissSVGBuilder text fallback', () => {
       BlissSVGBuilder.define({ TXTALLOUTLINED: { codeString: 'XTXT_hello' } });
       try {
         const builder = new BlissSVGBuilder('TXTALLOUTLINED');
-        expect(builder.toJSON().groups[0].glyphs).toHaveLength(5);
-        expect(builder.svgCode).toBe(new BlissSVGBuilder('Xhello').svgCode);
+        expect(builder.toJSON().groups[0].glyphs).toHaveLength(1);
+        expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['UNKNOWN_CODE', 'XTXT_hello']]);
+        expect(builder.svgCode).not.toBe(new BlissSVGBuilder('Xhello').svgCode);
       } finally {
         BlissSVGBuilder.removeDefinition('TXTALLOUTLINED');
       }
     });
 
-    it('refuses a part composition the same way the written letters do', () => {
-      // one glyph accepts a `;` part and a word refuses it, so reading the key
-      // as letters has to change this answer too or the two spellings diverge
+    it('reports a part composed onto it as onto any unknown code, where the written letters are refused as a word', () => {
       const key = new BlissSVGBuilder('XTXT_hello;C8');
       const written = new BlissSVGBuilder('Xhello;C8');
-      expect(key.warnings.map(w => w.code)).toEqual(written.warnings.map(w => w.code));
-      expect(key.warnings.map(w => w.code)).toContain('WORD_AS_PART');
-      expect(key.svgCode).toBe(written.svgCode);
+      expect(key.warnings.map((w) => [w.code, w.source])).toEqual([['UNKNOWN_CODE', 'XTXT_hello']]);
+      expect(written.warnings.map(w => w.code)).toContain('WORD_AS_PART');
     });
 
     it.each([
       ['XTXT_a;B86', 'Xa;B86'],
       ['XTXT_ab;B86', 'Xab;B86'],
-    ])('saves %s as %s saves, the letters the key names', (key, written) => {
-      // pins the key read as its letters where a part follows it: a survivor
-      // of the 2026-11 stryker run kept the key as written there
-      expect(new BlissSVGBuilder(key).toJSON()).toEqual(new BlissSVGBuilder(written).toJSON());
+    ])('saves %s as written and not as %s saves, the key naming no letters', (key, written) => {
+      expect(new BlissSVGBuilder(key).toString()).toBe(key);
+      expect(new BlissSVGBuilder(key).toJSON()).not.toEqual(new BlissSVGBuilder(written).toJSON());
     });
 
-    it('refuses to be a part composition, the same way the written letters are', () => {
-      // the `;`-part slot never sees the written-token pass (that pattern is
-      // anchored to a glyph boundary), so it has to read the key itself or the
-      // two disagree: this rendered a text part silently and reloaded as the
-      // failure below, changing the picture with nothing said
+    it('is an unknown code in a part slot, where the written letters are refused as a word', () => {
       const key = new BlissSVGBuilder('B291;XTXT_hello');
       const written = new BlissSVGBuilder('B291;Xhello');
-      expect(key.warnings.map(w => w.code)).toEqual(written.warnings.map(w => w.code));
-      expect(key.warnings.map(w => w.code)).toContain('WORD_AS_PART');
-      expect(key.svgCode).toBe(written.svgCode);
+      expect(key.warnings.map((w) => [w.code, w.source])).toEqual([['UNKNOWN_CODE', 'XTXT_hello']]);
+      expect(written.warnings.map(w => w.code)).toContain('WORD_AS_PART');
       expect(new BlissSVGBuilder(key.toString()).svgCode).toBe(key.svgCode);
     });
 
-    it('is still a usable part when it names one letter', () => {
+    it('is no letter as a part when one letter follows it', () => {
       const key = new BlissSVGBuilder('B291;XTXT_a');
-      expect(key.warnings).toEqual([]);
-      expect(key.svgCode).toBe(new BlissSVGBuilder('B291;Xa').svgCode);
+      expect(key.warnings.map((w) => [w.code, w.source])).toEqual([['UNKNOWN_CODE', 'XTXT_a']]);
+      expect(key.svgCode).not.toBe(new BlissSVGBuilder('B291;Xa').svgCode);
     });
 
-    it('leaves a payload the grammar does not call outlined letters alone', () => {
-      // the boundary that decides whether the key is eaten at all: a digit or an
-      // empty payload is not letters, so the key is what it has always been
+    it('reads the key before a digit or nothing as the same unknown code, drawing no text', () => {
       for (const input of ['XTXT_', 'XTXT_ab9', 'XTXT_123']) {
         const builder = new BlissSVGBuilder(input);
-        expect(builder.warnings).toEqual([]);
-        // still one character, with the ink of the text after the key (which
-        // is one character and one path a letter)
+        expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['UNKNOWN_CODE', input]]);
         expect(builder.toJSON().groups[0].glyphs).toHaveLength(1);
-        const text = renderSvg(`!${input.slice(5)}!`);
         expect(builder.svgCode).not.toContain('<text');
-        expect(furthestApart(filledPathPoints(builder.svgCode), filledPathPoints(text))).toBeLessThan(0.00021);
+        expect(filledPathPoints(builder.svgCode)).toEqual([]);
+        expect(builder.toString()).toBe(input);
       }
     });
 
-    it('leaves a key holding any letter without an outline as one text glyph', () => {
-      // the whole point of the key: XTXT_hαllo still needs it, and α is why
+    it('reads the key before a letter with no built-in shape as one unknown code, not as a text', () => {
       expect(new BlissSVGBuilder('XTXT_hαllo').toJSON().groups[0].glyphs).toHaveLength(1);
-      expect(new BlissSVGBuilder('XTXT_hαllo').svgCode).toBe(renderSvg('Xhαllo'));
+      expect(new BlissSVGBuilder('XTXT_hαllo').svgCode).not.toBe(renderSvg('Xhαllo'));
       expect(new BlissSVGBuilder('XTXT_λ').toJSON().groups[0].glyphs).toHaveLength(1);
-      expect(new BlissSVGBuilder('XTXT_λ').svgCode).toBe(renderSvg('Xλ'));
+      expect(new BlissSVGBuilder('XTXT_λ').svgCode).not.toBe(renderSvg('Xλ'));
+      expect(new BlissSVGBuilder('XTXT_λ').warnings.map((w) => [w.code, w.source])).toEqual([['UNKNOWN_CODE', 'XTXT_λ']]);
     });
   });
 
-  describe('when XTXT_ inputs are isolated from global state', () => {
-    it('does not leak XTXT_ keys into the global definitions registry', () => {
+  describe('when letters drawn from built-in shapes are isolated from global state', () => {
+    it('registers no XTXT_ key in the global definitions registry', () => {
       new BlissSVGBuilder('Xhéllo');
       const xtxtKeys = Object.keys(blissElementDefinitions).filter(k => k.startsWith('XTXT_'));
       expect(xtxtKeys).toHaveLength(0);
     });
 
-    it('renders two builders with different XTXT_ inputs independently', () => {
+    it('renders two builders with different letter inputs independently', () => {
       const builder1 = new BlissSVGBuilder('Xhéllo');
       const builder2 = new BlissSVGBuilder('Xwörld');
       expect(builder1.svgCode).toContain('<svg');

@@ -19,10 +19,11 @@ import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
  *   codes named as a part, a composition object written by hand, and merge()
  *   expanding a definition made after the builder it merges.
  * - A run of outlined letters in a later part: written as `Xab` the
- *   definition is refused, since the run is a word; under the routing key
- *   (`XTXT_ab`) it is reported as the string reports it, not drawn as text.
+ *   definition is refused, since the run is a word; the old internal key
+ *   (`XTXT_ab`) is a name that is not defined, reported as the string
+ *   reports it and not drawn as text.
  * - Controls that reloaded as drawn already: a letter, a text letter, a
- *   routing key, a part bracket placing its part.
+ *   part bracket placing its part.
  *
  * Does NOT cover:
  * - The same spellings written in a string, or baked in a definition a string
@@ -153,11 +154,10 @@ describe('BlissSVGBuilder code string slot rules', () => {
   });
 
   describe('when a later part of a code string holds a run of outlined letters', () => {
-    // note: `XTXT_ab` names letters that all have outlines, so a slot reads it
-    // as the run `Xab`, a word, which cannot be a part. These rows also pin
-    // that a composition object's codes are read before its definitions are
-    // expanded; read after, the run became a text glyph that drew
-    // (killed mutant, C30 Task 3b)
+    // note: `XTXT_ab` was once read as the run `Xab`; it is a code name like
+    // any other now, and names nothing. These rows also pin that a
+    // composition object's codes are read before its definitions are
+    // expanded (killed mutant, C30 Task 3b)
     it('refuses a glyph of B291;Xab where it is defined, naming the run', () => {
       const { defined, errors } = BlissSVGBuilder.define({ RS_RUN: { type: 'glyph', codeString: 'B291;Xab' } });
       expect(defined).toEqual([]);
@@ -169,10 +169,10 @@ describe('BlissSVGBuilder code string slot rules', () => {
 
     it.each([
       'RS_KEY_RUN', 'B313;RS_KEY_RUN',
-    ])('reloads %s from its preserve JSON reporting the word, not drawing it as text', (input) => {
+    ])('reloads %s from its preserve JSON reporting the unknown name, not drawing it as text', (input) => {
       const written = new BlissSVGBuilder(input);
       const reloaded = fromPreserveJson(input);
-      expect(codesOf(written)).toEqual(['WORD_AS_PART']);
+      expect(reportsOf(written)).toEqual([['UNKNOWN_CODE', 'XTXT_ab']]);
       expect(reportsOf(reloaded)).toEqual(reportsOf(written));
       expect(reloaded.svgCode).toBe(written.svgCode);
       expect(reloaded.svgCode).not.toContain('<text');
@@ -213,13 +213,24 @@ describe('BlissSVGBuilder code string slot rules', () => {
     it.each([
       'RS_LETTER', 'B313;RS_LETTER',
       'RS_TEXT_LETTER', 'B313;RS_TEXT_LETTER',
-      'RS_KEY', 'B313;RS_KEY',
       'RS_PLACED', 'B313;RS_PLACED',
     ])('reloads %s from its preserve JSON as the string draws and saves it, silently', (input) => {
       const written = new BlissSVGBuilder(input);
       const reloaded = fromPreserveJson(input);
       // a letter with no shape is reported where it is drawn; nothing else is
-      expect(codesOf(written)).toEqual(/TEXT_LETTER|KEY/.test(input) ? ['MISSING_LETTER_SHAPES'] : []);
+      expect(codesOf(written)).toEqual(/TEXT_LETTER/.test(input) ? ['MISSING_LETTER_SHAPES'] : []);
+      expect(reloaded.warnings).toEqual(written.warnings);
+      expect(reloaded.svgCode).toBe(written.svgCode);
+      expect(reloaded.toString()).toBe(written.toString());
+      expect(reloaded.toString({ preserve: true })).toBe(input);
+    });
+
+    it.each([
+      'RS_KEY', 'B313;RS_KEY',
+    ])('reloads %s from its preserve JSON as the string reports and saves it, the key a name that is not defined', (input) => {
+      const written = new BlissSVGBuilder(input);
+      const reloaded = fromPreserveJson(input);
+      expect(reportsOf(written)).toEqual([['UNKNOWN_CODE', 'XTXT_λ']]);
       expect(reloaded.warnings).toEqual(written.warnings);
       expect(reloaded.svgCode).toBe(written.svgCode);
       expect(reloaded.toString()).toBe(written.toString());

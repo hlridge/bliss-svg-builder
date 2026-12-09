@@ -18,7 +18,9 @@ import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
  *   replacePart, addGroup), each drawing as the letter passed the same way,
  *   and merge() taking in a builder that holds the letter or the glyph.
  * - Every save (default and preserve, string and JSON) reloading each of
- *   these to the same drawing; the `XTXT_` spelling, which drew all along.
+ *   these to the same drawing.
+ * - A glyph of the old internal key `XTXT_`, which is a glyph of a code
+ *   that is not defined.
  *
  * Does NOT cover:
  * - An outlined letter in a glyph, see `BlissSVGBuilder.letter-glyphs.test.js`.
@@ -68,7 +70,6 @@ describe('BlissSVGBuilder text-letter glyphs', () => {
     it.each([
       ['TL_LAMBDA', 'Xλ'],
       ['TL_RED_LAMBDA', '[color=red]>Xλ'],
-      ['TL_KEYED', 'Xλ'],
       ['TL_NAMED', 'Xλ'],
       ['B291/TL_LAMBDA', 'B291/Xλ'],
       ['TL_LAMBDA/B291', 'Xλ/B291'],
@@ -86,6 +87,12 @@ describe('BlissSVGBuilder text-letter glyphs', () => {
       expect(builder.warnings.map((warning) => warning.code)).toEqual(['MISSING_LETTER_SHAPES']);
       expect(builder.warnings).toEqual(new BlissSVGBuilder(twin).warnings);
       expect(reloadsOf(builder)).toEqual(EVERY_SAVE);
+    });
+
+    it('draws TL_KEYED, a glyph of the old internal key, as a code that is not defined and not as Xλ', () => {
+      const builder = new BlissSVGBuilder('TL_KEYED');
+      expect(builder.warnings.map(({ code, source }) => [code, source])).toEqual([['UNKNOWN_CODE', 'XTXT_λ']]);
+      expect(builder.svgCode).not.toBe(svgOf('Xλ'));
     });
 
     it.each([

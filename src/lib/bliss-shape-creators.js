@@ -4,48 +4,8 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { alphabetData } from "../external-font-data/liberation-sans-svg-path-data.js";
 import { TEXT_BOX_TOP, TEXT_BASELINE, TEXT_EM_SIZE, TEXT_DESCENT_SHARE, LETTER_OUTLINE_LIFT, descendsBelowTextBaseline } from "./bliss-constants.js";
 import { builtInLetterShapeOf, layoutTextRun, textRunPaths, textRunDeviceText } from "./bliss-text-run.js";
-
-/**
- * Checks if a character has hardcoded path data available.
- *
- * @param {string} char - The character to check.
- * @return {boolean} True if path data exists, false if text fallback would be used.
- */
-export function hasPathData(char) {
-  return !!alphabetData[`X${char}`];
-}
-
-/**
- * The glyph of a run of X letters of which some letter has no outline among
- * the X letters: one character, drawn as an inline text of the same letters
- * is (see createTextShape), so by the built-in letter shapes where they
- * cover the run, else by the app's text drawer, else by the device's own
- * font, else letter by letter with a box for what nothing draws.
- *
- * @param {string} str - The letters of the run.
- * @param {object} [env] - What can draw a letter with no built-in shape; see
- *   layoutTextRun. Left out where only what the glyph is, not how it is
- *   drawn, is asked for.
- * @param {number} [letterSpace] - The letter spacing of the document; see
- *   layoutTextRun.
- * @return {object} A glyph object compatible with createExternalGlyph.
- */
-export function createTextFallbackGlyph(str, env, letterSpace) {
-  return {
-    ...createTextShape(str, env, letterSpace),
-    isExternalGlyph: true,
-    // Single-char fallback IS a single glyph: `char` + `glyphCode`,
-    // parallel to single X-codes.
-    // Multi-char fallback is a composite carrying multiple chars: no
-    // `char`, no `glyphCode`, but a `codeName` (alias-style identifier).
-    ...(str.length === 1
-      ? { char: str, glyphCode: `XTXT_${str}` }
-      : { codeName: `XTXT_${str}` }),
-  };
-}
 
 /**
  * Create an invisible zero-sized anchor element with zero width and height.
@@ -605,22 +565,12 @@ export function createFiber(height) {
   };
 }
 
-/**
- * Creates an external glyph object for the given rendered character. Its
- * getPath takes the `color` the letter is filled in and an `outline`: with
- * none the letter is filled only (`stroke="none"`); with one (an ink area's)
- * it is stroked at that width too, in the stroke its group sets.
- *
- * @param {string} char - The rendered character (e.g. "a" from input code "Xa").
- * @return {object} An object with getPath, width, kerningRules, char, glyphCode, isExternalGlyph properties.
- */
-export function createExternalGlyph(char) {
-  return letterGlyphOf(alphabetData[`X${char}`]);
-}
-
-// The glyph of one built-in letter, made from its shape data: the one writer
+// The shape of one built-in letter, made from its shape data: the one writer
 // of a letter, whichever table holds the shape and however the letter was
-// written.
+// written. Its getPath takes the `color` the letter is filled in and an
+// `outline`: with none the letter is filled only (`stroke="none"`); with one
+// (an ink area's) it is stroked at that width too, in the stroke its group
+// sets.
 function letterGlyphOf(aObj) {
   const adjustX = -aObj.leftSideBearing;
   const adjustY = -LETTER_OUTLINE_LIFT;
@@ -654,15 +604,7 @@ function letterGlyphOf(aObj) {
     width: aObj.width || 0,
     y: approxMinY,
     height: maxY - approxMinY,
-    // Indicates that this "shape" is an external, non-Bliss glyph.
-    isExternalGlyph: true,
-    // The rendered character.
-    char: aObj.char,
-    // Single external glyph identifier (parallel to B-codes' glyphCode).
-    glyphCode: `X${aObj.char}`,
-    // The kerning rules for the glyph
-    kerningRules: {...aObj.kerningRules}
-  }
+  };
 }
 
 /**

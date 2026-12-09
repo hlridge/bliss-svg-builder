@@ -238,12 +238,11 @@ describe('BlissSVGBuilder serialization canonicalization', () => {
       expect(roundTrip('Xaλ/Xc')).toEqual(INTACT);
     });
 
-    it('never absorbs a single-character text fallback into a run', () => {
-      // `XTXT_λ` surfaces as `Xλ`, which is spelled like an outlined letter but
-      // is not one. What is pinned here is only that the collapse leaves it out
-      // of the run, which is separate from the reparse merge pinned below.
-      expect(serialized('Xa/XTXT_λ')).toBe('Xa/Xλ');
-      expect(serialized('XTXT_λ/Xa')).toBe('Xλ/Xa');
+    it('never absorbs the old internal key into a text', () => {
+      // `XTXT_λ` once surfaced as `Xλ`. It is a code name like any other now,
+      // and names nothing: it is saved as written beside the letter.
+      expect(serialized('Xa/XTXT_λ')).toBe('!a!/XTXT_λ');
+      expect(serialized('XTXT_λ/Xa')).toBe('XTXT_λ/!a!');
     });
 
     // RULED 2026-09-12, and the ruling is about DIRECTION, which is why this is
@@ -252,24 +251,23 @@ describe('BlissSVGBuilder serialization canonicalization', () => {
     // both font text is the worst. A text fallback is only what the library
     // reaches for when no outline exists.
     //
-    // The round trip below therefore moves the pair the WRONG WAY, from the
-    // middle to the worst, and the cost is stated here because the assertions
-    // cannot show it: `Xa` is an outlined <path> before the trip and font text
-    // after, so the pair goes from one path plus one <text> to zero paths and a
-    // single <text> reading "aλ". Reachable without writing the internal key,
-    // via `define({MYFB:{codeString:'Xλ'}})` then `Xa/MYFB`.
+    // A round trip used to move the pair the WRONG WAY, from the middle to the
+    // worst: written with the internal key (`Xa/XTXT_λ`) the pair was saved as
+    // `Xa/Xλ`, which read back as one text glyph "aλ". The key is an unknown
+    // code now, so that road is closed, and what is pinned below is that it
+    // stays closed: the save keeps the two apart and reads back unchanged.
+    // Written as letters, `Xa/Xλ` is one text by design (neighbouring letters
+    // are a run however they are written), and is its own fixed point.
     //
-    // Low priority and deliberately NOT 1.1.0's: the whole font and external-
-    // character direction gets looked over after 1.1.0, and this belongs with it.
-    // The trap this pin exists to catch is a "fix" that makes the round trip
-    // stable by accepting the merge, since that settles it in the wrong
+    // The trap this pin exists to catch is a "fix" that makes a round trip
+    // stable by accepting a merge, since that settles it in the wrong
     // direction. The two todos below are the acceptance criteria, in order.
-    it('currently merges an outlined letter into a one-character text fallback', () => {
-      expect(serialized('Xa/XTXT_λ')).toBe('Xa/Xλ');
-      expect(roundTrip('Xa/XTXT_λ')).toEqual({ samePicture: false, settled: false });
+    it('keeps a letter beside the old internal key apart across a round trip', () => {
+      expect(serialized('Xa/XTXT_λ')).toBe('!a!/XTXT_λ');
+      expect(roundTrip('Xa/XTXT_λ')).toEqual(INTACT);
 
-      // One redraw, not a cascade: the merged form is its own fixed point.
-      expect(serialized('Xa/Xλ')).toBe('Xaλ');
+      // The run written as letters is one text, and its own fixed point.
+      expect(serialized('Xa/Xλ')).toBe('!aλ!');
       expect(roundTrip('Xa/Xλ')).toEqual(INTACT);
     });
 

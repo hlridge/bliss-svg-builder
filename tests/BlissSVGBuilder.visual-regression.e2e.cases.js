@@ -1,4 +1,5 @@
 import { blissElementDefinitions } from '../src/lib/bliss-element-definitions.js';
+import { alphabetData } from '../src/external-font-data/liberation-sans-svg-path-data.js';
 import { codeToFilename } from './utils/case-filename.js';
 
 /**
@@ -34,10 +35,15 @@ import { codeToFilename } from './utils/case-filename.js';
  * codeToFilename).
  */
 
-// Shape tests - all non-character shapes
-const shapeCodes = Object.keys(blissElementDefinitions)
-  .filter(code => !code.startsWith('B'))
-  .sort();
+// Shape tests - all non-character shapes, and each letter with a built-in
+// outline written as its one-letter X code. A letter has no definition of its
+// own, so the letters are listed from the outline data, which names each by
+// that code.
+const letterCodes = Object.keys(alphabetData);
+const shapeCodes = [
+  ...Object.keys(blissElementDefinitions).filter(code => !code.startsWith('B')),
+  ...letterCodes,
+].sort();
 
 // Map shape codes to filenames (handling case-sensitive external characters)
 export const shapeTests = shapeCodes.map(code => {

@@ -16,7 +16,7 @@ import { BlissSVGBuilder } from '../src/index.js';
  * - define() validation: a `type: 'shape'` codeString may only reference other shapes
  *   (built-in primitives or custom shapes); not B-code glyphs, custom glyphs, or external glyphs.
  * - A letter in any spelling refused by define() and patchDefinition() alike, as `Xa`
- *   is: one drawn as text, its `XTXT_` key, under a bracket, a coordinate or a head
+ *   is: one drawn as text, under a bracket, a coordinate or a head
  *   marker, as a part; a run of outlined letters refused as a word.
  * - define() circular reference detection on shapes (self, chain A->B->A).
  *
@@ -185,12 +185,17 @@ describe('BlissSVGBuilder custom shapes', () => {
     const LETTER_SPELLINGS = [
       ['Xλ', '!λ!'],
       ['Xaλ', '!aλ!'],
-      ['XTXT_λ', 'XTXT_λ'],
-      ['XTXT_aλ', 'XTXT_aλ'],
       ['[color=red]Xλ', '!λ!'],
       ['HL8;Xλ:2,0', '!λ!'],
-      ['HL8;XTXT_λ:2,0', 'XTXT_λ'],
       ['Xλ^', '!λ!'],
+    ];
+    // note: the old internal key `XTXT_` spells no letter. It is a code name
+    // like any other, and a shape may hold a name that is not defined, which
+    // is reported where the shape is used.
+    const KEY_SPELLINGS = [
+      ['XTXT_λ', 'XTXT_λ'],
+      ['XTXT_aλ', 'XTXT_aλ'],
+      ['HL8;XTXT_λ:2,0', 'XTXT_λ'],
     ];
 
     it.each(LETTER_SPELLINGS)('define() refuses %s as it refuses Xa, naming %s', (codeString, letter) => {
@@ -215,11 +220,27 @@ describe('BlissSVGBuilder custom shapes', () => {
       expect(result.errors[0]).toContain('cannot reference externalGlyph "!ab!"');
     });
 
-    it('refuses XTXT_ab, a run of outlined letters, as a word', () => {
+    it.each(KEY_SPELLINGS)('define() takes %s as a shape holding a name that is not defined, %s', (codeString, name) => {
+      const result = BlissSVGBuilder.define({ [track('LETTER_SHAPE')]: { type: 'shape', codeString } });
+      expect(result.defined).toEqual(['LETTER_SHAPE']);
+      expect(result.errors).toEqual([]);
+      expect(new BlissSVGBuilder('LETTER_SHAPE').warnings.map(({ code, source }) => [code, source]))
+        .toEqual([['UNKNOWN_CODE', name]]);
+    });
+
+    it.each(KEY_SPELLINGS)('patchDefinition() takes %s as a shape holding a name that is not defined, %s', (codeString, name) => {
+      defineAndTrack({ PATCHED_SHAPE: { type: 'shape', codeString: 'HL8' } });
+      BlissSVGBuilder.patchDefinition('PATCHED_SHAPE', { codeString });
+      expect(new BlissSVGBuilder('PATCHED_SHAPE').warnings.map(({ code, source }) => [code, source]))
+        .toEqual([['UNKNOWN_CODE', name]]);
+    });
+
+    it('takes XTXT_ab as one name that is not defined, no word of letters', () => {
       const result = BlissSVGBuilder.define({ [track('LETTER_SHAPE')]: { type: 'shape', codeString: 'XTXT_ab' } });
-      expect(result.defined).toEqual([]);
-      expect(result.errors).toHaveLength(1);
-      expect(result.errors[0]).toContain('a shape definition cannot be a multi-character word');
+      expect(result.defined).toEqual(['LETTER_SHAPE']);
+      expect(result.errors).toEqual([]);
+      expect(new BlissSVGBuilder('LETTER_SHAPE').warnings.map(({ code, source }) => [code, source]))
+        .toEqual([['UNKNOWN_CODE', 'XTXT_ab']]);
     });
   });
 

@@ -124,11 +124,12 @@ describe('BlissSVGBuilder shapes', () => {
       }
     });
 
-    it('defines a getPath function for each Swedish/Nordic glyph', () => {
+    it('draws each Swedish/Nordic letter from its built-in shape, with no definition under its X name', () => {
       for (const code of unicodeGlyphs) {
-        const def = blissElementDefinitions[code];
-        expect(def, `Definition for ${code} should exist`).toBeDefined();
-        expect(def.getPath, `${code} should have getPath function`).toBeDefined();
+        const builder = new BlissSVGBuilder(code);
+        expect(blissElementDefinitions[code], `No definition is registered under ${code}`).toBeUndefined();
+        expect(builder.warnings, `${code} should draw from a built-in shape`).toEqual([]);
+        expect(builder.svgCode, `${code} should draw a filled letter`).toContain('fill="#000000"');
       }
     });
   });

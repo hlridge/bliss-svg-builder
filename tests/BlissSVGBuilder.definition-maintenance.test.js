@@ -11,13 +11,15 @@ import { BlissSVGBuilder } from '../src/index.js';
  *   glyphs; returns false for unknown codes.
  * - getDefinition: returns null for unknown codes; returns frozen objects
  *   carrying the correct type / isShape / isBuiltIn fields; exposes getPath
- *   as the same function reference for shapes and external glyphs; freezes
+ *   as the same function reference for shapes; answers nothing for the X
+ *   name of a built-in letter, which is a spelling and no definition; freezes
  *   nested objects (e.g. kerningRules); does not surface a hasGetPath flag.
  * - listDefinitions: returns all codes by default; filters by 'shape',
  *   'glyph', 'bare', 'externalGlyph', and 'space' types; the filter is
  *   consistent with per-code getDefinition().type.
  * - removeDefinition: removes a custom definition; returns false for unknown
- *   codes; throws when targeting a built-in shape, glyph, or external glyph.
+ *   codes, an X name among them; throws when targeting a built-in shape or
+ *   glyph.
  * - patchDefinition: patches glyph / shape / externalGlyph / bare properties
  *   selectively; replaces sub-objects (defaultOptions) wholesale rather than
  *   merging; rejects non-existent codes, built-in codes, type changes,
@@ -59,8 +61,8 @@ describe('BlissSVGBuilder definition maintenance', () => {
       expect(BlissSVGBuilder.isDefined('B4')).toBe(true);
     });
 
-    it('returns true for a built-in external glyph (Xa)', () => {
-      expect(BlissSVGBuilder.isDefined('Xa')).toBe(true);
+    it('returns false for the X name of a built-in letter (Xa)', () => {
+      expect(BlissSVGBuilder.isDefined('Xa')).toBe(false);
     });
 
     it('returns false for a code that is not defined', () => {
@@ -90,11 +92,8 @@ describe('BlissSVGBuilder definition maintenance', () => {
       expect(typeof def.codeString).toBe('string');
     });
 
-    it(`returns a definition with type 'externalGlyph' and getPath for a built-in external glyph`, () => {
-      const def = BlissSVGBuilder.getDefinition('Xa');
-      expect(def.type).toBe('externalGlyph');
-      expect(def.isBuiltIn).toBe(true);
-      expect(typeof def.getPath).toBe('function');
+    it('returns null for the X name of a built-in letter, which is a spelling and no definition', () => {
+      expect(BlissSVGBuilder.getDefinition('Xa')).toBeNull();
     });
 
     it('exposes getPath as a function on a built-in shape', () => {
@@ -102,9 +101,9 @@ describe('BlissSVGBuilder definition maintenance', () => {
       expect(typeof def.getPath).toBe('function');
     });
 
-    it('exposes getPath as a function on a built-in external glyph', () => {
+    it('exposes no getPath under the X name of a built-in letter', () => {
       const def = BlissSVGBuilder.getDefinition('Xa');
-      expect(typeof def.getPath).toBe('function');
+      expect(def?.getPath).toBeUndefined();
     });
 
     it('returns the same function reference passed to define() at registration time', () => {
@@ -177,9 +176,12 @@ describe('BlissSVGBuilder definition maintenance', () => {
       expect(glyphs).not.toContain(code);
     });
 
-    it(`filters to external-glyph codes when type is 'externalGlyph'`, () => {
+    it(`filters to external-glyph codes when type is 'externalGlyph', no X name among them`, () => {
+      const code = trackCode('LISTEXT1');
+      BlissSVGBuilder.define({ [code]: { type: 'externalGlyph', getPath: (x, y) => `M${x},${y}h2v8h-2z`, width: 2, char: 'α' } });
       const extGlyphs = BlissSVGBuilder.listDefinitions({ type: 'externalGlyph' });
-      expect(extGlyphs).toContain('Xa');
+      expect(extGlyphs).toContain(code);
+      expect(extGlyphs).not.toContain('Xa');
       expect(extGlyphs).not.toContain('H');
     });
 
@@ -210,10 +212,10 @@ describe('BlissSVGBuilder definition maintenance', () => {
       expect(BlissSVGBuilder.removeDefinition('NONEXISTENT')).toBe(false);
     });
 
-    it('throws when called on a built-in shape, B-code glyph, or external glyph', () => {
+    it('throws when called on a built-in shape or B-code glyph, and removes nothing for an X name', () => {
       expect(() => BlissSVGBuilder.removeDefinition('H')).toThrow('built-in');
       expect(() => BlissSVGBuilder.removeDefinition('B4')).toThrow('built-in');
-      expect(() => BlissSVGBuilder.removeDefinition('Xa')).toThrow('built-in');
+      expect(BlissSVGBuilder.removeDefinition('Xa')).toBe(false);
     });
   });
 

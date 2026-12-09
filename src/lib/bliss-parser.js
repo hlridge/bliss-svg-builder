@@ -5,7 +5,6 @@
  */
 
 import { blissElementDefinitions, builtInCodes, isSpaceGlyph } from "./bliss-element-definitions.js";
-import { hasPathData, createTextFallbackGlyph } from "./bliss-shape-creators.js";
 import {
   resolveHeadIndex, headScanCode
 } from "./bliss-head-glyph-exclusions.js";
@@ -23,22 +22,13 @@ import { TEXT_PART_CODE, KERNING_OPTION_KEYS, MAX_RECURSION_DEPTH, NUMBER_TEXT, 
 // bypass the misplacement gates while ':0,2' met them).
 export const COORD_SUFFIX_PATTERN = new RegExp(String.raw`:(?:${NUMBER_TEXT})?(?:,(?:${NUMBER_TEXT})?)?$`);
 
-// The letters an external-character run is written in, by Unicode block:
-// Basic Latin, Latin-1 Supplement and Latin Extended-A, Latin Extended-B, IPA
-// Extensions, Greek, Cyrillic, Latin Extended Additional. A letter with no
-// built-in outline draws as text. Scripts whose text the text glyph cannot
-// measure or lay out (CJK, right-to-left, joining) are left out.
-const X_RUN_LETTERS = 'a-zA-ZÀ-ſƀ-ɏɐ-ʯͰ-ϿЀ-ӿḀ-ỿ';
-// The body of a written run: letters, with a hyphen-minus allowed only between
-// two of them (`Anna-Karin`). No outline holds a hyphen, so a run with one
-// always draws as one text glyph. Exported so the define() namespace guard
-// tests the SAME grammar the tokenizer below reads: a name of this shape is
-// always read as external text, so it could never be reached as a definition.
-export const X_RUN_BODY = `[${X_RUN_LETTERS}]+(?:-[${X_RUN_LETTERS}]+)*`;
-// One character of a code name: a run letter, a digit, `-`, `.` or `_`. A
-// code is named in the same letters a run is written in, so a definition
-// named in any of them is reachable.
-const CODE_NAME_CHARACTER = String.raw`[${X_RUN_LETTERS}0-9\-._]`;
+// The letters a code is named in, by Unicode block: Basic Latin, Latin-1
+// Supplement and Latin Extended-A, Latin Extended-B, IPA Extensions, Greek,
+// Cyrillic, Latin Extended Additional.
+const CODE_NAME_LETTERS = 'a-zA-ZÀ-ſƀ-ɏɐ-ʯͰ-ϿЀ-ӿḀ-ỿ';
+// One character of a code name: one of those letters, a digit, `-`, `.` or
+// `_`.
+const CODE_NAME_CHARACTER = String.raw`[${CODE_NAME_LETTERS}0-9\-._]`;
 // A part as parsePartString reads it: a code, then that suffix with each axis
 // captured (groups: code, x, y).
 const PART_STRING_PATTERN = new RegExp(String.raw`^(${CODE_NAME_CHARACTER}+)(?::(${NUMBER_TEXT})?(?:,(${NUMBER_TEXT})?)?)?$`);
@@ -222,205 +212,6 @@ export function writesWordIndicatorList(codeString) {
 // input does.
 export function withoutInputWhitespace(codeString) {
   return aroundRegions(codeString, (region) => codeString.slice(region.start, region.end), withoutWhitespace);
-}
-
-// A written X token runs from a glyph boundary to the next structural
-// character: another glyph boundary (`/`), a part boundary (`;`), a head
-// marker (`^`) or a coordinate suffix (`:`). Taking the token WHOLE is what
-// stops a character outside the run grammar from ending the match early and
-// leaving its tail to glue onto the last expanded letter, which destroyed the
-// letter before it. An option bracket at the boundary is part of the token,
-// not a place for a run to hide from routing. A BARE `>` is an option region
-// carrying nothing, and it belongs to the prefix for the same reason: without
-// it a run written behind one was never expanded and then failed as a whole
-// word, while `||`, `|` and even an empty `[]>` all rendered it.
-const X_TOKEN_PATTERN = new RegExp(String.raw`(?<=^|\/)(\[[^\[\]]*\]>?|>)?X([^/;^:]+)`, 'g');
-// A run of two characters at least: one letter alone is the sequence pass's
-// to read (see processXCodes).
-const X_RUN_BODY_PATTERN = new RegExp(`^(?=.{2})${X_RUN_BODY}$`);
-// An unexpanded multi-letter run reaching a `;`-part slot: the run is a word,
-// and a word cannot be composed onto a character. Anchored at both ends so a
-// code that merely CONTAINS X+letters (MAXWELL) or ends in a non-letter
-// (Xhello9) is not mis-flagged. Built from the shared ranges for the same
-// reason as the pattern above: three copies of this class had drifted apart.
-// Letters only: a run holding a hyphen is one glyph, never a word.
-const WORD_AS_PART_PATTERN = new RegExp(`^X[${X_RUN_LETTERS}]{2,}$`);
-// One X letter, optionally behind an option bracket and optionally carrying a
-// trailing decoration, as written in a `/`-separated sequence.
-const X_LETTER_TOKEN_PATTERN = new RegExp(String.raw`^(\[[^\[\]]*\]>?)?X([${X_RUN_LETTERS}])([;^:].*)?$`);
-// A bare X code that is nothing but a run body, with no decoration of any kind.
-const X_BARE_RUN_PATTERN = new RegExp(`^X(${X_RUN_BODY})$`);
-const X_TEXT_FALLBACK_PREFIX = 'XTXT_';
-
-// What a written X token DENOTES, which is the one question every X site asks:
-//   'word'  - every letter has a built-in outline, so the run is shorthand for
-//             a `/`-separated sequence of glyphs.
-//   'glyph' - some character has no outline (a hyphen never has one), so the
-//             WHOLE run becomes one text-fallback glyph; letters of one run
-//             never split across two rendering mechanisms.
-//   null    - not a multi-letter run: one letter (the sequence pass below
-//             decides those), or something that is not a letter at all (a
-//             digit, punctuation, the internal `XTXT_` routing key). Leave the
-//             token exactly as written and let it resolve, or fail, as the
-//             single code it is. The routing key is the one exception, and it
-//             is applied before this is asked: a key whose payload is letters
-//             that ALL have outlines is read as those letters first (see
-//             readTextFallbackKey), so what reaches here still wearing the key
-//             is a key that is genuinely needed.
-// The one outline test the whole X grammar turns on: if every letter has a
-// built-in outline the token stands for that many outlined letters, and if any
-// letter lacks one the WHOLE token is a single text glyph. Letters of one
-// written token never split across two rendering mechanisms.
-const allLettersOutlined = (chars) => [...chars].every(hasPathData);
-
-const classifyXRunBody = (body) =>
-  !X_RUN_BODY_PATTERN.test(body) ? null
-    : allLettersOutlined(body) ? 'word'
-    : 'glyph';
-
-// The routing key `XTXT_<chars>` read as the letters it names, or null when it
-// is not that: a key whose payload some letter of has no outline is what the key
-// is FOR, and a digit or an empty payload is not letters at all. The fallback
-// exists for letters that cannot be drawn from outlines and asks for nothing
-// when they can, and it cannot survive its own serialization there, because the
-// key is never emitted: such a glyph came back as the plain letters and reparsed
-// as outlines, a different picture with no warning.
-//
-// ONE place because two sites ask, and they answered differently until they did
-// not: the written-token pass below, and the `;`-part slot, which the token pass
-// never sees because its pattern is anchored to a glyph boundary.
-const readTextFallbackKey = (code) => {
-  if (typeof code !== 'string' || !code.startsWith(X_TEXT_FALLBACK_PREFIX)) return null;
-  const asWritten = `X${code.slice(X_TEXT_FALLBACK_PREFIX.length)}`;
-  return classifyXCode(asWritten) === 'letters' ? asWritten : null;
-};
-
-// Where the X pass writes the routing key: where a character starts, which is
-// the start of the text, after a `/`, or after the bracket or the `>` of the
-// option region in front of the character.
-const ROUTING_KEY_AT_CHARACTER_START = new RegExp(String.raw`(^|[/\]>])${X_TEXT_FALLBACK_PREFIX}`, 'g');
-
-// Text the parser reports, with each routing key spelled as the X code it
-// stands for (`Xλ:abc`), so a warning quotes a letter drawn as text the way it
-// is written and never names the key, which is internal. A code that merely
-// contains the key's letters is left as it is.
-const withXCodesAsWritten = (text) => text.replace(ROUTING_KEY_AT_CHARACTER_START, '$1X');
-
-// The code a `;` part slot reads a code as. The glyph-boundary pass never sees
-// a slot, so a letter with no outline is made its text-fallback glyph here,
-// as that pass makes one written alone, and a routing key is read as the
-// letters it names when they all have outlines (readTextFallbackKey). Asked
-// of the code written in a slot, of the code an alias there names and of the
-// one code a definition draws, so each draws what the code written in its
-// place draws. Exported so define() judges a code a definition holds as it
-// is read.
-export const slotCodeOf = (code) => {
-  const keyAsLetters = readTextFallbackKey(code);
-  if (keyAsLetters !== null) return keyAsLetters;
-  return classifyXCode(code) === 'glyph' ? `${X_TEXT_FALLBACK_PREFIX}${code.slice(1)}` : code;
-};
-
-// The definition a text-fallback glyph is read by in a part slot: one made for
-// its letters, drawn as a shape.
-const textFallbackDefinitionOf = (code) => {
-  const glyph = createTextFallbackGlyph(code.slice(X_TEXT_FALLBACK_PREFIX.length));
-  glyph.isShape = true;
-  return glyph;
-};
-
-// Rewrites the X shorthand in a code string into the codes the renderer knows:
-// per-character `X<letter>` codes for an outlined run, one `XTXT_<chars>` glyph
-// for a run that needs the text fallback. Shared by the top-level input and the
-// definition-expansion path so a run means the same thing wherever it is
-// written, and exported so define() can ask what a codeString expands to.
-export function processXCodes(codeString) {
-  let expanded = codeString.replace(X_TOKEN_PATTERN, (match, optionPrefix = '', chars, offset) => {
-    // Read the routing key as the letters it names (see readTextFallbackKey),
-    // then treat it from here on exactly as if they had been written, so it
-    // means the same thing in every position its written twin can take.
-    const asWritten = readTextFallbackKey(`X${chars}`);
-    const body = asWritten !== null ? asWritten.slice(1) : chars;
-    // The token as it would have been written, once the key is read.
-    const written = asWritten !== null ? optionPrefix + asWritten : match;
-
-    const denotes = classifyXRunBody(body);
-    if (!denotes) return written;
-
-    // A real `;`-part composes onto ONE character. A run that is a word must
-    // therefore stay whole and fail as the word it is; expanding it would bind
-    // the part to the last letter instead of to the written token. A run that
-    // collapses to one glyph is a character like any other and takes the part.
-    // The other things a following `;` can mean are not compositions and never
-    // suppress expansion: `;;` attaches a word-level overlay to the WORD the
-    // run expands into (matching the written `Xa/Xb;;B81` twin), a bare
-    // trailing `;` composes nothing, and a `;` immediately before a `/` opens an
-    // empty part slot. That last case only reaches this pass from a definition
-    // codeString, which stores word breaks as written, so without it the same
-    // content expands at top level and fails inside a definition.
-    const rest = codeString.slice(offset + match.length);
-    const composesAPart = rest.startsWith(';')
-      && !rest.startsWith(';;')
-      && rest.length > 1
-      && !rest.startsWith(';/');
-    if (composesAPart && denotes === 'word') return written;
-
-    // For an outlined run the option prefix rides the FIRST expanded glyph,
-    // matching the written /-expansion exactly ([opts]Xab === [opts]Xa/Xb).
-    // A run that collapses to one glyph keeps the prefix on that glyph, so the
-    // option scopes the whole run; that deliberately differs from the written
-    // sequence form, where a prefix binds one member and the member stands
-    // alone.
-    return denotes === 'word'
-      ? optionPrefix + [...body].map(char => `X${char}`).join('/')
-      : `${optionPrefix}XTXT_${body}`;
-  });
-
-  // A written sequence of single-letter X codes merges by the same rule, so
-  // `Xa/Xλ` and `Xaλ` both mean one text glyph. A decoration on the LAST member
-  // belongs to whatever the merge produces: without that, the decorated letter
-  // stayed outside the merge and failed as an unknown code.
-  const parts = expanded.split('/');
-  const result = [];
-  let currentXSequence = [];
-
-  const flushXSequence = (decoration = '') => {
-    if (currentXSequence.length === 0) return;
-
-    const letters = currentXSequence;
-    if (letters.every(hasPathData)) {
-      letters.forEach((char, i) => {
-        result.push(`X${char}${i === letters.length - 1 ? decoration : ''}`);
-      });
-    } else {
-      result.push(`XTXT_${letters.join('')}${decoration}`);
-    }
-    currentXSequence = [];
-  };
-
-  for (const part of parts) {
-    const token = part.match(X_LETTER_TOKEN_PATTERN);
-
-    if (token && !token[1]) {
-      currentXSequence.push(token[2]);
-      if (token[3]) flushXSequence(token[3]);
-      continue;
-    }
-
-    flushXSequence();
-    // An option-prefixed single-char X-code stands alone: the option scopes to
-    // that one character, so it never merges into a whole-run fallback. An
-    // outlined letter passes through unchanged (it resolves via its definition
-    // downstream); only a fallback letter is rewritten so the XTXT_ route can
-    // see it.
-    if (token && !hasPathData(token[2])) {
-      result.push(`${token[1]}XTXT_${token[2]}${token[3] ?? ''}`);
-    } else {
-      result.push(part);
-    }
-  }
-  flushXSequence();
-
-  return result.join('/');
 }
 
 // The kerning values an options object carries, in the order they were written,
@@ -674,23 +465,6 @@ function letterLayoutOf(text) {
   return { isExternalGlyph: true, char: text, ...(kerningRules !== null && { kerningRules }) };
 }
 
-// What a bare X code denotes, for the sites that meet one already stripped of
-// its options and decoration (a `;`-part slot, object input). The same question
-// processXCodes asks of a written token, asked of a finished code:
-//   'glyph'   - some character has no built-in outline (a hyphen never has
-//               one), so the whole code is ONE text-fallback glyph.
-//   'letters' - every letter has an outline, so the code stands for that many
-//               outlined letters: one character if there is one letter, a word
-//               if there are more.
-//   null      - not an X run at all (`Xab9`, `X-`, `XTXT_hi`, `B291`), so it
-//               denotes nothing here and has to resolve, or fail, as the
-//               single code it is.
-export function classifyXCode(code) {
-  const match = typeof code === 'string' ? code.match(X_BARE_RUN_PATTERN) : null;
-  if (!match) return null;
-  return allLettersOutlined(match[1]) ? 'letters' : 'glyph';
-}
-
 // A head marker in a code string: a `^` ending a character, at the end or
 // before a `;` part. An option bracket is matched whole and kept, by the
 // grammar every bracket reader shares, so a caret inside a value
@@ -762,18 +536,15 @@ export function pullsInWordSpace(glyph) {
 // option bracket leaves a character the one it is. A second base part makes
 // another character, yet the data stay with it: the layout, which sees the
 // parts, turns them off (basePartCount), and they apply again once that part
-// is removed. A built-in carries its own; a code without an outline draws as
-// its text-fallback glyph; a defined name that stands for one character takes
-// what it does not set itself from the character its code string is made of,
-// as its expansion does, reading that character's code as a part slot reads
-// it (slotCodeOf), so a letter without an outline lends what its text-fallback
-// glyph carries, and a character made from an inline text lends what a text
-// character is given. A name whose code string fuses two base parts is drawn inside
+// is removed. A built-in carries its own; a defined name that stands for one
+// character takes what it does not set itself from the character its code
+// string is made of, as its expansion does, and a character made from an
+// inline text lends what a text character is given. A name whose code string
+// fuses two base parts is drawn inside
 // one part, where the layout cannot see them, so it lends only what it sets
 // itself. Exported so a glyph read from a composition object takes the data
 // its string spelling takes.
 export function layoutDefinitionOf(code, definitions, depth = 0) {
-  if (code.startsWith('XTXT_')) return createTextFallbackGlyph(code.slice(5));
   const definition = Object.hasOwn(definitions, code) ? definitions[code] : undefined;
   if (typeof definition?.codeString !== 'string' || builtInCodes.has(code) || depth >= MAX_RECURSION_DEPTH) {
     return definition;
@@ -783,7 +554,7 @@ export function layoutDefinitionOf(code, definitions, depth = 0) {
   const base = firstBaseCode(definition.codeString);
   const inner = base === TEXT_STAND_IN
     ? letterLayoutOf(textsOf(definition.codeString)[0].content)
-    : layoutDefinitionOf(slotCodeOf(base), definitions, depth + 1);
+    : layoutDefinitionOf(base, definitions, depth + 1);
   if (!inner) return definition;
   return {
     isExternalGlyph: definition.isExternalGlyph ?? inner.isExternalGlyph,
@@ -815,12 +586,12 @@ function finalCodeStringOf(code, definitions, visited = new Set()) {
 }
 
 // Whether a code string draws one character: no word break written, and none
-// made by a letter run or by an alias its first code stands for. A `/` in a
-// caption block is content and breaks nothing.
+// made by an alias its first code stands for. A `/` in a caption block is
+// content and breaks nothing.
 function drawsOneCharacter(codeString, definitions) {
-  if (processXCodes(judgedCodeString(codeString)).includes('/')) return false;
+  if (judgedCodeString(codeString).includes('/')) return false;
   const base = firstBaseCode(codeString);
-  return !processXCodes(finalCodeStringOf(base, definitions) ?? base).includes('/');
+  return !(finalCodeStringOf(base, definitions) ?? base).includes('/');
 }
 
 // A definition's code string read as what the definition is. A character
@@ -1164,16 +935,13 @@ export class BlissParser {
     inputString = inputString.replace(/\s/g, '');
 
     // The text as written, as a warning quotes it and the `;;` overlay keeps
-    // it: each bracket the tokenizer set aside put back, and each letter drawn
-    // as text spelled as its X code rather than the routing key the X pass
-    // reads it under. The keys go first, while every bracket is still a
-    // placeholder, so the text of an option is never touched.
+    // it: each bracket, text and caption the tokenizer set aside put back.
     const restorePlaceholders = (str) => {
       if (!str) return str; // Handle undefined/null/empty (matches #parseOptions behavior)
       // A text that was written out letter by letter is quoted as the one
       // text it was written as, wherever all of its letters are quoted.
       for (const { letters, written } of letterRuns) str = str.split(letters).join(written);
-      return withXCodesAsWritten(str).replace(/(?:\{|\[)PLACEHOLDER_(\d+)(?:\}|\])|\uFDD0(\d+)\uFDD1/g, (match, bracketed, text) => {
+      return str.replace(/(?:\{|\[)PLACEHOLDER_(\d+)(?:\}|\])|\uFDD0(\d+)\uFDD1/g, (match, bracketed, text) => {
         const placeholder = placeholderMap[`PLACEHOLDER_${bracketed ?? text}`];
         if (placeholder) {
           const { content, openBracket, closeBracket } = placeholder;
@@ -1234,8 +1002,8 @@ export class BlissParser {
 
     // A text of several letters that all have a built-in shape is that many
     // characters, one for each letter, so its slot is written out here as one
-    // slot a letter before the string is read as codes, as an X run is: every
-    // rule that counts characters then reads the word it is. What is written
+    // slot a letter before the string is read as codes: every rule that
+    // counts characters then reads the word it is. What is written
     // around the text goes where it acts. The brackets stay on the first
     // letter as written, and each later letter takes a copy of the first
     // character bracket and of the first part bracket that reports nothing
@@ -1936,11 +1704,10 @@ export class BlissParser {
               }
             }
             // The code behind the bracket is read as the gate above reads it,
-            // without its `;` parts or coordinate: `[color=red]>Xa;B86` is the
-            // letter a. Reading everything up to the first `:` left the parts
-            // attached, so the lookup named nothing and the letter was spaced
-            // as a Bliss character. A text-fallback code is never in the
-            // registry, and is derived the way the other XTXT_ sites derive it.
+            // without its `;` parts or coordinate: `[color=red]>B1;B86` is the
+            // character B1. Reading everything up to the first `:` left the
+            // parts attached, so the lookup named nothing and the character
+            // lost the layout data of its code.
             const definition = layoutDefinitionOf(gateBase, definitions) ?? {};
             // The identity code stays on the PART here: `[opts]>` binds the
             // option to a part, so the glyph is an anonymous wrapper around a
@@ -2045,22 +1812,12 @@ export class BlissParser {
           const useBaseCodeLookup = isWordDefinition || misplacedCharIndicator || isEmptyStrip;
           const definition = useBaseCodeLookup
             ? (definitions[potentialBaseCode] || {})
-            : codeForLookup.startsWith('XTXT_')
-              ? textFallbackDefinitionOf(codeForLookup)
-              : (definitions[codeForLookup] || {});
+            : (definitions[codeForLookup] || {});
 
           // If we have a codeString, recursively expand it
           if (definition.codeString) {
             // Strict Indicator Separation: `;` no longer rewrites a definition's
             // baked indicators, so the codeString expands verbatim.
-            //
-            // X-runs are string-level sugar, so they have to be resolved before
-            // the string is read as a sequence of codes. The top-level input is
-            // processed on entry; a definition's codeString is a code string in
-            // its own right and gets the same treatment here, which is the one
-            // point every definition passes through at every nesting depth.
-            // The pass is identity for any string without an X-run, and no
-            // built-in definition contains one.
             //
             // What is expanded is the code the definition draws: a bracket
             // leading its code string is the definition's own options, which
@@ -2072,7 +1829,7 @@ export class BlissParser {
             // before that point have nothing held.
             const heldReports = [];
             const { codeString: drawnCodeString, options: ownOptions } = BlissParser.#readDefinition(potentialBaseCode, definition, (report) => heldReports.push(report));
-            const codeStringToExpand = lettersOfTexts(processXCodes(setAsideInDefinition(drawnCodeString)));
+            const codeStringToExpand = lettersOfTexts(setAsideInDefinition(drawnCodeString));
             const isBareAlias = BlissParser.#isBareAlias(definition);
 
             // Built-in single-character codes: skip expansion, let parseParts handle it.
@@ -2333,10 +2090,9 @@ export class BlissParser {
           }
 
           // Base case - create object with properties from definition. A
-          // character written with a coordinate or `;` parts (`Xa:1`, `Xa;B86`)
+          // character written with a coordinate or `;` parts (`B1:1`, `B1;B86`)
           // names no definition as written, so its layout data is read from
-          // its base code. Without it a letter was spaced as a Bliss
-          // character, a digit lost its kerning and a punctuation mark stopped
+          // its base code. Without it a digit lost its kerning and a punctuation mark stopped
           // pulling in the word space, while the builder keeps all three when
           // it gives a character a part or a position, and every save writes
           // this form. A second base part makes another character: the
@@ -2376,7 +2132,7 @@ export class BlissParser {
         return expandedParts;
       }
 
-      const processedGroupCodeString = lettersOfTexts(processXCodes(groupCodeString));
+      const processedGroupCodeString = lettersOfTexts(groupCodeString);
       const expandedGlyphParts = replaceWithDefinition(processedGroupCodeString, blissElementDefinitions);
 
       // A group option binds to ONE word-group. Bound to an alias whose
@@ -2628,13 +2384,10 @@ export class BlissParser {
         // also rides the glyph itself: a multi-part anatomy or a custom
         // typed-glyph identity (glyphCode) has no part-level carrier, and
         // the serializer's written-name consult restores the
-        // written name only for a clean instance of the definition. A letter
-        // drawn as text has a glyph code too, but it names the one part
-        // itself, so that part carries the recording.
+        // written name only for a clean instance of the definition.
         if (_aliasCodeName && !isSpace) {
           if (glyphObj.parts.length === 1
-              && (!glyphObj.glyphCode || builtInCodes.has(glyphObj.glyphCode)
-                || glyphObj.glyphCode.startsWith(X_TEXT_FALLBACK_PREFIX))) {
+              && (!glyphObj.glyphCode || builtInCodes.has(glyphObj.glyphCode))) {
             glyphObj.parts[0]._aliasCodeName = _aliasCodeName;
             if (_aliasPosition !== undefined) glyphObj.parts[0]._aliasPosition = _aliasPosition;
           }
@@ -2829,11 +2582,9 @@ export class BlissParser {
 
   /**
    * Rename a part to the one code its definition draws, when that code has no
-   * code string to hold as a part of its own (a primitive, a letter, or a
-   * shape drawn by its own function), read as a part slot reads a code
-   * (slotCodeOf), so a letter without an outline draws as its text-fallback
-   * glyph. The written name is recorded so a `preserve` save can restore it;
-   * default output keeps the code drawn.
+   * code string to hold as a part of its own (a primitive, or a shape drawn
+   * by its own function). The written name is recorded so a `preserve` save
+   * can restore it; default output keeps the code drawn.
    *
    * A typed glyph or shape holds what it draws, so the drawn code's own
    * options are this part's too, and win over the definition's own where both
@@ -2841,8 +2592,7 @@ export class BlissParser {
    * the code it names instead, and #applyEffectiveMetadata gives it that
    * code's options under the alias's own.
    */
-  static #renameToDrawnCode(part, code, definition) {
-    const drawnCode = slotCodeOf(code);
+  static #renameToDrawnCode(part, drawnCode, definition) {
     // A name recorded further out (a bare alias read through to this
     // definition) is the one written, and stays.
     part._aliasCodeName ??= part.codeName;
@@ -2888,7 +2638,7 @@ export class BlissParser {
   static #readThroughRenames(part, definition, warn) {
     const written = part.codeName;
     if (!BlissParser.#isShorthand(definition)
-        || processXCodes(finalCodeStringOf(written, blissElementDefinitions) ?? '').includes('/')) {
+        || (finalCodeStringOf(written, blissElementDefinitions) ?? '').includes('/')) {
       return { definition };
     }
     // Walked before any link is read, since where the chain ends decides how
@@ -2986,9 +2736,9 @@ export class BlissParser {
   // code is one code is #oneCodeDefinitionOf's to say.
   static #linkOf(codeString) {
     const coordinate = codeString.match(COORD_SUFFIX_PATTERN);
-    if (coordinate === null || coordinate.index === 0) return { code: slotCodeOf(codeString) };
+    if (coordinate === null || coordinate.index === 0) return { code: codeString };
     const [x, y] = coordinate[0].slice(1).split(',').map((axis) => (axis === '' ? undefined : axis));
-    return { code: slotCodeOf(codeString.slice(0, coordinate.index)), x, y };
+    return { code: codeString.slice(0, coordinate.index), x, y };
   }
 
   // Place a part read through links that place its code where they place it,
@@ -3011,11 +2761,9 @@ export class BlissParser {
 
   // The definition one code is read by in a part slot, or undefined when the
   // code is not one (it holds a character the DSL reads as structure, which
-  // the parser splits on before it looks a name up) or names nothing. A
-  // text-fallback glyph has one made for its letters.
+  // the parser splits on before it looks a name up) or names nothing.
   static #oneCodeDefinitionOf(code) {
     if (!SINGLE_CODE_TOKEN.test(code)) return undefined;
-    if (code.startsWith(X_TEXT_FALLBACK_PREFIX)) return textFallbackDefinitionOf(code);
     return Object.hasOwn(blissElementDefinitions, code) ? blissElementDefinitions[code] : undefined;
   }
 
@@ -3245,24 +2993,7 @@ export class BlissParser {
       // (merged in below), as a link of the chain further in.
       if (depth === 0 && partOptions) part.options = { ...partOptions, ...part.options };
 
-      // A `;`-part slot sits inside a glyph, so the glyph-boundary
-      // anchored expansion pass (processXCodes) never sees it: without this, a
-      // fallback letter written as a part failed as an unknown code
-      // although the same glyph is reachable as `XTXT_λ`, and a run that
-      // collapses to one glyph was refused as a word although it is one
-      // character. Ask the shared grammar for the one-glyph answer only;
-      // a real word still fails here, which is what keeps a run from
-      // splitting one glyph across many.
-      // The written-token pass reads a routing key as the letters it names
-      // (see readTextFallbackKey); this slot has to read it the same way or
-      // the two disagree about what one code means. A multi-letter one is
-      // then a word here and fails below exactly as `B291;Xhello` does,
-      // instead of rendering silently and reloading as that failure.
-      if (part.codeName !== undefined) part.codeName = slotCodeOf(part.codeName);
-
-      const { definition, position } = part.codeName?.startsWith('XTXT_')
-        ? { definition: textFallbackDefinitionOf(part.codeName) }
-        : BlissParser.#readThroughRenames(part, blissElementDefinitions[part.codeName] || {}, warn);
+      const { definition, position } = BlissParser.#readThroughRenames(part, blissElementDefinitions[part.codeName] || {}, warn);
       // The code the definition draws, behind the bracket that leads its
       // code string, which is the definition's own options and so this
       // part's.
@@ -3285,12 +3016,6 @@ export class BlissParser {
         } else {
           BlissParser.#renameToDrawnCode(part, codeString, definition);
         }
-      }
-
-      // Detect unexpanded multi-char X-codes (word text used as ; part)
-      if (WORD_AS_PART_PATTERN.test(part.codeName)) {
-        part.error = `Multi-character text "${part.codeName.slice(1)}" is a word and cannot be composed with ;`;
-        part.errorCode = 'WORD_AS_PART';
       }
 
       BlissParser.#applyDefinitionMetadata(part, definition, ownOptions);

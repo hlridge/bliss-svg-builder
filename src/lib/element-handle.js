@@ -206,29 +206,19 @@ export class ElementHandle {
     if (!node) return '';
 
     // Glyph level: the input code that produces this glyph, when it is
-    // actually a glyph. Empty string for composites, bare shape primitives,
-    // and multi-char text fallback. The presence of glyphCode IS the
-    // "this is a glyph" signal (set by the parser for B-codes, X-codes,
-    // single-char text fallback, and define()d 'glyph'-type aliases).
-    // For single-char text fallback the internal routing key 'XTXT_<char>'
-    // is surfaced publicly as 'X<char>'. Mirrors the rule in BlissElement.
+    // actually a glyph. Empty string for composites, bare shape primitives
+    // and letters. The presence of glyphCode IS the "this is a glyph"
+    // signal (set by the parser for B-codes and define()d 'glyph'-type
+    // aliases). Mirrors the rule in BlissElement.
     if (this.#level === 2) {
-      if (typeof node.glyphCode === 'string') {
-        return node.glyphCode.startsWith('XTXT_')
-          ? 'X' + node.glyphCode.slice(5)
-          : node.glyphCode;
-      }
-      return '';
+      return typeof node.glyphCode === 'string' ? node.glyphCode : '';
     }
 
     // Part level: structural lookup key. Group level: groups have no
-    // codeName field on their data object, so this returns ''.
-    // For text-fallback parts the internal routing key 'XTXT_<chars>' is
-    // surfaced publicly as 'X<chars>'. An inline text has no code a caller
-    // can name, so its part reports none.
+    // codeName field on their data object, so this returns ''. An inline
+    // text has no code a caller can name, so its part reports none.
     const code = node.codeName ?? '';
-    if (code === TEXT_PART_CODE) return '';
-    return code.startsWith('XTXT_') ? 'X' + code.slice(5) : code;
+    return code === TEXT_PART_CODE ? '' : code;
   }
 
   get char() {

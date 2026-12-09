@@ -6,7 +6,7 @@
 
 import { blissElementDefinitions, builtInCodes, isSpaceGlyph } from "./bliss-element-definitions.js";
 import { TEXT_PART_CODE, INTERNAL_OPTIONS, PUBLICATION_MAP, ANCHOR_ATTRIBUTE_NAMES, BAND_HEIGHT, HIT_MARGIN, PART_HIT_MARGIN, INK_AREA_MARGIN, DEFAULT_STROKE_WIDTH, ELEMENT_CLASSES, BACKGROUND_AREA_ELEMENTS, isDocumentDefiningAttribute, isSafeAttributeName, generateKey, MAX_RECURSION_DEPTH, WARNING_CODES, writtenWidth, cssNumber } from "./bliss-constants.js";
-import { createTextFallbackGlyph, createTextShape } from "./bliss-shape-creators.js";
+import { createTextShape } from "./bliss-shape-creators.js";
 import { drawnLetterOf, letterGap } from "./bliss-text-run.js";
 import { basePartCount, classifyIndicatorKind } from "./indicator-utils.js";
 import { resolveHeadIndex, headScanCode } from "./bliss-head-glyph-exclusions.js";
@@ -1189,18 +1189,14 @@ export class BlissElement {
 
         // codeName at glyph level: the input code that produces this glyph,
         // when the glyph is actually a glyph. Empty string for composites,
-        // bare shape primitives, ad-hoc composites, and multi-char text
-        // fallback. The presence of glyphCode IS the "this is a glyph" signal:
-        // the parser only sets it for registered glyphs (B-codes, X-codes,
-        // single-char text fallback, define()d 'glyph'-type aliases). The JSON
-        // postParse step (bliss-svg-builder.js) normalizes JSON's codeName
-        // field back to glyphCode, so glyph-level codeName never reaches
-        // construction. For single-char text fallback the parser stores
-        // 'XTXT_<char>' as the internal routing key; surface it publicly as
-        // 'X<char>'.
+        // bare shape primitives, ad-hoc composites and letters. The presence
+        // of glyphCode IS the "this is a glyph" signal: the parser only sets
+        // it for registered glyphs (B-codes, define()d 'glyph'-type aliases).
+        // The JSON postParse step (bliss-svg-builder.js) normalizes JSON's
+        // codeName field back to glyphCode, so glyph-level codeName never
+        // reaches construction.
         if (typeof this.#blissObj.glyphCode === 'string') {
-          const code = this.#blissObj.glyphCode;
-          this.#codeName = code.startsWith('XTXT_') ? 'X' + code.slice(5) : code;
+          this.#codeName = this.#blissObj.glyphCode;
         } else {
           this.#codeName = "";
         }
@@ -1405,17 +1401,15 @@ export class BlissElement {
         }
       } else {
         // Part level (level >= 3)
-        const elementDefinition = this.#blissObj.codeName?.startsWith('XTXT_')
-          ? (() => { const g = createTextFallbackGlyph(this.#blissObj.codeName.slice(5), this.#sharedOptions.textEnv, this.#sharedOptions.letterSpace); g.isShape = true; return g; })()
-          // An inline text has no code to look a shape up by: its shape is
-          // made from the text it holds. One the parser refused (a word
-          // written where a part stands) has no shape, and fails as a part
-          // with no definition does.
-          : this.#blissObj.codeName === TEXT_PART_CODE
-            ? (this.#blissObj.error === undefined
-              ? createTextShape(this.#blissObj.text, this.#sharedOptions.textEnv, this.#sharedOptions.letterSpace)
-              : undefined)
-            : blissElementDefinitions[this.#blissObj.codeName];
+        // An inline text has no code to look a shape up by: its shape is
+        // made from the text it holds. One the parser refused (a word
+        // written where a part stands) has no shape, and fails as a part
+        // with no definition does.
+        const elementDefinition = this.#blissObj.codeName === TEXT_PART_CODE
+          ? (this.#blissObj.error === undefined
+            ? createTextShape(this.#blissObj.text, this.#sharedOptions.textEnv, this.#sharedOptions.letterSpace)
+            : undefined)
+          : blissElementDefinitions[this.#blissObj.codeName];
         const isPredefinedElement = !!elementDefinition && !!elementDefinition.getPath;
         const isCompositeElement = !!this.#blissObj.parts && this.#blissObj.parts.length > 0;
   
@@ -1487,10 +1481,7 @@ export class BlissElement {
             this.#relativeToParentY = this.#blissObj.y;
           }
         } else if (isCompositeElement) {
-          // Surface 'XTXT_<chars>' (internal text-fallback routing key) as
-          // 'X<chars>' publicly. Internal lookup uses #blissObj.codeName.
-          const raw = this.#blissObj.codeName || "";
-          this.#codeName = raw.startsWith('XTXT_') ? 'X' + raw.slice(5) : raw;
+          this.#codeName = this.#blissObj.codeName || "";
           this.#handleCompositeElement(this.#blissObj.parts);
         }
       }
@@ -2298,13 +2289,9 @@ export class BlissElement {
   #handlePredefinedElement(definition) {
     if (typeof definition?.getPath !== 'function') throw new Error('An element is only predefined if has a proper getPath function.');
 
-    // Surface 'XTXT_<chars>' (internal text-fallback routing key) as
-    // 'X<chars>' publicly. Internal lookup uses #blissObj.codeName. An inline
-    // text has no code a caller can name, so its part reports none.
+    // An inline text has no code a caller can name, so its part reports none.
     const raw = this.#blissObj.codeName;
-    this.#codeName = (typeof raw === 'string' && raw.startsWith('XTXT_'))
-      ? 'X' + raw.slice(5)
-      : raw === TEXT_PART_CODE ? '' : raw;
+    this.#codeName = raw === TEXT_PART_CODE ? '' : raw;
     this.#extraPathOptions = definition.extraPathOptions || {}; //default: empty object
     this.#isCharacter = !!definition.isCharacter;               //default: false
     this.#isShape = !!definition.isShape;                      //default: false

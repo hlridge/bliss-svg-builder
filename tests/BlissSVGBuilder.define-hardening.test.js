@@ -145,12 +145,12 @@ describe('BlissSVGBuilder define hardening', () => {
       expect(BlissSVGBuilder.isDefined(code)).toBe(false);
     });
 
-    it('errors for a built-in outlined letter name and keeps the built-in', () => {
+    it('errors for the X name of a built-in letter and defines nothing under it', () => {
       const result = BlissSVGBuilder.define({ Xq: { codeString: 'B291' } }, { overwrite: true });
       expect(result.defined).toEqual([]);
       expect(result.errors[0]).toContain('external-character namespace');
-      expect(BlissSVGBuilder.getDefinition('Xq').isBuiltIn).toBe(true);
-      expect(BlissSVGBuilder.getDefinition('Xq').codeString).toBeUndefined();
+      expect(BlissSVGBuilder.getDefinition('Xq')).toBeNull();
+      expect(new BlissSVGBuilder('Xq').toString()).toBe('!q!');
     });
 
     it.each(['X', 'X9'])('still accepts the out-of-namespace name %s', (code) => {

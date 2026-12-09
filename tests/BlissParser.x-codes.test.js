@@ -130,17 +130,18 @@ describe('BlissParser X-codes', () => {
       expect(r.groups[0].glyphs[0].parts.map(held)).toEqual(['B291', 'a']);
     });
 
-    it('accepts the internal text-fallback key as a part', () => {
-      // the same glyph the DSL spelling below cannot reach today
+    it('reads the old internal key written as a part as an unknown code', () => {
+      // note: the key spelled a letter drawn as text once; it is a code name
+      // like any other now, and names nothing
       const builder = new BlissSVGBuilder('B291;XTXT_λ');
-      // read as a part: nothing is reported but the shape λ does not have
-      expect(builder.warnings.map((w) => w.code)).toEqual(['MISSING_LETTER_SHAPES']);
+      expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['UNKNOWN_CODE', 'XTXT_λ']]);
     });
 
-    it('routes a single fallback letter written as a part to the text glyph (B291;Xλ)', () => {
+    it('draws a single letter with no built-in shape written as a part as its text (B291;Xλ)', () => {
       const builder = new BlissSVGBuilder('B291;Xλ');
       expect(builder.warnings.map((w) => w.code)).toEqual(['MISSING_LETTER_SHAPES']);
-      expect(builder.svgCode).toBe(new BlissSVGBuilder('B291;XTXT_λ').svgCode);
+      expect(builder.svgCode).toBe(new BlissSVGBuilder('B291;!λ!').svgCode);
+      expect(builder.svgCode).not.toBe(new BlissSVGBuilder('B291;XTXT_λ').svgCode);
     });
 
     it('refuses a run of several letters written as a part, whatever draws it (B291;Xaλ)', () => {
@@ -479,41 +480,36 @@ describe('BlissParser X-codes', () => {
       expect(builder.warnings).toEqual([]);
     });
 
-    it('leaves a routing key that is genuinely needed intact', () => {
-      // regression: XTXT_<chars> is one glyph, but its leading XTXT matches the
+    it('reads a definition of the old internal key as one unknown code', () => {
+      // regression: XTXT_<chars> is one code, but its leading XTXT matches the
       // run pattern, so expanding it produced XT/XX/XT plus an unknown tail.
-      // α has no outline, which is what the key is FOR, so it must survive whole
+      // The key spells no text any more: it stays whole and names nothing
       const builder = new BlissSVGBuilder('DEFXTEXTKEYNEEDED');
       expect(builder.toJSON().groups[0].glyphs).toHaveLength(1);
-      expect(builder.toString()).toBe('Xhαllo');
-      expect(builder.svgCode).toBe(new BlissSVGBuilder('Xhαllo').svgCode);
-      expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', 'Xhαllo']]);
+      expect(builder.toString()).toBe('XTXT_hαllo');
+      expect(builder.svgCode).toBe(new BlissSVGBuilder('XTXT_hαllo').svgCode);
+      expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['UNKNOWN_CODE', 'XTXT_hαllo']]);
     });
 
-    it('reads a routing key naming letters that all have outlines as those letters', () => {
-      // the key is never serialized, so a glyph that never needed it came back
-      // as the plain letters and reparsed as outlines, a different picture with
-      // no warning. Reading it as the letters it names is what closes that.
+    it('reads the key over letters that all have built-in shapes as one unknown code, not as those letters', () => {
       const builder = new BlissSVGBuilder('DEFXTEXTKEY');
-      expect(glyphCodesByWord(builder)).toEqual([['Xh', 'Xe', 'Xl', 'Xl', 'Xo']]);
+      expect(builder.toJSON().groups[0].glyphs).toHaveLength(1);
+      expect(builder.toString()).toBe('XTXT_hello');
       expect(builder.svgCode).not.toContain('<text');
-      expect(builder.warnings).toEqual([]);
+      expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['UNKNOWN_CODE', 'XTXT_hello']]);
     });
 
-    it('recognises the routing key behind an option bracket', () => {
-      // pins that the key is looked for at the run, not at the start of the
-      // string; a mutant reading offset 0 misses the prefixed form entirely
+    it('reads the key behind an option bracket as one unknown code under the bracket', () => {
       const needed = new BlissSVGBuilder('DEFXOPTTEXTKEYNEEDED');
-      // re-pinned at C23 (D6, D4): the key reads as ONE glyph, so the bracket
-      // leading the code string is the alias's own options, which sit on the
-      // part it draws
-      expect(needed.toString()).toBe('[color=red]>Xhαllo');
-      expect(needed.warnings.map((w) => w.code)).toEqual(['MISSING_LETTER_SHAPES']);
-      // read as letters, the option rides the FIRST of them, which is why the
-      // remaining four are what re-collapses into a word
+      // the key reads as ONE code, so the bracket leading the code string is
+      // the alias's own options, which sit on the part it draws
+      expect(needed.toString()).toBe('[color=red]>XTXT_hαllo');
+      expect(needed.warnings.map((w) => [w.code, w.source])).toEqual([['UNKNOWN_CODE', 'XTXT_hαllo']]);
+      // the same where every letter after the key has a built-in shape: the
+      // key is not read as those letters
       const outlined = new BlissSVGBuilder('DEFXOPTTEXTKEY');
-      expect(outlined.toString()).toBe('[color=red]Xh/Xello');
-      expect(outlined.warnings).toEqual([]);
+      expect(outlined.toString()).toBe('[color=red]>XTXT_hello');
+      expect(outlined.warnings.map((w) => [w.code, w.source])).toEqual([['UNKNOWN_CODE', 'XTXT_hello']]);
       expect(outlined.svgCode).not.toContain('<text');
     });
 

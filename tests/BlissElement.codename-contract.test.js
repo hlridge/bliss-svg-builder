@@ -94,23 +94,17 @@ describe('BlissElement snapshot codeName contract', () => {
       expect(element.getSvgContent()).not.toContain('<text');
     });
 
-    it('normalizes legacy XTXT_ raw-object input to user-written codeName and marks the part as a shape', () => {
-      const element = new BlissElement({
+    it('refuses raw-object input named by the old internal key XTXT_, which names no code', () => {
+      // note: the key once made a text glyph here; it is a code name like any
+      // other now, and a part no definition draws cannot be constructed
+      expect(() => new BlissElement({
         groups: [{
           glyphs: [{
             glyphCode: 'XTXT_α',
             parts: [{ codeName: 'XTXT_α' }]
           }]
         }]
-      });
-      const glyph = element.children[0].children[0];
-      const part = glyph.children[0];
-
-      expect(glyph.codeName).toBe('Xα');
-      expect(part.codeName).toBe('Xα');
-      expect(part.isShape).toBe(true);
-      expect(element.getSvgContent()).toContain('h2v4h-2z');
-      expect(element.getSvgContent()).not.toContain('<text');
+      })).toThrow('Unable to create Bliss element: XTXT_α');
     });
   });
 
@@ -178,18 +172,19 @@ describe('BlissElement snapshot codeName contract', () => {
       expect(rebuilt.svgCode).toBe(original.svgCode);
     });
 
-    it('normalizes legacy JSON with raw XTXT_ form to user-written form (back-compat)', () => {
-      // Pre-cleanup releases serialized 'XTXT_α' at glyph- and part-level.
-      // The JSON-input normalizer's early-return for already-internal form
-      // means such old data still loads.
+    it('reads JSON holding the raw XTXT_ form as a code that is not defined', () => {
+      // note: only builds older than the first stable release wrote 'XTXT_α'
+      // into a save; no stable release did, so the key is not read back as
+      // the letter it once named.
       const legacy = {
         groups: [{ glyphs: [{ codeName: 'XTXT_α', parts: [{ codeName: 'XTXT_α' }] }] }],
         options: {},
       };
       const b = new BlissSVGBuilder(legacy);
-      expect(b.glyph(0).codeName).toBe('Xα');
-      expect(b.glyph(0).part(0).codeName).toBe('Xα');
-      expect(b.svgCode).toBe(new BlissSVGBuilder('Xα').svgCode);
+      expect(b.warnings.map(({ code, source }) => [code, source])).toEqual([['UNKNOWN_CODE', 'XTXT_α']]);
+      expect(b.glyph(0).codeName).toBe('XTXT_α');
+      expect(b.glyph(0).part(0).codeName).toBe('XTXT_α');
+      expect(b.svgCode).not.toBe(new BlissSVGBuilder('Xα').svgCode);
     });
   });
 });

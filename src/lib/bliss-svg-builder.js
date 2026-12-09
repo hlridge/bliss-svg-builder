@@ -6,7 +6,7 @@
 
 import { blissElementDefinitions, builtInCodes, isSpaceGlyph, protectedCodes } from "./bliss-element-definitions.js";
 import { BlissElement } from "./bliss-element.js";
-import { BlissParser, withContentSetAside, COORD_SUFFIX_PATTERN, MAX_INPUT_LENGTH, classifyXCode, giveLetterData, layoutDefinitionOf, processXCodes, slotCodeOf, extractPositionFromOptions, normalizePositionFields, pullsInWordSpace, refuseTextAsWord, resolveKerning, kerningOptionEntries, textIsWordInPart, withoutFirstLetterOptions, withoutInputWhitespace } from "./bliss-parser.js";
+import { BlissParser, withContentSetAside, COORD_SUFFIX_PATTERN, MAX_INPUT_LENGTH, giveLetterData, layoutDefinitionOf, extractPositionFromOptions, normalizePositionFields, pullsInWordSpace, refuseTextAsWord, resolveKerning, kerningOptionEntries, textIsWordInPart, withoutFirstLetterOptions, withoutInputWhitespace } from "./bliss-parser.js";
 import { TEXT_STAND_IN, characterCountOfText, closesWithCaption, fitsShortForm, judgedCodeString, textsOf, withoutReservedMarks } from "./bliss-text-scanner.js";
 import { TEXT_PART_CODE, writtenNumber, TEXT_EM_SIZE, LINE_BREAK_PATTERN, CAPTION_OPTION_KEYS, CAPTION_DEFAULT_SIZE, BOOLEAN_OPTION_KEYS, INTERNAL_OPTIONS, KERNING_OPTION_KEYS, PUBLICATION_MAP, KNOWN_OPTION_KEYS, GLOBAL_ONLY_OPTION_KEYS, TRANSIENT_REFUSED_OPTION_KEYS, transientRefusalMessage, isDocumentDefiningAttribute, isLibraryOwnedRootAttribute, isImageAttribute, ANCHOR_ATTRIBUTE_NAMES, BAND_HEIGHT, DEFAULT_STROKE_WIDTH, admitOptions, canonicalOptionKey, optionNameIsAlreadyRefused, layerKeyNameRefusal, reservedAttributeMessage, unsafeAttributeNameMessage, programmaticOptionKey, deleteOptionByName, removeElementOption, optionsWithFirstCaption, GEOMETRY_OPTION_KEYS, SIZE_OPTION_KEYS, COMPUTED_GEOMETRY_INPUTS, ELEMENT_CLASSES, BACKGROUND_AREA_ELEMENTS, CURATED_ATTRIBUTE_SOURCES, CONTAINER_SHADOWED_ATTRIBUTES, targetOfClass, judgeNumericOptionValue, judgeTextOptionValue, judgeKeywordOptionValue, bareElementKeyRefusal, KEYWORD_OPTION_VALUES, textOfValue, escapeHtml, isSafeAttributeName, camelToKebab, isNamedOptionKey, INTERNAL_ONLY_SPELLINGS, isLayerAttributeKey, isElementLayerKey, parseLayerAttributeKey, generateKey, LIB_VERSION, WARNING_CODES, serializeOptionValue, peelCharacterBrackets, WRITTEN_COORDINATE_PATTERN, writtenWidth } from "./bliss-constants.js";
 import { ElementHandle, assertCodeArg, assertKeyArgs, assertOptsArg } from "./element-handle.js";
@@ -63,35 +63,6 @@ const glyphIsUnwritten = (glyph) =>
 // without options, which empties glyphs on its own working copy and has to
 // lose exactly what the rebuild of a builder cleared in place loses.
 const designationIsUnwritten = (glyph) => glyph.isHeadGlyph === true && glyphIsUnwritten(glyph);
-
-// The written `Xword` shorthand expands to one glyph per letter at parse time
-// (`Xab` -> `Xa/Xb`), so serializing each glyph faithfully spells a word out
-// letter by letter. This folds such a run back into the shorthand it came from.
-// Re-expanding what it emits must reproduce the very segments it was given, and
-// that requirement is what fixes the membership test: only a BARE code the
-// shared grammar reads as outlined LETTERS may join,
-// because those are precisely the codes the expander re-derives one-for-one. A
-// code carrying any decoration (a coordinate, an option bracket, a head marker)
-// fails the anchored grammar and ends the run, and so does a text fallback,
-// which is one whole glyph already and would swallow its neighbour's letter.
-const collapseExternalLetterRuns = (segments) => {
-  const collapsed = [];
-  let run = [];
-  const flushRun = () => {
-    if (run.length) collapsed.push('X' + run.join(''));
-    run = [];
-  };
-  for (const segment of segments) {
-    if (classifyXCode(segment) === 'letters') {
-      run.push(segment.slice(1));
-      continue;
-    }
-    flushRun();
-    collapsed.push(segment);
-  }
-  flushRun();
-  return collapsed;
-};
 
 // Serialize an options object to [key=val;key2=val2] DSL format.
 function serializeOptions(opts, skipKeys) {
@@ -998,12 +969,6 @@ class BlissSVGBuilder {
     if (obj.codeName === TEXT_PART_CODE && obj.error === undefined) {
       if (!lettersOfRuns?.has(obj)) this.#reportLineBreak(obj.text, '!' + obj.text + '!', 'an inline text');
       this.#reportMissingLetters(layoutTextRun(obj.text, TEXT_EM_SIZE, this.#textEnv).missing, '!' + obj.text + '!', 'an inline text');
-    }
-    // A run of X letters that is one character because a letter of it has no
-    // outline is drawn as a text of those letters, and reports as one.
-    if (!obj.parts && obj.codeName?.startsWith('XTXT_')) {
-      const letters = obj.codeName.slice(5);
-      this.#reportMissingLetters(layoutTextRun(letters, TEXT_EM_SIZE, this.#textEnv).missing, 'X' + letters, 'an X code');
     }
     if (obj.options) {
       // Extract key from options (key is element identity, not an SVG option).
@@ -3958,9 +3923,7 @@ class BlissSVGBuilder {
   // composition), so object input must restore them like the parser does on
   // string input: a registered code takes its identity from its definition
   // and its layout data as the parser reads them (layoutDefinitionOf), so a
-  // name drawing one character is spaced as that character; a text-fallback
-  // 'XTXT_<chars>' derives them (a single char is that rendered glyph,
-  // multi-char is '' since it is text, not one glyph). A composite (no
+  // name drawing one character is spaced as that character. A composite (no
   // glyphCode) carries no glyph-level identity.
   static #reapplyGlyphMetadata(glyph) {
     const code = glyph.glyphCode;
@@ -3982,11 +3945,6 @@ class BlissSVGBuilder {
       if (typeof layout.char === 'string') glyph.char = layout.char;
       if (layout.kerningRules) glyph.kerningRules = layout.kerningRules;
       if (layout.shrinksPrecedingWordSpace === true) glyph.shrinksPrecedingWordSpace = true;
-    } else if (code.startsWith('XTXT_')) {
-      const chars = code.slice(5);
-      glyph.isExternalGlyph = true;
-      glyph.char = chars.length === 1 ? chars : '';
-      glyph.kerningRules = {};
     }
   }
 
@@ -4268,11 +4226,8 @@ class BlissSVGBuilder {
         // a truthy literal-`undefined` string; drop it before decoration. It
         // already warned UNKNOWN_CODE at parse.
         if (!part.codeName) return '';
-        // Surface text-fallback routing key 'XTXT_<chars>' as 'X<chars>', and
-        // an inline text between its marks.
-        let str = part.codeName.startsWith('XTXT_')
-          ? 'X' + part.codeName.slice(5)
-          : part.codeName === TEXT_PART_CODE ? `!${part.text}!` : part.codeName;
+        // An inline text is written between its marks.
+        let str = part.codeName === TEXT_PART_CODE ? `!${part.text}!` : part.codeName;
         // A part's position has two spellings that address the same level, the
         // `[x=N;y=M]>` option and the `:x,y` suffix, so the output settles on
         // one: the coordinate, which a part written without an option already
@@ -4585,10 +4540,9 @@ class BlissSVGBuilder {
         characters: stored.glyphs.filter((_, glyphIndex) => glyphArrays[glyphIndex].at(-1)),
       };
     };
-    // Assembled after any head marker is stamped on, so a marked letter fails
-    // the collapse grammar and keeps its run explicit, and a marked letter
+    // Assembled after any head marker is stamped on, so a marked letter
     // of a text ends the text it is written in.
-    const assemble = (glyphArrays) => collapseExternalLetterRuns(withLettersJoined(glyphArrays)).join('/');
+    const assemble = (glyphArrays) => withLettersJoined(glyphArrays).join('/');
     const markHead = (glyphArrays, head) => {
       const segments = glyphArrays[head];
       if (segments.at(-1)) segments[segments.length - 1] += '^';
@@ -4843,10 +4797,6 @@ class BlissSVGBuilder {
           }
           if (part.options) delete part.options.key;
           publishOptionSpellings(part);
-          // Surface text-fallback routing key 'XTXT_<chars>' as 'X<chars>'.
-          if (part.codeName?.startsWith('XTXT_')) {
-            part.codeName = 'X' + part.codeName.slice(5);
-          }
           // An inline text is written as its text: its code name is the
           // library's own and no output shows it. The copy toString() writes
           // from keeps it, to tell the part from one that failed.
@@ -4955,10 +4905,6 @@ class BlissSVGBuilder {
 
             // Normalize glyphCode → codeName for public API
             if (glyph.glyphCode) {
-              // Surface text-fallback routing key 'XTXT_<chars>' as 'X<chars>'.
-              const publicCode = glyph.glyphCode.startsWith('XTXT_')
-                ? 'X' + glyph.glyphCode.slice(5)
-                : glyph.glyphCode;
               // Decompose custom glyphs to portable codes by default, and under
               // `preserve` a custom glyph that no longer carries what its name
               // supplies, which reading the name back would restore.
@@ -4976,12 +4922,12 @@ class BlissSVGBuilder {
                   // bare alias written OVER this glyph) outranks its own name.
                   // The deep gate pairs with the `!options.deep` strip below;
                   // either alone keeps public output clean, so keep both.
-                  if (options.deep) glyph._aliasCodeName ??= publicCode;
+                  if (options.deep) glyph._aliasCodeName ??= glyph.glyphCode;
                 } else {
-                  glyph.codeName = publicCode;
+                  glyph.codeName = glyph.glyphCode;
                 }
               } else {
-                glyph.codeName = publicCode;
+                glyph.codeName = glyph.glyphCode;
               }
               delete glyph.glyphCode;
             }
@@ -5011,16 +4957,13 @@ class BlissSVGBuilder {
             // user-authored composition data. deep output keeps it for
             // toString()/merge(). (issue #28 toJSON audit)
             //
-            // "Derived from the code" only holds where there IS a code. Two
-            // glyphs have none: one wearing a part-scope option (`[opts]>Xm`,
-            // where the option binds the code to the PART) and a multi-character
-            // text fallback (`Xhαllo`, which is one <text> glyph with no code of
-            // its own). Dropping their metadata made a rebuild forget they were
-            // external, so every following glyph shifted by 1.2 units -- the
-            // difference between external-glyph-space and char-space (GH #38).
-            // Keep the metadata exactly where nothing can re-derive it.
+            // "Derived from the code" only holds where there IS a code. A
+            // glyph wearing a part-scope option (`[opts]>B1`, where the option
+            // binds the code to the PART) has none: dropping its metadata made
+            // a rebuild forget the layout data its code brings. Keep the
+            // metadata exactly where nothing can re-derive it.
             //
-            // A custom glyph spelled out to anonymous parts is the third: a
+            // A custom glyph spelled out to anonymous parts is the other: a
             // rebuild re-derives layout data from a glyph's code alone, never
             // from its parts, so a typed glyph drawn from a decorated digit
             // (`B9:1`) or punctuation mark keeps its kerning or word space
@@ -5118,26 +5061,6 @@ class BlissSVGBuilder {
   // string is, without the whitespace outside its brackets and text blocks.
   static #readCodeString(written) {
     return withoutInputWhitespace(textSpellingOf(written));
-  }
-
-  // A multi-letter external-letter run is a word WITHOUT a `/` in it: XOH is
-  // shorthand for XO/XH. Asking the parser's own expansion keeps a typed
-  // definition and its use site from disagreeing about how many characters a
-  // codeString is; a run holding a letter with no built-in outline collapses to
-  // ONE text-fallback glyph and stays a legal single character. Returns the
-  // expanded word form, or null when the codeString is one character.
-  //
-  // The BASE is classified separately because a `;`-part suppresses expansion:
-  // `Xab;C8` keeps its run whole and so carries no `/`, yet the base is still a
-  // word and the definition would fail WORD_AS_PART at every use. Composing a
-  // part onto a run does not turn the run into one character.
-  static #expandedRunWord(written) {
-    const codeString = judgedCodeString(written);
-    const expanded = processXCodes(codeString);
-    if (expanded.includes('/')) return expanded;
-    const base = codeString.split(';')[0];
-    const expandedBase = base === codeString ? expanded : processXCodes(base);
-    return expandedBase.includes('/') ? expandedBase : null;
   }
 
   // Parser-transient tokens that are DSL syntax, not registry codes: defining
@@ -5838,8 +5761,7 @@ class BlissSVGBuilder {
   static #writtenPartsReadBack(parts, losesIndicator) {
     // An inline text is written between its marks: its part has no code a
     // reader knows it by.
-    const codeOf = (part) => (part.codeName === TEXT_PART_CODE ? `!${part.text}!`
-      : part.codeName.startsWith('XTXT_') ? 'X' + part.codeName.slice(5) : part.codeName);
+    const codeOf = (part) => (part.codeName === TEXT_PART_CODE ? `!${part.text}!` : part.codeName);
     const text = parts.map((part) => codeOf(part) + BlissSVGBuilder.#positionSuffix(part.x, part.y)).join(';');
     const { groups } = BlissParser.parse(text);
     const glyphs = groups?.length === 1 ? groups[0].glyphs : undefined;
@@ -6251,11 +6173,8 @@ class BlissSVGBuilder {
     return peelCharacterBrackets(judgedCodeString(codeString)).body;
   }
 
-  // Check if a codeString references only allowed types. Each code is judged
-  // as a part slot reads it (slotCodeOf): a letter without an outline, in any
-  // spelling, draws as a text-fallback glyph and is an external glyph, as an
-  // outlined letter is, though no definition is registered under it. An
-  // inline text is letters too, and names no code to look up.
+  // Check if a codeString references only allowed types. An inline text is
+  // letters, which are external glyphs, and names no code to look up.
   static #validateReferences(code, codeString, allowedTypes) {
     const [text] = allowedTypes.includes('externalGlyph') ? [] : textsOf(codeString);
     if (text) {
@@ -6266,9 +6185,8 @@ class BlissSVGBuilder {
       if (ref === code) {
         return `"${code}": circular reference (references itself)`;
       }
-      const read = slotCodeOf(ref);
-      const def = blissElementDefinitions[read];
-      const type = read.startsWith('XTXT_') ? 'externalGlyph' : def && BlissSVGBuilder.#detectType(def);
+      const def = blissElementDefinitions[ref];
+      const type = def && BlissSVGBuilder.#detectType(def);
       if (!type) continue; // Unknown codes will fail at parse time
       if (!allowedTypes.includes(type)) {
         return `"${code}": cannot reference ${type} "${ref}". Allowed types: ${allowedTypes.join(', ')}`;
@@ -6412,11 +6330,6 @@ class BlissSVGBuilder {
       // character, so it cannot carry one. (Strict Indicator Separation.)
       if (judgedCodeString(codeString).includes(';;')) {
         throw new Error(`define("${code}"): a shape definition cannot contain a word-level indicator (";;"); a shape is a single character.`);
-      }
-
-      const shapeRunWord = BlissSVGBuilder.#expandedRunWord(codeString);
-      if (shapeRunWord) {
-        throw new Error(`define("${code}"): a shape definition cannot be a multi-character word ("${codeString}" is shorthand for "${shapeRunWord}"). Define a word as a bare alias (omit type:"shape").`);
       }
     }
 
@@ -6599,11 +6512,6 @@ class BlissSVGBuilder {
     // character, so it cannot carry one. (Strict Indicator Separation.)
     if (judgedCodeString(codeString).includes(';;')) {
       throw new Error(`define("${code}"): a glyph definition cannot contain a word-level indicator (";;"); a glyph is a single character. Apply a word indicator at the use site (WORD;;INDICATOR).`);
-    }
-
-    const glyphRunWord = BlissSVGBuilder.#expandedRunWord(codeString);
-    if (glyphRunWord) {
-      throw new Error(`define("${code}"): a glyph definition cannot be a multi-character word ("${codeString}" is shorthand for "${glyphRunWord}"). Define a word as a bare alias (omit type:"glyph").`);
     }
 
     // Glyphs can reference other glyphs, shapes and letters (external glyphs),
@@ -7212,11 +7120,6 @@ class BlissSVGBuilder {
       if (type === 'shape' && refError) throw new Error(`patchDefinition(${refError})`);
       if ((type === 'glyph' || type === 'shape') && (judged.includes('/') || BlissSVGBuilder.#typedWordTextOf(newCodeString))) {
         throw new Error(`patchDefinition("${code}"): a ${type} definition cannot be a multi-character word (${BlissSVGBuilder.#wordReasonOf(newCodeString)}). Define a word as a bare alias (omit type:"${type}").`);
-      }
-      const patchRunWord = (type === 'glyph' || type === 'shape')
-        && BlissSVGBuilder.#expandedRunWord(newCodeString);
-      if (patchRunWord) {
-        throw new Error(`patchDefinition("${code}"): a ${type} definition cannot be a multi-character word ("${newCodeString}" is shorthand for "${patchRunWord}"). Define a word as a bare alias (omit type:"${type}").`);
       }
       if (refError) throw new Error(`patchDefinition(${refError})`);
       if (BlissSVGBuilder.#hasCircularReference(code, newCodeString)) {
