@@ -608,6 +608,19 @@ function ownBracketOf(codeString, definitions) {
   return { bracket: brackets[0], extras: brackets.slice(1), body };
 }
 
+/**
+ * A written string as it is read. The two characters the tokenizer keeps for
+ * its own marks are replaced, one for one, so no input can hold a token. Then
+ * every X run is written as the inline text that means the same, so that what
+ * is read is the text spelling and nothing else. The one place a written
+ * string is read, shared by every call that takes a code; a call that holds a
+ * code it refuses holds it as read, so its save reads back as it was refused.
+ *
+ * @param {string} inputString
+ * @returns {string}
+ */
+export const writtenAsRead = (inputString) => textSpellingOf(withoutReservedMarks(inputString.trim()));
+
 export class BlissParser {
   static parse(codeStr, options) {
       const result = this.fromString(codeStr);
@@ -890,12 +903,7 @@ export class BlissParser {
     if (typeof inputString === 'string' && inputString.length > MAX_INPUT_LENGTH) {
       throw new Error('Input string exceeds maximum length of 10,000 characters');
     }
-    // The two characters the tokenizer keeps for its own marks are replaced
-    // before anything is read, one for one, so no input can hold a token.
-    // Then every X run is written as the inline text that means the same, so
-    // that what is read below is the text spelling and nothing else: the one
-    // place a written string is read, shared by every call that takes a code.
-    inputString = textSpellingOf(withoutReservedMarks(inputString.trim()));
+    inputString = writtenAsRead(inputString);
     const result = {};
     const parseWarnings = [];
     // The warnings route every option bracket in this parse reports through.

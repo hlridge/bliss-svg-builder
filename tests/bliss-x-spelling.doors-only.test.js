@@ -84,8 +84,8 @@ const AT_A_DOOR = {
   // Door 1: a written string.
   'lib/bliss-parser.js': [
     'import { textSpellingOf } from "./bliss-x-spelling.js";',
-    '// Then every X run is written as the inline text that means the same, so',
-    'inputString = textSpellingOf(withoutReservedMarks(inputString.trim()));',
+    '* every X run is written as the inline text that means the same, so that what',
+    'export const writtenAsRead = (inputString) => textSpellingOf(withoutReservedMarks(inputString.trim()));',
   ],
   'lib/bliss-svg-builder.js': [
     'import { textOfXCode, textSpellingOf } from "./bliss-x-spelling.js";',
@@ -93,6 +93,9 @@ const AT_A_DOOR = {
     '// The codes a composition object was given, each X code read as the inline',
     '// A character an object names by an X code is named as an older save names',
     'if (textOfXCode(glyph[field]) !== null) delete glyph[field];',
+    '// A character an object names by an X code and gives no parts is named by',
+    '// and no save of it writes an X code.',
+    'const text = textOfXCode(glyph[field]);',
     '// one: a part written as a save writes a text, and a part named by an X',
     '// code, which is the text of its letters. A refusal saved on an X code was',
     'const named = textOfXCode(part.codeName);',

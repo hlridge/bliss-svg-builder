@@ -3728,7 +3728,10 @@ class BlissSVGBuilder {
     for (const group of groups) {
       if (!group.glyphs) continue;
       for (const glyph of group.glyphs) {
-        if (!glyph.parts) continue;
+        if (!glyph.parts) {
+          BlissSVGBuilder.#nameByText(glyph);
+          continue;
+        }
         BlissSVGBuilder.#dropLetterName(glyph);
         BlissSVGBuilder.#normalizePartCodes(glyph.parts);
       }
@@ -3793,6 +3796,16 @@ class BlissSVGBuilder {
   static #dropLetterName(glyph) {
     for (const field of ['codeName', 'glyphCode']) {
       if (textOfXCode(glyph[field]) !== null) delete glyph[field];
+    }
+  }
+
+  // A character an object names by an X code and gives no parts is named by
+  // the text the code spells. It draws nothing, as any name with no parts,
+  // and no save of it writes an X code.
+  static #nameByText(glyph) {
+    for (const field of ['codeName', 'glyphCode']) {
+      const text = textOfXCode(glyph[field]);
+      if (text !== null) glyph[field] = `!${text}!`;
     }
   }
 

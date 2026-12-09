@@ -6,7 +6,7 @@
 
 import { deleteOptionByName, removeElementOption, optionsWithFirstCaption, textOfValue, WARNING_CODES, TEXT_PART_CODE, CAPTION_OPTION_KEYS } from "./bliss-constants.js";
 import { builtInCodes, blissElementDefinitions } from "./bliss-element-definitions.js";
-import { giveLayoutDataOfParts, keepOneCaption, writesOptionSeparator, writesWordIndicatorList } from "./bliss-parser.js";
+import { giveLayoutDataOfParts, keepOneCaption, writesOptionSeparator, writesWordIndicatorList, writtenAsRead } from "./bliss-parser.js";
 import { resolveIndicatorCodes, classifyIndicatorKind, filterToIndicators, partitionWordIndicators, resolveWordIndicatorOverlay, splitTopLevelSemicolons } from "./indicator-utils.js";
 
 // Shared arg guard for the mutation families: a code arg is a string or omitted.
@@ -463,8 +463,11 @@ export class ElementHandle {
     const rawGroup = rawParsed.groups[0];
     if (rawGroup.glyphs?.length > 1) {
       // Multi-glyph code is a word: words cannot be composed with ;
+      // The word is held as its string is read, so a save of it writes what
+      // a reader of that save is given.
+      const word = writtenAsRead(code);
       return this.#refusedTextPart(code)
-        ?? { codeName: code, error: `"${code}" is a word and cannot be composed with ;`, errorCode: 'WORD_AS_PART' };
+        ?? { codeName: word, error: `"${word}" is a word and cannot be composed with ;`, errorCode: 'WORD_AS_PART' };
     }
     // An arg of one glyph or none must not smuggle artifacts from above the
     // part level: the helper embedding below would silently launder them away

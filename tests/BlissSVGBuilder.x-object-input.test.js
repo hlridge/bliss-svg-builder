@@ -15,7 +15,8 @@ import { BlissSVGBuilder } from '../src/index.js';
  *   saved on an X code is not read back; a preserve save of a letter
  *   character (`B29`) draws as its string.
  * - A character named by an X code: the name is dropped, its parts say what
- *   it draws.
+ *   it draws; with no parts it is named by the text the code spells, so no
+ *   save of it writes an X code.
  * - Derived letter data in an object (`char`, `kerningRules`,
  *   `isExternalGlyph`, `shrinksPrecedingWordSpace`): not read back.
  * - An X code where no code of a character is read (a `;;` list), and a code
@@ -33,7 +34,8 @@ import { BlissSVGBuilder } from '../src/index.js';
  * - The internal key `XTXT_` in an object, see
  *   `BlissElement.codename-contract.test.js` (no stable release saved it).
  * - A character object with a name and no parts, which draws nothing
- *   whatever it names (backlog); only that an X name there stays reported.
+ *   whatever it names (backlog); only that an X name there stays reported
+ *   and is held in its text spelling.
  *
  * The cases are it.each tables (the guide's sanctioned inline-table form),
  * one row an object, which takes the file past the ~30-test soft cap.
@@ -212,6 +214,35 @@ describe('BlissSVGBuilder X codes in object input', () => {
     it('reports a character that has an X name and no parts, as it does any name there', () => {
       const builder = new BlissSVGBuilder(word({ codeName: 'Xab' }));
       expect(builder.warnings.map((warning) => warning.code)).toContain('UNKNOWN_CODE');
+    });
+
+    it.each([
+      ['codeName', 'Xa', '!a!'],
+      ['glyphCode', 'Xa', '!a!'],
+      ['codeName', 'XKarl', '!Karl!'],
+      ['glyphCode', 'XAnna-Karin', '!Anna-Karin!'],
+      ['codeName', 'Xλ', '!λ!'],
+    ])('holds a character named in %s by %s, with no parts, as one named by %s', (field, code, spelling) => {
+      const held = new BlissSVGBuilder(word({ [field]: code }));
+      const twin = new BlissSVGBuilder(word({ [field]: spelling }));
+      const saves = (builder) => [
+        builder.toString(), builder.toString({ preserve: true }), builder.toJSON(), builder.toJSON({ preserve: true }),
+        builder.toJSON({ deep: true }), builder.svgCode, builder.warnings.map((warning) => warning.code),
+      ];
+
+      expect(saves(held)).toEqual(saves(twin));
+      expect(held.toString()).toBe(spelling);
+      expect(held.toJSON().groups).toEqual([{ glyphs: [{ codeName: spelling }] }]);
+    });
+
+    it('keeps a name that is no X run on a character with no parts', () => {
+      expect(new BlissSVGBuilder(word({ codeName: 'Xa5' })).toString()).toBe('Xa5');
+    });
+
+    it('gives no letter data to a character that has a code of its own over a text part', () => {
+      const character = new BlissSVGBuilder(word({ glyphCode: 'NOPE', parts: [{ text: 'b' }] })).glyph(0);
+
+      expect([character.codeName, character.char, character.isExternalGlyph]).toEqual(['NOPE', '', false]);
     });
   });
 

@@ -17,6 +17,8 @@ import { BlissSVGBuilder } from '../src/index.js';
  *   refused as the word it is, a run with a hyphen included.
  * - One call of each kind that takes a code (a word, a character, a part), on
  *   the builder and on a handle.
+ * - A word of several characters handed to a call that takes a part: held
+ *   refused in its text spelling, so the save of it writes no X code.
  *
  * Does NOT cover:
  * - Which text an X string is written as, see `bliss-x-spelling.test.js`.
@@ -286,6 +288,36 @@ describe('BlissSVGBuilder X runs in written strings', () => {
         message: 'Multi-character text "ab" is a word and cannot be composed with ;',
         source: '!ab!',
       }]);
+    });
+
+    it.each([
+      ['XK/Xa', '!K!/!a!'],
+      ['XK/B313', '!K!/B313'],
+      ['XKarl^', '!Karl!^'],
+      ['XKarl;;B81', '!Karl!;;B81'],
+      ['[color=red]XKarl/B313', '[color=red]!K!/!arl!/B313'],
+    ])('holds the refused word %s as the word %s is held', (code, spelling) => {
+      const held = edited('B313', (b) => b.glyph(0).addPart(code));
+
+      expect(shown(held)).toEqual(shown(edited('B313', (b) => b.glyph(0).addPart(spelling))));
+      expect(held.toString()).toBe(`B313;${spelling}`);
+      expect(held.warnings).toEqual([{
+        code: 'WORD_AS_PART',
+        message: `"${spelling}" is a word and cannot be composed with ;`,
+        source: spelling,
+      }]);
+    });
+
+    it.each([
+      ['glyph.insertPart(0, XK/Xa)', '!K!/!a!;B313;B81', (b) => b.glyph(0).insertPart(0, 'XK/Xa')],
+      ['glyph.replacePart(0, XK/Xa)', '!K!/!a!;B81', (b) => b.glyph(0).replacePart(0, 'XK/Xa')],
+      ['part.replace(XK/Xa)', 'B313;!K!/!a!', (b) => b.glyph(0).part(1).replace('XK/Xa')],
+      ['builder.addPart(XK/Xa)', 'B313;B81;!K!/!a!', (b) => b.addPart('XK/Xa')],
+    ])('saves the word %s refuses with no X code', (_call, saved, edit) => {
+      const held = edited('B313;B81', edit);
+
+      expect(held.toString()).toBe(saved);
+      expect(held.toString({ preserve: true })).toBe(saved);
     });
   });
 });
