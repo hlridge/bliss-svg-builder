@@ -21,6 +21,8 @@ import { textOfXCode, textSpellingOf } from '../src/lib/bliss-x-spelling.js';
  *   has no built-in shape and no bracket or mark parts them.
  * - Where no run is read: inside an option bracket, a caption block, an
  *   inline text and the list a `;;` opens.
+ * - A run behind a `!` that closes nowhere, left as written with every run
+ *   after it, since a text written there would close that mark.
  *
  * Does NOT cover:
  * - What the text spelling draws and how it is refused (a word in a part),
@@ -216,6 +218,26 @@ describe('textSpellingOf', () => {
     });
   });
 
+  describe('when a ! that closes nowhere stands before a run', () => {
+    it.each([
+      '!x/XKarl', '!foo/B313/XKarl/Xa', '!Karl/XKarl/Xa', '!foo/Xa/Xa', 'B313;!foo/XKarl/Xa', 'B313/!foo/Xa//Xb/Xc',
+      '!foo/[color=red]Xa/Xb{hi}/Xc',
+    ])('returns %j as written', (written) => {
+      expect(textSpellingOf(written)).toBe(written);
+    });
+
+    it.each([
+      ['XKarl/!foo/Xa/Xb', '!Karl!/!foo/Xa/Xb'],
+      ['Xa//Xb/!foo/Xc/Xd/Xe', '!a!//!b!/!foo/Xc/Xd/Xe'],
+    ])('writes only the runs before the mark: %j as %j', (written, spelling) => {
+      expect(textSpellingOf(written)).toBe(spelling);
+    });
+
+    it('writes the runs after a text that closes the mark', () => {
+      expect(textSpellingOf('!foo/Xa/!b!/Xc')).toBe('!foo/Xa/!b!/!c!');
+    });
+  });
+
   describe('when whitespace is written in or around a run', () => {
     it.each([
       ['X Karl', '!Karl!'],
@@ -225,6 +247,8 @@ describe('textSpellingOf', () => {
       ['[color=red] XKarl : 2,3', '[color=red] !K!/!ar!/!l!: 2,3'],
       ['XKarl ; B81', '!Karl!; B81'],
       ['XKarl ; ; B81', '!Karl!; ; B81'],
+      // pins that whitespace before the list a ;; opens parts no letter: the run stays one text
+      ['XKarl^ ;;B81', '!Karl!^ ;;B81'],
     ])('reads %j as the run without it: %j', (written, spelling) => {
       expect(textSpellingOf(written)).toBe(spelling);
     });

@@ -82,7 +82,7 @@ const candidatesOf = (codeString, regions) => {
 // place of each, so that this module and the reader of the text spelling
 // cannot disagree on where one stands. A region that starts where a text was
 // written is that text, or a longer one that closes later and is none.
-const runsAmong = (codeString, candidates) => {
+const textsAmong = (codeString, candidates) => {
   let probe = '';
   let at = 0;
   const probeStarts = [];
@@ -97,6 +97,20 @@ const runsAmong = (codeString, candidates) => {
     .filter(({ start, end }) => end - start === PROBE_TEXT.length)
     .map(({ start }) => start));
   return candidates.filter((_, index) => textStarts.has(probeStarts[index]));
+};
+
+// The candidates that are runs. One that is no run stays in the code as
+// written, with no `!` of its own, so a `!` before it that closes nowhere
+// closes at the next text instead and takes that one in. The scanner is
+// therefore asked again without the candidates it turned down, until every
+// one left is a text among the others as written.
+const runsAmong = (codeString, candidates) => {
+  let runs = candidates;
+  for (;;) {
+    const texts = textsAmong(codeString, runs);
+    if (texts.length === runs.length) return runs;
+    runs = texts;
+  }
 };
 
 // Each run with where it stands: in a later part of its character (`inPart`)

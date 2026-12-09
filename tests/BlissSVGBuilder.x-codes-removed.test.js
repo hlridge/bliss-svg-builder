@@ -241,8 +241,26 @@ describe('BlissSVGBuilder X codes removed', () => {
     it.each([
       ['B313;;Xa', [['UNKNOWN_CODE', 'Xa']]],
       ['!x/XKarl', [['UNKNOWN_CODE', 'XKarl'], ['UNKNOWN_CODE', '!x']]],
+      ['!foo/B313/XKarl/Xa', [['UNKNOWN_CODE', 'XKarl'], ['UNKNOWN_CODE', 'Xa'], ['UNKNOWN_CODE', '!foo']]],
+      ['!foo/Xa/Xa', [['UNKNOWN_CODE', 'Xa'], ['UNKNOWN_CODE', 'Xa'], ['UNKNOWN_CODE', '!foo']]],
     ])('reports %s by unknown codes only', (input, expected) => {
       expect(codesAndSources(new BlissSVGBuilder(input))).toEqual(expected);
+    });
+
+    it.each([
+      ['!foo/B313/XKarl/Xa', '!foo/B313/QKarl/Qa'],
+      ['!Karl/XKarl/Xa', '!Karl/QKarl/Qa'],
+      ['B313;!foo/XKarl/Xa', 'B313;!foo/QKarl/Qa'],
+      ['B313/!foo/Xa//Xb/Xc', 'B313/!foo/Qa//Qb/Qc'],
+    ])('draws %s, with several X codes behind the mark, as it draws %s', (input, twinInput) => {
+      expect(new BlissSVGBuilder(input).svgCode).toBe(new BlissSVGBuilder(twinInput).svgCode);
+    });
+
+    it('draws the letters written before the mark and none after it', () => {
+      const letters = new BlissSVGBuilder('XKarl/!foo/Xa/Xb').snapshot().children
+        .flatMap((word) => word.children.map((character) => character.char));
+
+      expect(letters.filter(Boolean)).toEqual(['K', 'a', 'r', 'l']);
     });
   });
 });
