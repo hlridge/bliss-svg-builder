@@ -16,7 +16,8 @@ import { alphabetData } from '../src/external-font-data/liberation-sans-svg-path
  * - `external-glyph-space=N` read as `letter-space` N less both cuts, saved
  *   as `letter-space` only, by the string, the options argument and object
  *   input; a value the older name refuses kept and reported under that name.
- * - Both names written: `letter-space` wins, in either order.
+ * - Both names written: `letter-space` wins, in either order, and a refused
+ *   value of it wins all the same.
  * - The bracket and the options argument giving the same bytes.
  * - A caption keeping its fixed letter gap whatever is set.
  *
@@ -233,6 +234,20 @@ describe('BlissSVGBuilder letter space', () => {
         message: '"external-glyph-space=2" is ignored: "external-glyph-space" is the older name of "letter-space", and where both are written "letter-space" wins.',
         source: 'external-glyph-space=2',
       }]);
+    });
+
+    it.each([
+      ['[letter-space=abc;external-glyph-space=1]||XKarl'],
+      ['[external-glyph-space=1;letter-space=abc]||XKarl'],
+    ])('draws %s at the font\'s own spacing: a refused letter-space wins all the same', (input) => {
+      const builder = new BlissSVGBuilder(input);
+      expect(builder.svgCode).toBe(svgOf('[letter-space=abc]||XKarl'));
+      expect(builder.svgCode).not.toBe(svgOf('[external-glyph-space=1]||XKarl'));
+      expect(builder.toString()).toBe('[letter-space=abc]||!Karl!');
+      expect(builder.warnings.map(({ code, source }) => ({ code, source }))).toEqual([
+        { code: 'INVALID_OPTION_VALUE', source: 'letter-space=abc' },
+        { code: 'MULTIPLE_OPTION_SPELLINGS', source: 'external-glyph-space=1' },
+      ]);
     });
 
     it('lets letter-space win in the options argument too', () => {

@@ -305,6 +305,13 @@ describe('BlissSVGBuilder text letter definitions', () => {
   });
 
   describe('when define() is handed a typed definition that writes a text', () => {
+    it('defines a typed glyph of one letter with a caption block written after it', () => {
+      const result = BlissSVGBuilder.define({ TLDCAPTIONED: { type: 'glyph', codeString: '!a!{hello}' } }, { overwrite: true });
+
+      expect(result).toMatchObject({ defined: ['TLDCAPTIONED'], errors: [] });
+      expect(BlissSVGBuilder.getDefinition('TLDCAPTIONED').codeString).toBe('!a!{hello}');
+    });
+
     it.each([
       ['!Karl!', '!Karl!'],
       ['H;!ab!', '!ab!'],
