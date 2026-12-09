@@ -101,6 +101,36 @@ function serializeOptionsWithPosition(node, skipKeys) {
 const formatEntries = (entries) => entries.map(([name, value]) => `${name}="${value}"`).join(' ');
 const formatAttributes = (attrs) => formatEntries(Object.entries(attrs));
 
+// A path written with attributes of its own: the tag up to where its data
+// starts, then the data as its last attribute. A plain path of lines has no
+// attribute but its data and is not matched.
+const PATH_WITH_ATTRIBUTES = /(<path (?:[^">]|"[^"]*")* d=")[^"]*"\/>/g;
+const PATH_END = '"/>';
+
+// Writes neighbouring filled paths with the same attributes as one path: the
+// letters of a word, and of the words beside it, are then one path, as the
+// lines of neighbouring symbols are. A path joins the one before it when
+// nothing stands between the two, it states a fill, and its attributes are
+// the same text; the second then gives up its tag and its data follows the
+// first's. Anything else between two letters (a path of lines, a group, a
+// text element) ends the path, so the order things are painted in is kept.
+const joinFilledPaths = (markup) => {
+  const kept = [];
+  let copied = 0;
+  let previous = null;
+  for (const path of markup.matchAll(PATH_WITH_ATTRIBUTES)) {
+    const opening = path[1];
+    const joins = previous !== null && opening.includes(' fill="')
+      && previous.index + previous[0].length === path.index && previous[1] === opening;
+    if (joins) {
+      kept.push(markup.slice(copied, path.index - PATH_END.length));
+      copied = path.index + opening.length;
+    }
+    previous = path;
+  }
+  return kept.join('') + markup.slice(copied);
+};
+
 // The smallest box ({ minX, minY, maxX, maxY }) holding every one of `boxes`;
 // of none, the empty box, which holds nothing.
 const unionOf = (boxes) => ({
@@ -7751,8 +7781,11 @@ class BlissSVGBuilder {
       '</svg>',
     ].filter(Boolean).join('\n');
 
-    // Clean up empty <path d=""/> elements from DOT/COMMA/external glyphs
-    return svgStr.replace(/<path d=""\/>/g, '');
+    // A dot, a comma and a letter each close the path of lines they are
+    // written into and open a new one, which is left empty where nothing
+    // follows. With the empty paths gone, letters that follow each other are
+    // neighbouring filled paths, and are joined.
+    return joinFilledPaths(svgStr.replace(/<path d=""\/>/g, ''));
   }
 }
 

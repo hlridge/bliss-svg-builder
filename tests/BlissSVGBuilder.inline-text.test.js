@@ -194,7 +194,7 @@ describe('BlissSVGBuilder inline text', () => {
 
   describe('when the text is coloured', () => {
     it.each([['[color=red]!Karl!'], ['[color=red]||!Karl!']])('fills the letters of %s red, with no line', (input) => {
-      expect(letterPaths(input).map((path) => path.d)).toEqual(letterPaths('!Karl!').map((path) => path.d));
+      expect(letterPaths(input).map((path) => path.d).join('')).toBe(letterPaths('!Karl!').map((path) => path.d).join(''));
       expect(letterPaths(input).every((path) => path.fill === 'red')).toBe(true);
       expect(linePaths(input)).toEqual([]);
     });
@@ -213,7 +213,8 @@ describe('BlissSVGBuilder inline text', () => {
       const [letters] = letterPaths('!Karl!');
       const svg = build('[background-area=ink;background=yellow]!Karl!').svgCode;
       expect(build('[background-area=ink;background=yellow]XK').svgCode).toContain('<path stroke-width="0.8" fill="yellow" d="M');
-      expect(svg).toContain(`<path stroke-width="0.8" fill="yellow" d="${letters.d}"/>`);
+      const outlined = [...svg.matchAll(/<path stroke-width="0.8" fill="yellow" d="([^"]*)"\/>/g)].map(([, d]) => d);
+      expect(outlined.join('')).toBe(letters.d);
       expect(svg).toContain(`<path stroke="none" fill="#000000" d="${letters.d}"/>`);
     });
 

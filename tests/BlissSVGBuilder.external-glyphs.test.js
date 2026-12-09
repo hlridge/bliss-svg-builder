@@ -59,8 +59,10 @@ function extractExternalGlyphPaths(svg) {
   return paths;
 }
 
+// Where every outline starts, in the order written. Letters that follow each
+// other are one path, so a letter is found by its outlines, not by its path.
 function extractXCoordinates(svg) {
-  const matches = [...svg.matchAll(/d="M(-?[\d.]+),/g)];
+  const matches = [...svg.matchAll(/M(-?[\d.]+),/g)];
   return matches.map(m => parseFloat(m[1]));
 }
 
@@ -134,10 +136,10 @@ describe('BlissSVGBuilder external glyphs', () => {
       const builder = new BlissSVGBuilder('[color=red]||Xa/Xb/Xc');
       const paths = extractExternalGlyphPaths(builder.svgCode);
 
-      expect(paths.length).toBe(3);
-      expect(paths[0].fill).toBe('red'); // Xa
-      expect(paths[1].fill).toBe('red'); // Xb
-      expect(paths[2].fill).toBe('red'); // Xc
+      // one path holds Xa, Xb and Xc
+      expect(paths.length).toBe(1);
+      expect(paths[0].fill).toBe('red');
+      expect(paths[0].pathData).toBe(extractExternalGlyphPaths(new BlissSVGBuilder('Xa/Xb/Xc').svgCode)[0].pathData);
     });
 
     it('lets a glyph-level color override the global color', () => {
@@ -163,9 +165,10 @@ describe('BlissSVGBuilder external glyphs', () => {
       const builder = new BlissSVGBuilder('[color=purple]|Xa/Xb');
       const paths = extractExternalGlyphPaths(builder.svgCode);
 
-      expect(paths.length).toBe(2);
-      expect(paths[0].fill).toBe('purple'); // Xa
-      expect(paths[1].fill).toBe('purple'); // Xb
+      // one path holds Xa and Xb
+      expect(paths.length).toBe(1);
+      expect(paths[0].fill).toBe('purple');
+      expect(paths[0].pathData).toBe(extractExternalGlyphPaths(new BlissSVGBuilder('Xa/Xb').svgCode)[0].pathData);
     });
 
     it('accepts hex color values', () => {
@@ -248,15 +251,18 @@ describe('BlissSVGBuilder external glyphs', () => {
       const builder = new BlissSVGBuilder('Xa/Xb/Xc');
       const paths = extractExternalGlyphPaths(builder.svgCode);
 
-      expect(paths.length).toBe(3);
+      expect(paths.length).toBe(1);
+      expect(builder.svgCode.match(/<path /g)).toHaveLength(1);
     });
 
-    it('renders one path per glyph for a multi-glyph word', () => {
+    it('renders one path for a multi-glyph word', () => {
       // spelling 'hello' as five external glyphs
       const builder = new BlissSVGBuilder('Xh/Xe/Xl/Xl/Xo');
       const paths = extractExternalGlyphPaths(builder.svgCode);
 
-      expect(paths.length).toBe(5);
+      expect(paths.length).toBe(1);
+      // h, l and l are one outline each, e and o two
+      expect(paths[0].pathData.match(/M/g)).toHaveLength(7);
     });
   });
 

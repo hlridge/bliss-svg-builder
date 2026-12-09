@@ -77,6 +77,15 @@ describe('BlissSVGBuilder text fallback', () => {
     const m = d.match(/M(-?\d+\.?\d*),/);
     return m ? parseFloat(m[1]) : null;
   };
+  // A built-in letter is one outline or several, each starting at an `M` of
+  // its own. The letters of a word are drawn as one path, so the first outline
+  // of each letter of `text` is found by counting the outlines before it.
+  const outlineCountOf = (letter) => builtInLetterShapeOf(letter).getPath().split('M').length - 1;
+  const letterStartsIn = (d, text) => {
+    const outlines = d.split(/(?=M)/);
+    const before = (index) => [...text].slice(0, index).reduce((count, letter) => count + outlineCountOf(letter), 0);
+    return [...text].map((_, index) => outlines[before(index)]);
+  };
 
   describe('when asking whether an individual letter has a built-in shape', () => {
     it('reports true for hardcoded ASCII lowercase characters', () => {
@@ -159,16 +168,18 @@ describe('BlissSVGBuilder text fallback', () => {
   });
 
   describe('when rendering X-prefixed multi-character strings via the builder', () => {
-    it('renders Xhello as five path elements (all chars have hardcoded data)', () => {
+    it('renders Xhello as one path element holding five letters (all chars have hardcoded data)', () => {
       const svg = renderSvg('Xhello');
       expect(svg).not.toContain('<text');
-      expect(externalGlyphPaths(svg)).toHaveLength(5);
+      expect(externalGlyphPaths(svg)).toHaveLength(1);
+      expect(letterStartsIn(externalGlyphPathDs(svg)[0][1], 'hello').filter(Boolean)).toHaveLength(5);
     });
 
-    it('renders Xhéllo as five path elements (é has hardcoded data)', () => {
+    it('renders Xhéllo as one path element holding five letters (é has hardcoded data)', () => {
       const svg = renderSvg('Xhéllo');
       expect(svg).not.toContain('<text');
-      expect(externalGlyphPaths(svg)).toHaveLength(5);
+      expect(externalGlyphPaths(svg)).toHaveLength(1);
+      expect(letterStartsIn(externalGlyphPathDs(svg)[0][1], 'héllo').filter(Boolean)).toHaveLength(5);
     });
 
     it('renders Xα as a box since Greek alpha lacks hardcoded data', () => {
@@ -192,8 +203,9 @@ describe('BlissSVGBuilder text fallback', () => {
     it('renders Xhello with monotonically increasing x-coordinates per glyph', () => {
       const svg = renderSvg('Xhello');
       const paths = externalGlyphPathDs(svg);
-      expect(paths).toHaveLength(5);
-      const xCoords = paths.map(m => firstMx(m[1]));
+      expect(paths).toHaveLength(1);
+      const xCoords = letterStartsIn(paths[0][1], 'hello').map(firstMx);
+      expect(xCoords).toHaveLength(5);
       for (let i = 1; i < xCoords.length; i++) {
         expect(xCoords[i]).toBeGreaterThan(xCoords[i - 1]);
       }
@@ -212,16 +224,18 @@ describe('BlissSVGBuilder text fallback', () => {
       expect(svg.match(/h2v4h-2z/g)).toHaveLength(1);
     });
 
-    it('renders Xh/Xe/Xl/Xl/Xo as five path elements when all chars have hardcoded data', () => {
+    it('renders Xh/Xe/Xl/Xl/Xo as one path element holding five letters when all chars have hardcoded data', () => {
       const svg = renderSvg('Xh/Xe/Xl/Xl/Xo');
       expect(svg).not.toContain('<text');
-      expect(externalGlyphPaths(svg)).toHaveLength(5);
+      expect(externalGlyphPaths(svg)).toHaveLength(1);
+      expect(letterStartsIn(externalGlyphPathDs(svg)[0][1], 'hello').filter(Boolean)).toHaveLength(5);
     });
 
-    it('renders Xc/Xa/Xf/Xé as four path elements (é has hardcoded data)', () => {
+    it('renders Xc/Xa/Xf/Xé as one path element holding four letters (é has hardcoded data)', () => {
       const svg = renderSvg('Xc/Xa/Xf/Xé');
       expect(svg).not.toContain('<text');
-      expect(externalGlyphPaths(svg)).toHaveLength(4);
+      expect(externalGlyphPaths(svg)).toHaveLength(1);
+      expect(letterStartsIn(externalGlyphPathDs(svg)[0][1], 'café').filter(Boolean)).toHaveLength(4);
     });
   });
 
@@ -242,8 +256,9 @@ describe('BlissSVGBuilder text fallback', () => {
     it('renders Xcafé with monotonically increasing x-coordinates per glyph (kerning intact for diacritic-bearing words)', () => {
       const svg = renderSvg('Xcafé');
       const paths = externalGlyphPathDs(svg);
-      expect(paths).toHaveLength(4);
-      const xCoords = paths.map(m => firstMx(m[1]));
+      expect(paths).toHaveLength(1);
+      const xCoords = letterStartsIn(paths[0][1], 'café').map(firstMx);
+      expect(xCoords).toHaveLength(4);
       for (let i = 1; i < xCoords.length; i++) {
         expect(xCoords[i]).toBeGreaterThan(xCoords[i - 1]);
       }
@@ -292,8 +307,9 @@ describe('BlissSVGBuilder text fallback', () => {
     it('renders Xhello//Xpiǎ as paths for the hardcoded word and one character for the fallback word', () => {
       const builder = new BlissSVGBuilder('Xhello//Xpiǎ');
       expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', '!piǎ!']]);
-      // five letters of the outlined word, then p and i of the other in one path
-      expect(externalGlyphPaths(builder.svgCode)).toHaveLength(6);
+      // one path: the five letters of the outlined word, then p and i of the other
+      expect(externalGlyphPaths(builder.svgCode)).toHaveLength(1);
+      expect(letterStartsIn(externalGlyphPathDs(builder.svgCode)[0][1], 'hellopi').filter(Boolean)).toHaveLength(7);
       expect(builder.toJSON().groups[1].glyphs).toHaveLength(1);
       expect(builder.svgCode.match(/h2v4h-2z/g)).toHaveLength(1);
       expect(builder.toString()).toBe('!hello!//!piǎ!');

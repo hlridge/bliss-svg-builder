@@ -202,8 +202,10 @@ describe('BlissSVGBuilder letter characters', () => {
 
     it.each([['B118'], ['B972']])('colours all three letters of [color=red]%s', (code) => {
       const svg = new BlissSVGBuilder(`[color=red]${code}`).svgCode;
-      expect(svg.match(/<path stroke="none"[^>]*>/g)).toHaveLength(3);
-      expect(svg.match(/<path stroke="none"[^>]*fill="red"[^>]*>/g)).toHaveLength(3);
+      // the three letters are one path
+      expect(svg.match(/<path stroke="none"[^>]*>/g)).toHaveLength(1);
+      const [, red] = svg.match(/<path stroke="none" fill="red" d="([^"]*)"\/>/);
+      expect(red).toBe(new BlissSVGBuilder(code).svgCode.match(/<path stroke="none" fill="#000000" d="([^"]*)"\/>/)[1]);
     });
 
     it.each([

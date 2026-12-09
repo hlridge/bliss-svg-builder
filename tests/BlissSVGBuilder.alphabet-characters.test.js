@@ -29,7 +29,8 @@ import { BlissSVGBuilder } from '../src/index.js';
  */
 
 // The canvas size and the outlined letters of a drawing. Letters are filled
-// paths (`stroke="none"`), so a neighbouring Bliss character's strokes stay out.
+// (`stroke="none"`), so a neighbouring Bliss character's strokes stay out, and
+// the three letters of an alphabet character are written as one path.
 const lettersAndCanvas = (input) => {
   const svg = new BlissSVGBuilder(input).svgCode;
   const root = svg.match(/<svg [^>]*>/)[0];
@@ -48,7 +49,7 @@ describe('BlissSVGBuilder alphabet characters', () => {
       ['B972', 'XA/XB/XC'],
     ])('draws %s with the letter outlines and canvas size of %s', (input, run) => {
       const drawn = lettersAndCanvas(input);
-      expect(drawn.letters).toHaveLength(3);
+      expect(drawn.letters).toHaveLength(1);
       expect(drawn).toEqual(lettersAndCanvas(run));
     });
   });
@@ -61,7 +62,7 @@ describe('BlissSVGBuilder alphabet characters', () => {
       ['B972/B313', 'XA/XB/XC/B313'],
     ])('draws %s with the letter outlines and canvas size of %s', (input, run) => {
       const drawn = lettersAndCanvas(input);
-      expect(drawn.letters).toHaveLength(3);
+      expect(drawn.letters).toHaveLength(1);
       expect(drawn).toEqual(lettersAndCanvas(run));
     });
   });
@@ -72,7 +73,7 @@ describe('BlissSVGBuilder alphabet characters', () => {
       ['B313//B972//B313', 'B313//XA/XB/XC//B313'],
     ])('draws %s with the letter outlines and canvas size of %s', (input, run) => {
       const drawn = lettersAndCanvas(input);
-      expect(drawn.letters).toHaveLength(3);
+      expect(drawn.letters).toHaveLength(1);
       expect(drawn).toEqual(lettersAndCanvas(run));
     });
   });

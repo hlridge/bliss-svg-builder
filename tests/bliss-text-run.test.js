@@ -42,8 +42,14 @@ const run = (text, env) => layoutTextRun(text, TEXT_EM_SIZE, env);
 
 // What a measurer answers for a text whose ink fills its whole length.
 const measured = (advance, more = {}) => ({ advance, inkLeft: 0, inkRight: advance, ...more });
+// A letter is one outline or several, each starting at an `M` of its own. The
+// letters of a word are drawn as one path, so the drawing and the run are
+// compared outline by outline.
+const outlinesOf = (d) => d.split(/(?=M)/);
+const outlineInks = (pieces) => pieces.flatMap(({ d, x }) => outlinesOf(d).map((outline) => inkOf({ d: outline, x })));
 const xLetterInks = (input) =>
-  [...new BlissSVGBuilder(input).svgCode.matchAll(/fill="#000000" d="([^"]*)"/g)].map(([, d]) => pathInkBounds(d));
+  [...new BlissSVGBuilder(input).svgCode.matchAll(/fill="#000000" d="([^"]*)"/g)]
+    .flatMap(([, d]) => outlinesOf(d)).map(pathInkBounds);
 const gammaDrawer = (text) => (text === 'Γ' ? { path: 'M1,-4h2v4h-2z', advance: 4 } : null);
 
 describe('layoutTextRun', () => {
@@ -54,9 +60,11 @@ describe('layoutTextRun', () => {
 
     it('keeps the distances between the inks that XKarl has', () => {
       const letters = xLetterInks('XKarl');
-      const inks = run('Karl').pieces.map(inkOf);
-      expect(letters).toHaveLength(4);
-      for (const index of [1, 2, 3]) {
+      const inks = outlineInks(run('Karl').pieces);
+      // K, r and l are one outline each, a is two
+      expect(letters).toHaveLength(5);
+      expect(inks).toHaveLength(5);
+      for (const index of [1, 2, 3, 4]) {
         expect(Math.abs((inks[index].left - inks[0].left) - (letters[index].minX - letters[0].minX))).toBeLessThan(0.00021);
         expect(Math.abs((inks[index].right - inks[0].left) - (letters[index].maxX - letters[0].minX))).toBeLessThan(0.00021);
       }
@@ -64,8 +72,8 @@ describe('layoutTextRun', () => {
 
     it('keeps the heights that XKarl has, measured from the baseline', () => {
       const letters = xLetterInks('XKarl');
-      const inks = run('Karl').pieces.map(inkOf);
-      for (const index of [0, 1, 2, 3]) {
+      const inks = outlineInks(run('Karl').pieces);
+      for (const index of [0, 1, 2, 3, 4]) {
         expect(Math.abs(inks[index].top + 16 - letters[index].minY)).toBeLessThan(0.00011);
         expect(Math.abs(inks[index].bottom + 16 - letters[index].maxY)).toBeLessThan(0.00011);
       }

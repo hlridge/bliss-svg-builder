@@ -92,7 +92,9 @@ describe('BlissSVGBuilder github issue examples', () => {
     it('draws all five letters of Xhello and writes it back as one compact text', () => {
       const run = render('Xhello');
       expect(run.toString()).toBe('!hello!');
-      expect(inkCount(run)).toBe(5);
+      expect(inkCount(run)).toBe(1);
+      // the one path holds all five letters: h, l and l are one outline each, e and o two
+      expect(run.svgCode.split('class="bliss-content"')[1].match(/M/g)).toHaveLength(7);
     });
 
     // regression: GH #39; 1.0.0 drew 'hell' and moved the 'o' into a failing
