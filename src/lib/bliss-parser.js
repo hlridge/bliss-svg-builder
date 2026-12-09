@@ -1629,7 +1629,7 @@ export class BlissParser {
           // scope does not tolerate a doubled separator either.
           str = str.replace(/^>/, '');
 
-          // Handle part-level options with > (like [x=2]>B291 or [color=red]>XW)
+          // Handle part-level options with > (like [x=2]>B291)
           const partLevelMatch = str.match(/^(\[.*?\])>(.+)$/);
           if (partLevelMatch) {
             const optionBracket = partLevelMatch[1];

@@ -612,18 +612,18 @@ function letterGlyphOf(aObj) {
  * built-in letters.
  *
  * Its box is the run's (see layoutTextRun). A run of built-in letters
- * stands by the font's width of the run less one cut at each end, as the
- * same letters written as X letters do, so its ink may reach out of its box
- * or stop short of it. Any other run stands by its ink: x runs from 0 at the
- * first ink to the last, so a neighbour stands a character gap from what is
- * seen. Its top is the letters' top. Its bottom is the earthline, or one
- * descender line for any run with a letter that descends, whichever letter:
- * the same text then takes the same room whatever draws it.
+ * stands by the font's width of the run less one cut at each end, so its
+ * ink may reach out of its box or stop short of it. Any other run stands by
+ * its ink: x runs from 0 at the first ink to the last, so a neighbour stands
+ * a character gap from what is seen. Its top is the letters' top. Its bottom
+ * is the earthline, or one descender line for any run with a letter that
+ * descends, whichever letter: the same text then takes the same room
+ * whatever draws it.
  *
- * Letters are filled in the colour, as X letters are, also where the
- * device's own font draws them as a text element. A box that stands for a
- * letter nothing can draw is a line like any Bliss line, so it follows the
- * colour and the line width, and is never filled.
+ * Letters are filled in the colour, also where the device's own font draws
+ * them as a text element. A box that stands for a letter nothing can draw is
+ * a line like any Bliss line, so it follows the colour and the line width,
+ * and is never filled.
  *
  * @param {string} text - The text as written.
  * @param {object} [env] - What can draw a letter with no built-in shape; see

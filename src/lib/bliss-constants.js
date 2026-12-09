@@ -2269,8 +2269,8 @@ export const TEXT_BOX_TOP = 11;
  */
 export const TEXT_BASELINE = 16;
 
-// A letter's outline is drawn this much above where its data puts it, in an X
-// letter and in a text alike.
+// A letter's outline is drawn this much above where its data puts it, in a
+// letter character and in a run of text alike.
 export const LETTER_OUTLINE_LIFT = 0.015;
 
 /**

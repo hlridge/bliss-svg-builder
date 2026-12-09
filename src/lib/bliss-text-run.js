@@ -146,11 +146,11 @@ const inkOfShape = (shape) => {
 };
 
 // A letter's outline from the font's own origin of the letter, on the
-// baseline, at a scale. Lifted by the same hair as an X letter, so the two
-// draw alike. The cut that gives a letter its box is kept out of it: the
-// outline is rounded here and again where it is placed, so a cut taken off
-// here would decide the last digit of a run placed by its ink (a caption),
-// which has nothing to do with the cut.
+// baseline, at a scale. Lifted by the same hair as a letter character's own
+// shape, so the two draw alike. The cut that gives a letter its box is kept
+// out of it: the outline is rounded here and again where it is placed, so a
+// cut taken off here would decide the last digit of a run placed by its ink
+// (a caption), which has nothing to do with the cut.
 const shapeOutlines = new WeakMap();
 const outlineOfShape = (shape, scale) => {
   if (!shapeOutlines.has(shape)) shapeOutlines.set(shape, new Map());
