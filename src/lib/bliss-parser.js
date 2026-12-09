@@ -404,15 +404,15 @@ export function resolveKerning(glyphObj, marker, bracketEntries, parseWarnings) 
 // own test of which part holds a text: a save writes one without a code name.
 //
 // Where the letter was written by a name, what the name sets itself (a
-// kerning table, the letter it reports, the word space it pulls in) stands
-// over what the letter brings, as a name of any code lends its own first.
+// kerning table, the word space it pulls in) stands over what the letter
+// brings, as a name of any code lends its own first. The letter it reports is
+// the text's: a definition with a code string keeps no letter of its own.
 export function giveLetterData(glyph, holdsText = (part) => part.codeName === TEXT_PART_CODE) {
   const first = glyph.parts?.[0];
   if (first === undefined || !holdsText(first) || first.error !== undefined) return;
   Object.assign(glyph, letterLayoutOf(first.text));
   const named = typeof first._aliasCodeName === 'string'
     ? layoutDefinitionOf(first._aliasCodeName, blissElementDefinitions) : undefined;
-  if (typeof named?.char === 'string') glyph.char = named.char;
   if (named?.kerningRules) glyph.kerningRules = named.kerningRules;
   if (named?.shrinksPrecedingWordSpace === true) glyph.shrinksPrecedingWordSpace = true;
 }
@@ -2668,12 +2668,12 @@ export class BlissParser {
     }
     // A text has no code for a link to name, so a chain that ends at a name
     // for a text that is one character has reached its identity there: the
-    // part is that name, which is read as its text where the part is read.
-    // Where the name places its text (`!a!:2,0`), it is a link as one that
-    // places a code is, and the part is read by the text alone.
+    // part is that name. The name is then a link as any before it, with its
+    // own options and the position it may write (`!a!:2,0`), and the part is
+    // read by the text alone.
     const textEnd = BlissParser.#isShorthand(current) ? BlissParser.#textEndOf(code, current) : null;
     const endsAtText = textEnd !== null;
-    if (textEnd?.placed) {
+    if (endsAtText) {
       links.push({ name: code, definition: current, x: textEnd.x, y: textEnd.y });
       current = { codeString: textEnd.text };
     }
@@ -2730,11 +2730,11 @@ export class BlissParser {
   static #textEndOf(code, definition) {
     const { codeString } = BlissParser.#readDefinition(code, definition);
     const judged = judgedCodeString(codeString);
-    if (judged === TEXT_STAND_IN) return { text: codeString, placed: false };
+    if (judged === TEXT_STAND_IN) return { text: codeString };
     const coordinate = judged.match(COORD_SUFFIX_PATTERN);
     if (coordinate === null || judged.slice(0, coordinate.index) !== TEXT_STAND_IN) return null;
     const [x, y] = coordinate[0].slice(1).split(',').map((axis) => (axis === '' ? undefined : axis));
-    return { text: codeString.slice(0, codeString.length - coordinate[0].length), placed: true, x, y };
+    return { text: codeString.slice(0, codeString.length - coordinate[0].length), x, y };
   }
 
   // A link's code string read as one code and the position it places that
