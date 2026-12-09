@@ -212,6 +212,8 @@ describe('BlissSVGBuilder X codes removed', () => {
   });
 
   describe('when an X code is written where no text opens', () => {
+    it.todo('saves an X code behind a ! that closes nowhere so that the save reloads refused');
+
     it.each([
       ['B313;;Xa', 'B313;;Qa', 'Qa', 'Xa'],
       ['B313;;Xλ', 'B313;;Qλ', 'Qλ', 'Xλ'],
