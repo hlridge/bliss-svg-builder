@@ -12,6 +12,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
  *   trusted, the canvas that cannot be had, the answers remembered.
  * - `textDirection()` and `asXmlText()`.
  * - `deviceTextElement()`: the element as written, both directions.
+ * - `deviceRunMeasurer()`: what it answers for a run, and the length of a
+ *   part of a run (`advanceOf`), measured without reading a pixel.
  *
  * Does NOT cover:
  * - A real canvas or a real browser: the canvas here is a fake that paints
@@ -645,6 +647,131 @@ describe('deviceRunMeasurer', () => {
   it('answers null for a run it has no canvas to measure on', async () => {
     const { deviceRunMeasurer } = await load(fakeDocument({ font: plainFont, noContext: true }));
     expect(deviceRunMeasurer()('Karl', 5)).toBeNull();
+  });
+
+  describe('when asked for the length of a part of a run', () => {
+    // The canvas a length was measured on, and its context as it was left.
+    const lengthCanvas = (document) => {
+      const canvas = document.createElement.mock.results[0].value;
+      return { canvas, context: canvas.getContext() };
+    };
+
+    it('answers the font\'s own width of the part, in grid units', async () => {
+      const { deviceRunMeasurer } = await load(fakeDocument({ font: plainFont }));
+      expect(deviceRunMeasurer().advanceOf('Ka', 5, 'ltr')).toBe(5);
+    });
+
+    it('reads no pixel for it', async () => {
+      const document = fakeDocument({ font: plainFont });
+      (await load(document)).deviceRunMeasurer().advanceOf('Ka', 5, 'ltr');
+      expect(document.log.reads).toBe(0);
+      expect(document.log.texts).toEqual([]);
+    });
+
+    it('measures at the size a run is measured at, in the font a run is drawn in', async () => {
+      const document = fakeDocument({ font: plainFont });
+      (await load(document)).deviceRunMeasurer().advanceOf('Ka', 5, 'ltr');
+      expect(lengthCanvas(document).context.font).toBe(`${5 * SCALE}px ${STACK}`);
+    });
+
+    it('measures in the direction it is given, which is the run\'s and not the part\'s', async () => {
+      const document = fakeDocument({ font: plainFont });
+      (await load(document)).deviceRunMeasurer().advanceOf('Ka', 5, 'rtl');
+      expect(lengthCanvas(document).context.direction).toBe('rtl');
+    });
+
+    it('measures in the language of the page', async () => {
+      const document = fakeDocument({ font: plainFont, lang: 'ja' });
+      (await load(document)).deviceRunMeasurer().advanceOf('Ka', 5, 'ltr');
+      expect(lengthCanvas(document).canvas.lang).toBe('ja');
+    });
+
+    it('sets the canvas up with no letter spacing and the font\'s kerning, as a run is measured', async () => {
+      const document = fakeDocument({ font: plainFont });
+      (await load(document)).deviceRunMeasurer().advanceOf('Ka', 5, 'ltr');
+      expect(lengthCanvas(document).context).toMatchObject({ letterSpacing: '0px', wordSpacing: '0px', fontKerning: 'normal' });
+    });
+
+    it('measures the part as a picture can hold it', async () => {
+      const seen = [];
+      const font = (text, em) => { seen.push(text); return plainFont(text, em); };
+      (await load(fakeDocument({ font }))).deviceRunMeasurer().advanceOf(`a${String.fromCodePoint(0x1)}`, 5, 'ltr');
+      expect(seen).toEqual([`a${String.fromCodePoint(0xFFFD)}`]);
+    });
+
+    it('measures every part on one canvas', async () => {
+      const document = fakeDocument({ font: plainFont });
+      const measurer = (await load(document)).deviceRunMeasurer();
+      measurer.advanceOf('K', 5, 'ltr');
+      measurer.advanceOf('Ka', 5, 'ltr');
+      expect(document.createElement).toHaveBeenCalledTimes(1);
+    });
+
+    it('measures a part once however often it is asked for', async () => {
+      const seen = [];
+      const font = (text, em) => { seen.push(text); return plainFont(text, em); };
+      const measurer = (await load(fakeDocument({ font }))).deviceRunMeasurer();
+      measurer.advanceOf('Ka', 5, 'ltr');
+      expect(measurer.advanceOf('Ka', 5, 'ltr')).toBe(5);
+      expect(seen).toEqual(['Ka']);
+    });
+
+    it.each([
+      ['another size', ['Ka', 3, 'ltr'], 3],
+      ['another direction', ['Ka', 5, 'rtl'], 5],
+    ])('measures again for %s', async (_, second, length) => {
+      const seen = [];
+      const font = (text, em) => { seen.push(text); return plainFont(text, em); };
+      const measurer = (await load(fakeDocument({ font }))).deviceRunMeasurer();
+      measurer.advanceOf('Ka', 5, 'ltr');
+      expect(measurer.advanceOf(...second)).toBe(length);
+      expect(seen).toHaveLength(2);
+    });
+
+    it('does not take the length of a part for the measure of a run of the same text', async () => {
+      const document = fakeDocument({ font: plainFont });
+      const measurer = (await load(document)).deviceRunMeasurer();
+      measurer.advanceOf('Karl', 5, 'ltr');
+      expect(measurer('Karl', 5)).toMatchObject({ advance: 10, trusted: true, inkLeft: expect.closeTo(0.5, 3) });
+    });
+
+    it('forgets a length when the page gets a font', async () => {
+      const seen = [];
+      const font = (text, em) => { seen.push(text); return plainFont(text, em); };
+      const listeners = [];
+      const fonts = { addEventListener: (name, listener) => listeners.push({ name, listener }) };
+      const measurer = (await load(fakeDocument({ font, fonts }))).deviceRunMeasurer();
+      measurer.advanceOf('Ka', 5, 'ltr');
+      listeners.find(({ name }) => name === 'loadingdone').listener();
+      measurer.advanceOf('Ka', 5, 'ltr');
+      expect(seen).toEqual(['Ka', 'Ka']);
+    });
+
+    it('answers null where there is no canvas to measure on', async () => {
+      const { deviceRunMeasurer } = await load(fakeDocument({ font: plainFont, noContext: true }));
+      expect(deviceRunMeasurer().advanceOf('Ka', 5, 'ltr')).toBeNull();
+    });
+
+    it('measures again once the page is in another language', async () => {
+      const seen = [];
+      const font = (text, em) => { seen.push(text); return plainFont(text, em); };
+      const document = fakeDocument({ font, lang: 'sv' });
+      const { deviceRunMeasurer } = await load(document);
+      deviceRunMeasurer().advanceOf('Ka', 5, 'ltr');
+      document.documentElement.lang = 'ja';
+      deviceRunMeasurer().advanceOf('Ka', 5, 'ltr');
+      expect(seen).toEqual(['Ka', 'Ka']);
+    });
+
+    it('answers null for a length under zero', async () => {
+      const font = () => ({ advance: -40, ink: null });
+      expect((await load(fakeDocument({ font }))).deviceRunMeasurer().advanceOf('Ka', 5, 'ltr')).toBeNull();
+    });
+
+    it('answers null for a length that is no number', async () => {
+      const font = () => ({ advance: NaN, ink: null });
+      expect((await load(fakeDocument({ font }))).deviceRunMeasurer().advanceOf('Ka', 5, 'ltr')).toBeNull();
+    });
   });
 });
 

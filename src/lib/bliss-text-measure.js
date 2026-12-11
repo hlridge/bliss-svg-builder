@@ -212,6 +212,21 @@ const inkColumns = (context, width, height) => {
   return { first, last, cover };
 };
 
+// Everything that shapes a text on a canvas, with the values the <text> pins.
+const prepareContext = (context, em, direction) => {
+  context.font = `${em}px ${DEVICE_TEXT_FAMILY}`;
+  context.direction = direction;
+  context.textAlign = 'left';
+  context.textBaseline = 'alphabetic';
+  context.fontKerning = 'normal';
+  context.fontStretch = 'normal';
+  context.fontVariantCaps = 'normal';
+  context.letterSpacing = '0px';
+  context.wordSpacing = '0px';
+  context.textRendering = 'auto';
+  context.fillStyle = '#000';
+};
+
 const readInk = (text, size, lang, direction) => {
   let canvas;
   let context;
@@ -227,21 +242,8 @@ const readInk = (text, size, lang, direction) => {
   if (!context) return null;
 
   const em = size * MEASURE_SCALE;
-  // Everything that shapes the text, with the values the <text> pins.
   // Sizing a canvas resets its context, so this is done again after it.
-  const prepare = () => {
-    context.font = `${em}px ${DEVICE_TEXT_FAMILY}`;
-    context.direction = direction;
-    context.textAlign = 'left';
-    context.textBaseline = 'alphabetic';
-    context.fontKerning = 'normal';
-    context.fontStretch = 'normal';
-    context.fontVariantCaps = 'normal';
-    context.letterSpacing = '0px';
-    context.wordSpacing = '0px';
-    context.textRendering = 'auto';
-    context.fillStyle = '#000';
-  };
+  const prepare = () => prepareContext(context, em, direction);
 
   let advance;
   try {
@@ -318,6 +320,58 @@ const measure = (text, size, lang, direction) => {
   return memory.get(key);
 };
 
+// The canvas lengths are measured on, one for each language: a canvas
+// chooses its font by its own language. A length reads no pixel, so the
+// canvas is never sized or drawn on and one serves every text.
+const lengthContexts = new Map();
+const lengthContextFor = (lang) => {
+  if (!lengthContexts.has(lang)) {
+    let context = null;
+    try {
+      const canvas = document.createElement('canvas');
+      if (lang !== '') canvas.lang = lang;
+      context = canvas.getContext('2d') || null;
+    } catch {
+      // No canvas to measure on.
+    }
+    if (context === null) return null;
+    lengthContexts.set(lang, context);
+  }
+  return lengthContexts.get(lang);
+};
+
+/**
+ * How long a text is when the device's own font draws it alone: the font's
+ * own width of it, in grid units. No pixel is read, so it costs a small part
+ * of what `measure` does, and it says nothing of where the ink lies. Kept
+ * and forgotten with what `measure` remembers. Null where there is no canvas
+ * to measure on or the answer is no length.
+ *
+ * @param {string} text - No line breaks, nothing XML cannot hold.
+ * @param {number} size - The em size in grid units.
+ * @param {string} lang - The language the text is written in, or ''.
+ * @param {'ltr' | 'rtl'} direction
+ * @returns {number | null}
+ */
+const lengthOf = (text, size, lang, direction) => {
+  const key = JSON.stringify(['length', text, size, lang, direction]);
+  if (!memory.has(key)) {
+    const context = lengthContextFor(lang);
+    if (context === null) return null;
+    let length;
+    try {
+      prepareContext(context, size * MEASURE_SCALE, direction);
+      length = context.measureText(text).width / MEASURE_SCALE;
+    } catch {
+      return null;
+    }
+    if (!Number.isFinite(length) || length < 0) return null;
+    if (memory.size >= MEASURE_MEMORY_LIMIT) memory.clear();
+    memory.set(key, length);
+  }
+  return memory.get(key);
+};
+
 /**
  * What measures text in the device's own font, or null where the program
  * running this is not a browser that will draw the <text> it measured.
@@ -341,17 +395,25 @@ export function deviceTextMeasurer() {
  * of the page and the direction of the run, which are what it was measured
  * in. It answers null for a run it cannot measure.
  *
- * @returns {((run: string, size: number) => ({text: string, lang: string,
+ * Its `advanceOf` answers how long a part of a run is when drawn alone, at
+ * the run's size and in the run's direction (a part is laid out as the run
+ * is, whatever its own first letter), or null: what a letter's place inside
+ * the run is worked out from.
+ *
+ * @returns {(((run: string, size: number) => ({text: string, lang: string,
  *   direction: 'ltr' | 'rtl', advance: number, inkLeft: number,
- *   inkRight: number, trusted: boolean} | null)) | null}
+ *   inkRight: number, trusted: boolean} | null))
+ *   & {advanceOf: (part: string, size: number, direction: 'ltr' | 'rtl') => (number | null)}) | null}
  */
 export function deviceRunMeasurer() {
   const device = deviceTextMeasurer();
   if (device === null) return null;
-  return (run, size) => {
+  const measurer = (run, size) => {
     const text = asXmlText(run);
     const direction = textDirection(text);
     const read = device.measure(text, size, device.lang, direction);
     return read === null ? null : { ...read, text, lang: device.lang, direction };
   };
+  measurer.advanceOf = (part, size, direction) => lengthOf(asXmlText(part), size, device.lang, direction);
+  return measurer;
 }

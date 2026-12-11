@@ -25,8 +25,8 @@ import { alphabetData, textOnlyLetterShapes } from '../src/external-font-data/li
  *   `bliss-text-run.test.js`.
  * - The option `letter-space` that carries the number, see
  *   `BlissSVGBuilder.letter-space.test.js`.
- * - A letter's place inside a run the device's font or a drawer draws whole
- *   (later work): such a run answers no letters here.
+ * - A letter's place inside a run the device's font or a drawer draws whole,
+ *   see `bliss-text-run.letter-places.test.js`.
  */
 
 // Font units of Liberation Sans: 356 to a grid unit; a letter's box is its
@@ -189,17 +189,17 @@ describe('layoutTextRun letter space', () => {
   });
 
   describe('when the device\'s font or a drawer draws the whole run', () => {
-    it('answers no letters and the ink edges as the box for a measured run', () => {
+    it('answers a place for each letter and the ink edges as the box for a measured run', () => {
       const measurer = () => ({ advance: 9, inkLeft: 0.5, inkRight: 8.5 });
       const layout = layoutTextRun('Γεια', TEXT_EM_SIZE, { measurer }, 0.5);
-      expect(layout.letters).toEqual([]);
+      expect(layout.letters.map((entry) => entry.letter)).toEqual(['Γ', 'ε', 'ι', 'α']);
       expect(layout.box).toEqual({ left: 0.5, right: 8.5 });
     });
 
-    it('answers no letters and the ink edges as the box for a drawn run', () => {
+    it('answers a place for each letter and the ink edges as the box for a drawn run', () => {
       const drawer = () => ({ path: 'M1,-4h2v4h-2z', advance: 4 });
       const layout = layoutTextRun('Γ', TEXT_EM_SIZE, { drawer });
-      expect(layout.letters).toEqual([]);
+      expect(layout.letters.map((entry) => entry.letter)).toEqual(['Γ']);
       expect(layout.box).toEqual({ left: 1, right: 3 });
     });
   });
