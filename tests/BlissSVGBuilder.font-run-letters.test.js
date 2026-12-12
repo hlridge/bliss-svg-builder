@@ -15,9 +15,18 @@ import { letterBoxCuts } from '../src/external-font-data/liberation-sans-svg-pat
  * - One source for a whole run: a letter with a built-in shape is drawn by
  *   the font that draws its neighbour.
  * - The places: each letter's box from the font's measure, a run from right
- *   to left, what stands beside a run, kerning written between two letters.
- * - The drawing: once for neighbouring letters with nothing of their own, a
- *   letter with something of its own apart, a symbol between two letters.
+ *   to left (also in its word's width and in what its last letter reports),
+ *   what stands beside a run, kerning written between two letters, a letter
+ *   that an indicator reaches past.
+ * - What a run is: it ends at a symbol, at a character with a second base
+ *   part and at a mark written apart from its base, and not at a character
+ *   that was emptied.
+ * - The drawing: once for neighbouring letters with nothing of their own; a
+ *   letter apart where it holds an option (on the character or on its part)
+ *   or an indicator, or is moved by an x or to a height of its own.
+ * - One source for a run nothing draws whole: the device is not asked for a
+ *   letter of it.
+ * - Each letter's own bottom in a run a font draws.
  * - The reports and the saves of such a text.
  *
  * Does NOT cover:
@@ -68,6 +77,7 @@ const placesOf = (builder) => charactersOf(builder).map((character) => [characte
 const filledPathsOf = (builder) => builder.svgCode.match(/<path [^>]*fill="[^"]*"[^>]*>/g) ?? [];
 const barStartsOf = (path) => [...path.matchAll(/M(-?[\d.]+),/g)].map((match) => Number(match[1]));
 const codesOf = (builder) => builder.warnings.map((warning) => warning.code);
+const textsOf = (builder) => [...builder.svgCode.matchAll(/<text [^>]*>([^<]*)<\/text>/g)].map((match) => match[1]);
 const textAt = (text, x, more = {}) => deviceTextElement({
   text, x, y: 16, size: TEXT_EM_SIZE, lang: 'el', direction: 'ltr', advance: [...text].length * ROOM, fill: '#000000', ...more,
 });
@@ -240,6 +250,47 @@ describe('BlissSVGBuilder font run letters', () => {
       expect(builder.elements.children[0].width).toBeCloseTo(10 + 2 * ROOM + BOX, 4);
       expect(builder.elements.width).toBeCloseTo(10 + 2 * ROOM + BOX, 4);
     });
+
+    // the word is 8 + 2 + the run (2 rooms and a box) wide either way; a word space is 8
+    it.each(['!אבג!/B313//B313', 'B313/!אבג!//B313'])('stands the next word a word space after the whole of %s', (written) => {
+      const [word, , next] = drawn(written).elements.children;
+      expect(word.width).toBeCloseTo(10 + 2 * ROOM + BOX, 4);
+      expect(next.x).toBeCloseTo(10 + 2 * ROOM + BOX + 8, 4);
+    });
+
+    it('reports, for the last letter of a run from right to left, the step to what follows the run', () => {
+      const [, , last, symbol] = charactersOf(drawn('!אבג!/B313'));
+      expect(last.x).toBeCloseTo(0, 4);
+      expect(last.advanceX).toBeCloseTo(symbol.x, 4);
+      expect(symbol.x).toBeCloseTo(2 * ROOM + BOX + 2, 4);
+    });
+
+    it('stands the next letter after the whole of a letter that an indicator reaches past', () => {
+      const [first, second] = charactersOf(drawn('!λ!;B81/!μ!'));
+      expect(first.width).toBeGreaterThan(BOX);
+      expect(second.x - first.x).toBeCloseTo(first.width + ROOM - BOX, 4);
+    });
+
+    it('ends the run at a character with a second base part', () => {
+      const builder = drawn('!λ!/!μ!;H/!ν!');
+      expect(barDrawer.mock.calls.map(([text]) => text).sort()).toEqual(['λ', 'μ', 'ν']);
+      // note: a letter and a character with a second base part stand a character gap apart
+      expect(charactersOf(builder)[1].x).toBeCloseTo(BOX + 2, 4);
+    });
+
+    it('starts a run of its own at a mark written apart from its base', () => {
+      const builder = drawn('!λ!/!\u0301!');
+      expect(lettersOf(builder)).toEqual(['λ', '\u0301']);
+      expect(barDrawer.mock.calls.map(([text]) => text).sort()).toEqual(['\u0301', 'λ']);
+      expectPlaces(builder, [[0, BOX], [BOX + letterBoxCuts, BOX]]);
+    });
+
+    // K ends on the baseline at 16; g reaches under it, and a letter with no built-in
+    // shape is given the same room under it, 17.18
+    it('gives each letter its own bottom, under the baseline only for a letter that reaches there', () => {
+      const [k, g, lambda] = charactersOf(drawn('!Kgλ!'));
+      expect([k.bounds.maxY, g.bounds.maxY, lambda.bounds.maxY]).toEqual([16, 17.18, 17.18]);
+    });
   });
 
   describe('when the device measures the run', () => {
@@ -264,6 +315,74 @@ describe('BlissSVGBuilder font run letters', () => {
       const builder = measured('!K!/!λ!');
       expect(builder.svgCode).toContain(textAt('Kλ', -CUT));
       expect(filledPathsOf(builder)).toEqual([]);
+    });
+
+    // pins that the piece of a run drawn in one piece is the run's own layout, not a second one
+    it('measures a run drawn in one piece no more often than one drawn in several', () => {
+      const timesMeasured = (written) => {
+        measured(written);
+        return device.measurer.mock.calls.filter(([run]) => run === 'Γεια').length;
+      };
+      const inOnePiece = timesMeasured('!Γεια!');
+      expect(inOnePiece).toBeGreaterThan(0);
+      expect(inOnePiece).toBe(timesMeasured('!Γ!/[color=red]!ε!/!ια!'));
+    });
+
+    it.each(['!Γ!/[x=1]!ε!', '!Γ!/!ε!:1'])('writes the letter moved by an x of its own apart, where it stands: %s', (written) => {
+      const builder = measured(written);
+      expect(textsOf(builder)).toEqual(['Γ', 'ε']);
+      expect(builder.svgCode).toContain(textAt('ε', ROOM + 1 - CUT));
+    });
+
+    it.each(['!Γ!/[y=1]!ε!', '!Γ!/!ε!:0,1'])('writes the letter at a height of its own apart, at that height: %s', (written) => {
+      const builder = measured(written);
+      expect(textsOf(builder)).toEqual(['Γ', 'ε']);
+      expect(builder.svgCode).toContain(textAt('ε', ROOM - CUT, { y: 17 }));
+    });
+
+    it('keeps a text that is moved as a block in one element', () => {
+      const builder = measured('!Γε!:2,3');
+      expect(textsOf(builder)).toEqual(['Γε']);
+      expect(builder.svgCode).toContain(textAt('Γε', 2 - CUT, { y: 19 }));
+    });
+
+    it('writes a letter that carries an indicator apart from the letter after it', () => {
+      expect(textsOf(measured('!Γ!;B81/!ε!'))).toEqual(['Γ', 'ε']);
+      expect(textsOf(measured('!Γ!/!ε!;B81'))).toEqual(['Γ', 'ε']);
+    });
+
+    it('writes a letter whose part holds an option apart, with that option', () => {
+      const builder = measured('!Γ!/[color=red]>!ε!');
+      expect(textsOf(builder)).toEqual(['Γ', 'ε']);
+      expect(builder.svgCode).toContain(textAt('ε', ROOM - CUT, { fill: 'red' }));
+    });
+
+    it('reads two letters with an emptied character between them as one run', () => {
+      const builder = measured('!Γ!/[color=red]/!ε!');
+      expect(textsOf(builder)).toEqual(['Γε']);
+      expectPlaces(builder, [[0, BOX], [BOX + 2, 0], [ROOM, BOX]]);
+    });
+  });
+
+  describe('when the device measures one letter but not the run', () => {
+    const oneLetterDevice = () => Object.assign(
+      vi.fn((run) => ([...run].length === 1 ? barDevice()(run) : null)),
+      { advanceOf: vi.fn((part) => [...part].length * ROOM) },
+    );
+
+    it('draws the run letter by letter and asks the device for none of its letters', () => {
+      device.measurer = oneLetterDevice();
+      const builder = new BlissSVGBuilder('!Γε!');
+      expect(builder.svgCode).not.toContain('<text ');
+      expectPlaces(builder, [[0, 2], [2 + letterBoxCuts, 2]]);
+      expect(builder.warnings.map((warning) => [warning.code, warning.source]))
+        .toEqual([[WARNING_CODES.MISSING_LETTER_SHAPES, '!Γε!']]);
+      expect(device.measurer.mock.calls.map(([run]) => run)).not.toContain('Γ');
+    });
+
+    it('has the device draw such a letter where it is a run of its own', () => {
+      device.measurer = oneLetterDevice();
+      expect(textsOf(new BlissSVGBuilder('!Γ!'))).toEqual(['Γ']);
     });
   });
 });

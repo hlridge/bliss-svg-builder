@@ -1632,6 +1632,9 @@ export class BlissElement {
     return this.#previousElement;
   }
 
+  // The step from this element to what follows it. The last letter of a run
+  // a font draws from right to left stands leftmost, so its step reaches
+  // over the run to its right end.
   get advanceX() {
     return (this.#advanceX || 0) + this.#runTrail;
   }
@@ -2127,7 +2130,7 @@ export class BlissElement {
       offsetY: this.#relativeToParentY,
       width: this.width,
       height: this.height,
-      advanceX: this.#advanceX || 0,
+      advanceX: this.advanceX,
       baseWidth: this.baseWidth,
       level: this.#level,
       isRoot: this.#level === 0,
