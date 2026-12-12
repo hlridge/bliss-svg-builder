@@ -4,7 +4,7 @@ Write a name, a number or a few words as text among Bliss characters.
 
 ## Overview
 
-Put a text between two `!` marks where a character starts. It is drawn as filled letter shapes and takes its place in the line like a character:
+Put a text between two `!` marks where a character starts. Its letters are drawn as filled shapes and stand in the line like characters:
 
 <Demo code="B513/!Karl!" title="person (B513) + the text Karl" />
 
@@ -12,7 +12,7 @@ A text can be a word of its own, and can hold spaces:
 
 <Demo code="B313//!New York!//B291" title="A text as a word of its own" />
 
-Whatever it holds, the text is one character: `!Karl!` is a single character whose content is four letters. The gaps around it are the usual ones, the character gap to a neighbour in its word and the word gap to the next word, measured from the text's ink.
+A text is its letters: `!Karl!` is four characters, K, a, r and l, in the word it is written in. It is the same four characters however they are written, so `!K!/!a!/!r!/!l!` is the same word. A space inside a text is a letter of that word, as wide as the font makes it, so `!New York!` is one word of eight characters.
 
 ## What a text can hold
 
@@ -24,11 +24,11 @@ Letters, digits, punctuation and spaces:
 
 The built-in letter shapes cover every character of plain ASCII (the letters, the digits, the punctuation and the space) and the letters of [Latin & Cyrillic](/handbook/writing/latin-cyrillic): å, ä and ö, a wide selection of European accented letters, and Russian Cyrillic. Typographic quotes such as ’, signs such as € and letters of other scripts are outside them; see [A letter with no built-in shape](#a-letter-with-no-built-in-shape).
 
-A tab or a no-break space inside a text is drawn as a space. Spaces at the ends of a text are drawn too, with their width: `!Hi !` is two letters and a space.
+A tab or a no-break space inside a text is drawn as a space. Spaces at the ends of a text are letters too: `!Hi !` is three characters, the last one a space.
 
 ### Where a text starts and ends
 
-`!` opens a text only where a character may start: at the start of a word, or after `/` (after any `[options]` written there). After `;` or `^` it does not, so a text is never a part: in `B291;!Karl!` the `!Karl!` is reported with [`UNKNOWN_CODE`](/reference/warning-codes#unknown-code) and its whole character is left out, `B291` too.
+`!` opens a text where a character may start: at the start of a word, or after `/` (after any `[options]` written there). After a single `;` it opens a text of one letter, as [a part of a character](#a-letter-as-a-part). After `^` or `;;` it opens none.
 
 A text ends at the first `!` that is followed, after any spaces, by `/`, `;`, `^`, `:`, `{` or the end of the input. Any other `!` belongs to the text, so no mark needs escaping:
 
@@ -36,46 +36,27 @@ A text ends at the first `!` that is followed, after any spaces, by `/`, `;`, `^
 
 `!!` is not a text, and `! !` is a text of one space.
 
-## Inline text and X letters
+## Letters are characters
 
-<Demo code="XKarl//!Karl!" title="XKarl and !Karl!" />
-
-An inline text is drawn with the same letter outlines as the [X letters](/handbook/writing/latin-cyrillic), at the same distances between the letters, so `!Karl!` looks like `XKarl`. (Their boxes differ by a hair, because the box of an inline text is exactly its ink.) What differs is how they are built:
-
-| | X letters (`XKarl`) | Inline text (`!Karl!`) |
-|---|---|---|
-| Characters | one per letter | one for the whole text |
-| Holds | letters only | letters, digits, punctuation, spaces |
-| Space between its letters | `external-glyph-space` | fixed, as X letters stand by default |
-| From a program | `glyph(i)` reaches each letter | `glyph(i)` reaches the whole text |
-
-Use X letters where each letter is a character of its own: a colour on one letter, kerning between two, wider letter spacing. Use an inline text for a name, a time or a phrase that holds more than letters, and wherever the text should act as one character, with one indicator over it, one colour and one position.
-
-`external-glyph-space` does not move the letters inside a text:
-
-<Demo code="[external-glyph-space=3]||XKarl//!Karl!" title="external-glyph-space=3 spreads the X letters, not the text" />
-
-Beside an X letter, a text stands the letter gap (`external-glyph-space`) from it, as two X letters do.
-
-## A text is a character
-
-A text takes what a character takes. A colour fills its letters, written on the text, its word or the picture:
+Each letter takes what a character takes. An option written before a text is on every letter of it, and a colour fills the letters, written on the text, its word or the picture:
 
 <Demo code="B513/[color=red]!Karl!" title="A colour on the text" />
 
-An indicator is centred over the whole text:
+To style one letter, write it as a text of its own. The letters around it are still the same word:
 
-<Demo code="!Karl!;B81" title="An indicator over the text" />
+<Demo code="!K!/[color=red]!a!/!rl!" title="One red letter" />
 
-A head marker makes the text the head of its word, so a word indicator goes over it:
-
-<Demo code="B313/!Karl!^;;B81" title="The text as the head of its word" />
-
-A position moves it, and kerning before it works as before any character:
+A position after a text moves the whole text, and kerning before it works as before any character:
 
 <Demo code="B513/!Karl!:0,-4" title="A position: !Karl!:0,-4" />
 
 <Demo code="B313/RK:-1/!Karl!" title="Kerning before the text" />
+
+Kerning between two letters is written between them:
+
+<Demo code="!A!/RK:-1/!V!" title="A and V pulled together: !A!/RK:-1/!V!" />
+
+A head marker after a text marks its last letter (`!Karl!^`). A word indicator is written after the word with `;;`, as for any word (`!Karl!;;B81`). A character indicator, written with a single `;`, goes on one letter (`!a!;B81`); after a text of several letters it is refused, see [A letter as a part](#a-letter-as-a-part).
 
 The letters are filled shapes, not lines, so `stroke-width` leaves them alone:
 
@@ -83,9 +64,42 @@ The letters are filled shapes, not lines, so `stroke-width` leaves them alone:
 
 A caption goes on the word that holds the text, as on any word: `B513/!Karl!{hi}`. See [Captions](/handbook/writing/captions).
 
+### From a program
+
+A letter is reached, changed, replaced and removed like any character:
+
+```js
+const builder = new BlissSVGBuilder('!Karl!');
+console.log(builder.glyph(1).char); // a
+
+builder.glyph(1).replace('!e!');
+console.log(builder.toString()); // !Kerl!
+
+builder.group(0).addGlyph('!s!');
+console.log(builder.toString()); // !Kerls!
+```
+
+## Spacing
+
+Letters that follow each other in a word stand at the font's own spacing: every letter has the room its font gives it, and a pair the font kerns (`AV`) stands closer. The option `letter-space` makes every letter gap wider by the number you write, or narrower with a negative number, for the whole picture:
+
+<Demo code="[letter-space=0.5]||B313/!Karl!/B291" title="letter-space=0.5: every letter gap 0.5 wider" />
+
+Between a letter and a Bliss character stands the character gap (`char-space`), as between two Bliss characters. See [Spacing](/handbook/writing/spacing#letter-spacing).
+
+## A letter as a part
+
+A text of one letter can be a part of a character. It is written after `;` and takes a position there:
+
+<Demo code="B313;!a!:3,0" title="A letter as a part of a character: B313;!a!:3,0" />
+
+<Demo code="!a!;!b!:3,0" title="Two letters in one character: !a!;!b!:3,0" />
+
+A text of several letters is a word, and a word cannot be a part of a character. So `B291;!Karl!` and `!Karl!;B81` are reported with [`WORD_AS_PART`](/reference/warning-codes#word-as-part), and their character is not drawn.
+
 ## Its box
 
-The box of a text is its ink. Its width runs from the first ink to the last (a space written first or last counts with its width), so a neighbour stands the character gap from what is seen. Its top is 11, and its bottom is the earthline (16), or 17.18 for a text that holds any letter that descends (`g`, `Q`, a comma):
+Every letter has a box of its own. Its width is the room the font gives the letter, less a small fixed amount at each side (0.38, the same for every letter), so a letter stands as far from a symbol before it as from one after it. Its top is 11. Its bottom is the earthline (16), or lower for a letter that descends (17.18 for `g`, `p` and `y`):
 
 ```js
 const builder = new BlissSVGBuilder('B513/!Karl!');
@@ -95,24 +109,27 @@ console.log(minX, minY, maxY); // 6 11 16
 console.log(new BlissSVGBuilder('!gypsy!').glyph(0).bounds.maxY); // 17.18
 ```
 
-`B513` ends at 4, so the text starts the character gap (2) after it.
+`B513` ends at 4, so the box of the K starts the character gap (2) after it.
 
 ## What a save writes
 
-`toString()` writes a text as it was written. In `toJSON()` it is a part with the field `text`, and its element says so with `isText`; its `codeName` and `char` are empty:
+`toString()` writes letters that follow each other with the same options as one text, and a letter with something of its own apart from them. So `!K!/!a!/!r!/!l!` is saved as `!Karl!`, and a red a in it as `!K!/[color=red]!a!/!rl!`. A position on a text is saved on its letters (`!Karl!:2,3` as `!K!:2,3/!arl!:,3`), which reads back as the same picture.
+
+In `toJSON()` every letter is a character whose part holds the letter in the field `text`. Its element says so with `isText` and gives the letter as `char`; it has no `codeName`:
 
 ```js
 const builder = new BlissSVGBuilder('B513/!Karl!');
 console.log(builder.toString()); // B513/!Karl!
-console.log(JSON.stringify(builder.toJSON().groups[0].glyphs[1])); // {"parts":[{"text":"Karl"}]}
-console.log(builder.glyph(1).isText); // true
+console.log(JSON.stringify(builder.toJSON().groups[0].glyphs[1])); // {"parts":[{"text":"K"}]}
+console.log(builder.glyph(1).isText, builder.glyph(1).char); // true K
 ```
 
-The same field builds a text from object input:
+The same field builds a text from object input. A text of several letters in one part is read as its letters:
 
 ```js
 const builder = new BlissSVGBuilder({ groups: [{ glyphs: [{ parts: [{ text: 'Karl' }] }] }] });
 console.log(builder.toString()); // !Karl!
+console.log(builder.glyph(3).char); // l
 ```
 
 ## A text with no spelling
@@ -143,18 +160,26 @@ A `!` with no closing `!` does not open a text. What it starts is an unknown cod
 
 ## In a definition
 
-A definition's code string is read by the same rules, so a bare alias (a definition with no `type`) can hold a text. The name then gives the text wherever it stands for a character or a word, and takes options and a position like any name:
+A definition's code string is read by the same rules, so a definition can hold a text. A bare alias (a definition with no `type`) of a text of several letters is a name for a word, as any alias of several characters is:
 
 ```js
 BlissSVGBuilder.define({ KARL: { codeString: '!Karl!' } });
 
-const builder = new BlissSVGBuilder('B513/[color=red]KARL');
-console.log(builder.toString()); // B513/[color=red]!Karl!
+const builder = new BlissSVGBuilder('B513/KARL');
+console.log(builder.toString()); // B513/!Karl!
 console.log(builder.warnings.length); // 0
 ```
 
-`define()` judges the codes of a code string, not what a text holds, so `{ codeString: 'B513/!12:30!' }` is accepted. A text is not read in a typed glyph or shape, or behind a name used as a `;` part: there `!Karl!` is an unknown code.
+Such a name takes what a word takes: word options (`[color=red]|KARL`) and a position (`KARL:2,0`). It cannot stand as a `;` part, since a word cannot.
+
+A typed glyph can hold a text of one letter, in any of its parts: `{ type: 'glyph', codeString: '!a!;!b!:3,0' }` is one character built from two letters. A text of several letters is refused in a typed glyph, which is a single character, and a shape holds no letters at all.
+
+`define()` judges the codes of a code string, not what a text holds, so `{ codeString: 'B513/!12:30!' }` is accepted.
+
+## The older X spelling
+
+Before there were inline texts, letters were written with an `X` before them. That spelling is still read, and means the same text: `XKarl` is `!Karl!`, the same four characters, and is saved as `!Karl!`. See [Latin & Cyrillic](/handbook/writing/latin-cyrillic#the-x-spelling).
 
 ## A letter with no built-in shape
 
-A text with a letter outside the built-in shapes (Greek, say) is drawn by your app's text drawer if it has one, and in a browser page by the device's own font. Where neither is there, each such letter is drawn as an empty box and the build reports `MISSING_LETTER_SHAPES`. The steps are in [How Text Is Drawn](/handbook/writing/text-drawing).
+A text with a letter outside the built-in shapes (Greek, say) is still one character for each letter. It is drawn by your app's text drawer if it has one, and in a browser page by the device's own font. Where neither is there, each such letter is drawn as an empty box and the build reports `MISSING_LETTER_SHAPES`. The steps are in [How Text Is Drawn](/handbook/writing/text-drawing).

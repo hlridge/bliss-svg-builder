@@ -54,21 +54,37 @@ Digits also have default kerning that reduces the space between them by 1 unit, 
 
 These adjustments happen automatically and respond to changes in `word-space` and `char-space`.
 
-## External Glyph Spacing
+## Letter Spacing
 
-When using external glyphs (X-codes for [Latin & Cyrillic](/handbook/writing/latin-cyrillic) characters), control their spacing with `external-glyph-space`:
+The letters of a text ([Inline Text](/handbook/writing/inline-text)) stand at the spacing of their font: every letter has the room the font gives it, and a pair the font kerns, such as `AV`, stands closer.
+
+<Demo code="B313/!Karl!/B291" title="The font's own spacing" />
+
+`letter-space` changes every letter gap by the number you write: wider with a positive number, narrower with a negative one. `default` and `0` both mean the font's own spacing:
+
+<Demo code="[letter-space=0.5]||B313/!Karl!/B291" title="letter-space=0.5: every letter gap 0.5 wider" />
+
+<Demo code="[letter-space=-0.2]||B313/!Karl!/B291" title="letter-space=-0.2: every letter gap 0.2 narrower" />
+
+Unlike `char-space`, the number is a change and not the gap itself, because a letter gap depends on the font and on the two letters.
 
 | Option | Default | Range |
 |--------|---------|-------|
-| `external-glyph-space` | `0.8` grid units | 0 or more |
+| `letter-space` | `default` | `default`, or any number |
 
-The same gap stands between an X letter and an [inline text](/handbook/writing/inline-text) beside it (`XA/!nna!`), while the letters inside an inline text keep their own distances, which `external-glyph-space` does not change.
+`letter-space` is set for the whole picture. It acts on the built-in letters, on a text the device's font draws in a browser, and on a text drawn letter by letter. A text your app's [text drawer](/handbook/writing/text-drawing#step-2-a-text-drawer) draws and a [caption](/handbook/writing/captions) keep the spacing of their font.
+
+Between a letter and a Bliss character stands the character gap, `char-space`, as between two Bliss characters.
+
+### The older name
+
+`external-glyph-space` is the older name of this option and is still read. Its number was the gap between two letter boxes, which is `letter-space` plus 0.764, so `external-glyph-space=1` keeps its spacing and is saved as `letter-space=0.2359550561797753`. It takes a number of 0 or more. Where both names are written, `letter-space` wins and the older one is reported with [`MULTIPLE_OPTION_SPELLINGS`](/reference/warning-codes#multiple-option-spellings).
 
 ## Kerning
 
 For precise control between specific characters, use kerning codes. Unlike `char-space` which affects all characters uniformly, kerning adjusts the space before a specific character:
 
-Bliss characters don't have automatic kerning yet, but this is planned for a future version. For now, use <code>RK</code> or <code>AK</code> manually to adjust spacing between specific characters. [Latin & Cyrillic](/handbook/writing/latin-cyrillic) characters do have intrinsic kerning derived from their underlying font.
+Bliss characters don't have automatic kerning yet, but this is planned for a future version. For now, use <code>RK</code> or <code>AK</code> manually to adjust spacing between specific characters. The letters of a text do have kerning, from their font: see [Letter Spacing](#letter-spacing).
 
 ### Relative Kerning (RK)
 
@@ -135,9 +151,9 @@ Note: When automatic kerning is added in a future version, existing `RK` adjustm
 |--------|---------|-------|-------------|
 | `word-space` | `8` grid units | 0 or more | Space between words (`//`) |
 | `char-space` | `2` grid units | 0 or more | Space between characters (`/`) |
-| `external-glyph-space` | `0.8` grid units | 0 or more | Space for external glyphs |
+| `letter-space` | `default` | `default`, or any number | How much wider than their font's own spacing the letters of a text stand |
 
-All three draw the value you write, at any spacing from 0 up. A spacing nothing can draw is refused instead: a negative one or an infinity reports [`OUT_OF_RANGE_OPTION_VALUE`](/reference/warning-codes#out-of-range-option-value), and a value that is not a number, including the key written with no value, reports [`INVALID_OPTION_VALUE`](/reference/warning-codes#invalid-option-value). Nothing is written in place of a refused value, so the spacing keeps its default. A `null` or `undefined` passed in an options object is refused and reported too, and because neither can be written down, it is [left out of the composition](/handbook/syntax-options/options-system#values-from-javascript) rather than saved with it.
+`word-space` and `char-space` draw the value you write, at any spacing from 0 up. A spacing nothing can draw is refused instead: a negative one or an infinity reports [`OUT_OF_RANGE_OPTION_VALUE`](/reference/warning-codes#out-of-range-option-value), and a value that is not a number, including the key written with no value, reports [`INVALID_OPTION_VALUE`](/reference/warning-codes#invalid-option-value). `letter-space` takes a negative number too; an infinity, and a value that is neither a number nor `default`, are refused the same two ways. Nothing is written in place of a refused value, so the spacing keeps its default. A `null` or `undefined` passed in an options object is refused and reported too, and because neither can be written down, it is [left out of the composition](/handbook/syntax-options/options-system#values-from-javascript) rather than saved with it.
 
 | Kerning Code | Syntax | Option spelling | Description |
 |--------------|--------|-----------------|-------------|

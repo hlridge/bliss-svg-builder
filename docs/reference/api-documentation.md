@@ -53,7 +53,7 @@ const rebuilt = new BlissSVGBuilder(snapshot);
 rebuilt.svgCode; // identical output
 ```
 
-An object you build by hand is read in the shape `toJSON()` writes: a composition `{ groups }`, a word `{ glyphs }`, a character `{ parts }`, a part `{ codeName }`, or `{ text }` for an [inline text](/handbook/writing/inline-text). A `groups` or `glyphs` list you leave out is read as empty, so `{ options: { color: 'red' } }` is an empty composition in red. Something of the wrong shape where a word, a character or a part belongs is left out and reported with [`MALFORMED_ELEMENT`](/reference/warning-codes#malformed-element).
+An object you build by hand is read in the shape `toJSON()` writes: a composition `{ groups }`, a word `{ glyphs }`, a character `{ parts }`, a part `{ codeName }`, or `{ text }` for the letters of an [inline text](/handbook/writing/inline-text). A `groups` or `glyphs` list you leave out is read as empty, so `{ options: { color: 'red' } }` is an empty composition in red. Something of the wrong shape where a word, a character or a part belongs is left out and reported with [`MALFORMED_ELEMENT`](/reference/warning-codes#malformed-element).
 
 ## SVG Output
 
@@ -174,13 +174,13 @@ Options behavior:
 - Pass `{ omitOptions: true }` to save the composition [without its options](#saving-without-options), the same ones `toString()` leaves out: no options bag keeps one, and characters, words and the composition lose their `x` and `y`, while a part keeps its own. Two things stay: a character's kerning, which saved JSON always keeps in its options bag, and the options a code brings by its definition (the dotted line of `REFSQUARE`, or a custom definition's own options on the parts it is decomposed into).
 
 Text and caption behavior:
-- An [inline text](/handbook/writing/inline-text) is a character whose first part is `{ text }` in place of a `codeName`, and the character has no `codeName` of its own. Only the first part of a character can be a text.
+- An [inline text](/handbook/writing/inline-text) is one character for each letter. Each is a character whose part is `{ text }`, holding the letter, in place of a `codeName`, and the character has no `codeName` of its own. A later part of a character can be a text of one letter (`B313;!a!:3,0`). In object input a first part may hold several letters (`{ text: 'Karl' }`), which are read as that many characters.
 - A [caption](/handbook/writing/captions) is an option of its word, `caption`, with `captionSpan` and the five options that place and style it (`captionPosition`, `captionOffset`, `captionFallback`, `captionSize`, `captionColor`) beside it. A caption for the whole line is in the composition's own `options`.
 - In object input, a word's `text` field, where an earlier `toJSON()` kept a `{...}` block, is read as its `options.caption` and never written back; where both are given, `options.caption` wins and the `text` field is reported with [`MULTIPLE_CAPTIONS`](/reference/warning-codes#multiple-captions).
 
 ```js
 new BlissSVGBuilder('B513/!Karl!').toJSON().groups[0].glyphs[1];
-// { parts: [{ text: 'Karl' }] }
+// { parts: [{ text: 'K' }] }
 
 new BlissSVGBuilder('B313{hi}').toJSON().groups[0].options;
 // { caption: 'hi' }
@@ -206,7 +206,7 @@ Serialized spacing always matches rendered spacing: adjacent space groups serial
 
 Words with no space between them, which the [raw element methods](#raw-element-methods) can leave, are written as one word, since a space is what makes two, the way [`.mergeWithNext()`](#mergewithnext) leaves them: the first word's options, `;;` indicators and `^` hold for the whole word, and a later word's are left out. `[color=red]|B313` then `B431;;B81` is written `[color=red]|B313/B431`. `toJSON()` keeps the two words.
 
-A word written with the `X` shorthand comes back in that shorthand. `Xhello` parses into one glyph per letter and serializes as `Xhello`, not as `Xh/Xe/Xl/Xl/Xo`. A letter that carries something of its own (an option, a coordinate, a head marker) is written out on its own, because the compact form has nowhere to put it, but the letters beside it still join up: `Xa/[color=red]>Xb` stays as written, while `Xa^/Xb/Xc` comes back as `Xa^/Xbc`. Both spellings render the same image and parse back to the same composition; the compact one is just the one you would have typed.
+Letters are written as [inline text](/handbook/writing/inline-text), however they were typed. Letters that follow each other come back as one text: `!h!/!e!/!l!/!l!/!o!` is saved as `!hello!`, and so is the older X spelling `Xhello`, which is read as the same letters and is never written back. A letter that carries something of its own (an option, a coordinate, a head marker) is written out on its own, because the joined form has nowhere to put it, but the letters beside it still join up: `!a!/[color=red]>!b!` stays as written, while `!a!^/!b!/!c!` comes back as `!a!^/!bc!`. Both spellings render the same image and parse back to the same composition; the joined one is just the one you would have typed.
 
 The options a code brings by its definition are part of the code, so they are not written out where the name brings them. `REFSQUARE` and `ANCHORRING` draw a dotted line by definition, and `REFSQUARE` comes back as `REFSQUARE`, dotted line and all. A look you set yourself is written as usual (`[stroke-dasharray=4 4]>REFSQUARE`); to draw the square solid, write `[stroke-dasharray=none]>REFSQUARE`. A [custom definition's own options](/handbook/writing/custom-codes#a-definition-s-own-options) work the same way under `preserve`; where the default output spells the code out in built-in codes, they are written as a part bracket on what they style (`[color=red]>B291`).
 
@@ -421,7 +421,7 @@ snap.children[0].children[0].isGlyph;            // true
 snap.children[0].children[0].children[0].isPart; // true
 ```
 
-Content flags (`isShape`, `isBlissGlyph`, `isExternalGlyph`, `isText`, `isIndicator`, `isHeadGlyph`, `isSpaceGroup`) are orthogonal to level. For example, an inline composite character has `isGlyph: true` and `isBlissGlyph: false`, and an [inline text](/handbook/writing/inline-text) (`!Karl!`) has `isText: true` and `isExternalGlyph: true` on its character, while its parts have `isText: false`.
+Content flags (`isShape`, `isBlissGlyph`, `isExternalGlyph`, `isText`, `isIndicator`, `isHeadGlyph`, `isSpaceGroup`) are orthogonal to level. For example, an inline composite character has `isGlyph: true` and `isBlissGlyph: false`, and each letter of an [inline text](/handbook/writing/inline-text) (`!Karl!`) has `isText: true` and `isExternalGlyph: true` on its character, while its part has `isText: false`.
 
 ### `stats`
 
@@ -786,33 +786,32 @@ builder.group(0).headGlyph();
 
 Returns the input code that produces this element. The exact meaning depends on level:
 
-- **Part level** (`builder.glyph(0).part(0).codeName`): the structural lookup key the user would write (e.g. `'B81'`, `'H'`, `'Xa'`, `'TSP'`, `'Xα'`, `'Xhαllo'`). A part written through a bare alias of one code reports the code the alias resolves to, as the alias written alone does: with `MYCODE` defined `{ codeString: 'B431' }`, `glyph(0).part(1).codeName` of `B313;MYCODE` is `'B431'`.
-- **Glyph level** (`builder.glyph(0).codeName`): the live identity, set only when the glyph is actually a glyph: B-codes (`'B431'`), single X-codes (`'Xa'`, `'Xα'`: one letter, with a built-in shape or without, X prefix kept), or `define()`d `type: 'glyph'` aliases (`'LOVE'`). Returns `''` for composites (`H;C8`), bare shape primitives written alone (`H`), a run of X letters that is one character (`Xhαllo`, whose `α` has no built-in shape, is one character with no identity code of its own; its code lives on its part), and an [inline text](/handbook/writing/inline-text) (`!Karl!`), which has no code at all.
+- **Part level** (`builder.glyph(0).part(0).codeName`): the structural lookup key the user would write (e.g. `'B81'`, `'H'`, `'TSP'`). The part of a letter has no code: `''`. A part written through a bare alias of one code reports the code the alias resolves to, as the alias written alone does: with `MYCODE` defined `{ codeString: 'B431' }`, `glyph(0).part(1).codeName` of `B313;MYCODE` is `'B431'`.
+- **Glyph level** (`builder.glyph(0).codeName`): the live identity, set only when the glyph is actually a glyph: B-codes (`'B431'`) or `define()`d `type: 'glyph'` aliases (`'LOVE'`). Returns `''` for composites (`H;C8`), bare shape primitives written alone (`H`), and a letter of an [inline text](/handbook/writing/inline-text), which has no code at all, however it was written (`!a!`, the older `Xa`, the letter character `B29`); [`.char`](#char) gives the letter.
 - **Group level** (`builder.group(0).codeName`): always `''`. Groups are containers without identity.
 
 ```js
 new BlissSVGBuilder('B431').glyph(0).codeName;   // 'B431'
-new BlissSVGBuilder('Xa').glyph(0).codeName;     // 'Xa'
-new BlissSVGBuilder('Xα').glyph(0).codeName;     // 'Xα'  (one letter, with no built-in shape)
-new BlissSVGBuilder('Xhαllo').glyph(0).codeName; // ''   (no code of its own)
-new BlissSVGBuilder('!Karl!').glyph(0).codeName; // ''   (an inline text)
+new BlissSVGBuilder('!Karl!').glyph(0).codeName; // ''   (a letter of an inline text)
+new BlissSVGBuilder('Xa').glyph(0).codeName;     // ''   (the older spelling of !a!)
+new BlissSVGBuilder('B29').glyph(0).codeName;    // ''   (the letter character a)
 new BlissSVGBuilder('H').glyph(0).codeName;      // ''   (shape primitive)
 new BlissSVGBuilder('H').glyph(0).part(0).codeName; // 'H'
-new BlissSVGBuilder('Xα').glyph(0).part(0).codeName; // 'Xα'
-new BlissSVGBuilder('Xhαllo').glyph(0).part(0).codeName; // 'Xhαllo'
+new BlissSVGBuilder('!a!').glyph(0).part(0).codeName; // ''
 ```
 
 `.codeName` is the live identity. What serialized output emits for a custom name is governed by `toString()` / `toJSON()` and their `preserve` option (see [Serialization](#serialization)); neither affects this getter.
 
 #### `.char`
 
-Returns the rendered Unicode character for an external glyph (`'a'` for `Xa`, `'α'` for `Xα`). Returns `''` for B-codes, composites, shape primitives, a run of X letters that is one character (`Xhαllo`), an inline text (`!Karl!`), and non-glyph levels.
+Returns the letter of a letter character: `'a'` for `!a!`, for the older `Xa` and for the letter character `B29`, `'α'` for `!α!`. An inline text is one character for each of its letters, a space included, so the characters of `!Karl!` give `'K'`, `'a'`, `'r'` and `'l'`. A letter keeps its `char` when it carries an indicator, a position or an option (`!a!;B86`, `!a!:1`). A custom [external glyph](#define-definitions-options) gives the `char` of its definition. Returns `''` once a second base part makes the character another one (`!a!;C8`), and for B-codes, other composites, shape primitives and non-glyph levels.
 
 ```js
-builder.glyph(0).char;  // 'a' for Xa, 'α' for Xα, '' otherwise
+const builder = new BlissSVGBuilder('!Karl!');
+builder.glyph(0).char;  // 'K'
+builder.glyph(3).char;  // 'l'
+new BlissSVGBuilder('B431').glyph(0).char;  // ''
 ```
-
-`codeName` and `char` carry distinct, complementary information for X-codes — input syntax (`'Xa'`) versus rendered character (`'a'`).
 
 #### `.isIndicator`
 
@@ -869,14 +868,17 @@ builder.group(0).headGlyph().isHeadGlyph; // true on the head glyph
 builder.element(1).isSpaceGroup;        // true for auto-inserted spaces
 ```
 
-`.isText` is `true` on an [inline text](/handbook/writing/inline-text) character, and `false` on every other element, its own parts included. Such a character also has `.isExternalGlyph` `true`, and an empty `codeName` and `char`:
+`.isText` is `true` on a letter of an [inline text](/handbook/writing/inline-text), in any spelling (`!a!`, the older `Xa`, the letter character `B29`), also with further parts composed onto it (`!a!;B86`). It is `false` on every other element, the letter's own part included, and on a character that holds a letter as a later part (`B313;!a!`). A letter also has `.isExternalGlyph` `true`, the older flag of a letter, and an empty `codeName`; `.char` gives the letter:
 
 ```js
 const named = new BlissSVGBuilder('B513/!Karl!');
 named.glyph(1).isText;          // true
+named.glyph(1).char;            // 'K'
 named.glyph(1).isExternalGlyph; // true
 named.glyph(1).part(0).isText;  // false
 ```
+
+Where a text drawer or the device's font draws a text as one run, `x` and `width` of each letter say where the font puts that letter in the run. In a script whose letters join, such as Arabic, that place is approximate; the drawing is not affected.
 
 ### Dimensions
 
@@ -1357,7 +1359,7 @@ For adding characters from external font systems. Requires providing your own SV
 |----------|------|----------|-------------|
 | `getPath` | `function(x, y, options)` | yes | Returns SVG path `d` string |
 | `width` | `number` | yes | Glyph width |
-| `char` | `string` | yes | Rendered Unicode character (e.g. `'a'` for the external glyph registered as `'Xa'`) |
+| `char` | `string` | yes | The Unicode character the glyph stands for; its element reports it as `char` |
 | `y` | `number` | no | The top of the glyph's ink, if `getPath` draws below the point it is given (with `height`, the ink's extent). Automatic crops and a part's own background and link area use it; the path itself is not moved |
 | `height` | `number` | no | Glyph height |
 | `kerningRules` | `object` | no | Kerning pair adjustments: the gap from this glyph to the glyph that follows it, keyed by that glyph's `char`. A positive value pulls the pair together, a negative one moves it apart |
@@ -1380,10 +1382,10 @@ An alias's options go on every part it draws, in every character of every word i
 
 `define()` validates each entry and reports failures per code in `result.errors` (other entries in the same call still register). The rules:
 
-- **Names must be visible and unreserved.** A name containing control or format characters (zero-width space, BOM, direction marks) is rejected, naming the code point. Reserved names are rejected too: `X` followed by letters (the external-character namespace: written input of that shape is always read as external text, so the definition would be unreachable) and the syntax markers `RK`, `AK`, `SP`. Unused B-codes (like `B99999`) may be defined, but future versions may claim new built-in codes, so custom names carry no collision guarantee.
+- **Names must be visible and unreserved.** A name containing control or format characters (zero-width space, BOM, direction marks) is rejected, naming the code point. Reserved names are rejected too: `X` followed by letters (the older spelling of a text: written input of that shape is always read as letters, so the definition would be unreachable) and the syntax markers `RK`, `AK`, `SP`. Unused B-codes (like `B99999`) may be defined, but future versions may claim new built-in codes, so custom names carry no collision guarantee.
 - **No word-level indicators in definitions.** A `codeString` cannot contain `;;`; apply word indicators at the use site (`WORD;;B81`).
-- **A glyph or shape is a single character.** Its `codeString` cannot contain `/`, and cannot be a letter run standing for several letters (`XOH` is shorthand for `XO/XH`); define a multi-character word as a bare code (omit `type`). A letter run that is one character because a letter in it has no built-in shape (`Xaλ`, see [Latin & Cyrillic](/handbook/writing/latin-cyrillic#letters-beyond-the-built-in-set)) is a single character, which a glyph may hold. A bare codeString may span whole words (`B291//C8`) and compose in sentences like the written form.
-- **A glyph may hold letters; a shape holds only shapes.** A glyph's `codeString` may combine characters, shapes and letters (an `X` letter, or an external glyph you defined), so a character built from letters, such as B118, can be defined under a name of your own: `{ type: 'glyph', codeString: 'Xa;Xb:3.2353933,0;Xc:6.4707865,0' }` draws and spaces exactly as `B118` does. A glyph of one letter is spaced as that letter. A shape's `codeString` may hold only shapes: a character (`B291`) or a letter in any spelling (`Xa`, `Xλ`, `Xaλ`) is rejected.
+- **A glyph or shape is a single character.** Its `codeString` cannot contain `/`, and cannot be a text of several letters (`!OH!` is one character for each of its letters, with or without a built-in shape); define a multi-character word as a bare code (omit `type`). A bare codeString may span whole words (`B291//C8`) and compose in sentences like the written form.
+- **A glyph may hold letters; a shape holds only shapes.** A glyph's `codeString` may combine characters, shapes and letters (a text of one letter, or an external glyph you defined), so a character built from letters, such as B118, can be defined under a name of your own: `{ type: 'glyph', codeString: '!a!;!b!:3.1994382,0;!c!:6.3988764,0' }` draws and spaces exactly as `B118` does. A glyph of one letter is spaced as that letter. A shape's `codeString` may hold only shapes: a character (`B291`) or a letter (`!a!`, `!λ!`) is rejected. A code string is stored, and answered by `getDefinition()`, in the text spelling, also where it was written with X codes.
 - **A glyph cannot bake in an indicator.** Define a base+indicator combination as a bare code, attach the indicator at the use site (`BASE;B81`), or flag a compound indicator glyph with `isIndicator: true`. This holds in every definition order: a later `define()` or patch that would turn an already-referenced code into an indicator is rejected as well, with an error naming the affected definition.
 - **`isIndicator` is valid only on a `type: 'glyph'` definition.** The flag marks a glyph as a compound indicator; on a bare alias, shape, or external glyph it is rejected (and `patchDefinition()` rejects it as an invalid property for those types). Indicator-ness still rides through an unflagged bare alias whose target is itself an indicator (`{ codeString: 'B81' }`).
 - **Word codeStrings carry no internal coordinates.** In a multi-character `codeString` (containing `/`), a position suffix like `B516:2,0` is rejected; apply coordinates at the usage site (`WORD:2,0`). Kerning markers (`RK:-2`, `AK:1`) are spacing, not coordinates, and are allowed. A single-character `codeString` keeps its coordinate freedom.
@@ -1409,7 +1411,7 @@ parser output (`toJSON()`), rendering (`svgCode`), serialization
 | `getPath` / `width` / `height` | rendering, measurements | path geometry and `width`/`height`/`bounds` on snapshot nodes and handles |
 | `anchorOffsetX` / `anchorOffsetY` | rendering (composition) | the anchor point an applied indicator positions against; a glyph whose `codeString` draws one code takes that code's for an axis it does not set |
 | `isIndicator: true` | parser (part-merge, head-glyph exclusion) | `indicatorKind` / `indicatorLevel` on the resolved part; an `isIndicator` glyph is an atomic indicator unit. Indicator-ness also reads through single-code bare aliases: an alias resolving to an indicator behaves as that indicator in every indicator slot (`;;`, `;`-parts, `applyIndicators`) |
-| `char` | rendering (text path) | the rendered Unicode character on the snapshot node's `.char` (external glyphs) |
+| `char` | rendering (text path) | the Unicode character on the snapshot node's `.char` (external glyphs; a letter of a text reports its letter there too) |
 | `kerningRules` | rendering | inter-glyph positions only (no field on the tree) |
 | `shrinksPrecedingWordSpace: true` | rendering (spacing) | the auto-shrunk word space before the glyph |
 | `defaultOptions` | rendering, serialization | the [own options](#a-definition-s-own-options) of the part the code is: they style what the definition draws, a part bracket where it is used overrides them, and a character, word or global option does not |
@@ -1435,8 +1437,8 @@ b.toString();          // 'B313/C8:0,8;DOT:2,11'  (export decomposes)
 new BlissSVGBuilder('SMILEY').toJSON({ preserve: true }).groups[0].glyphs[0];
 // { parts: [{ codeName: 'SMILEY' }], codeName: 'SMILEY' }: no isIndicator key (falsey, omitted)
 
-// External glyph: char surfaces on the snapshot node.
-const x = new BlissSVGBuilder('Xa').snapshot().children[0].children[0];
+// A letter: char surfaces on the snapshot node.
+const x = new BlissSVGBuilder('!a!').snapshot().children[0].children[0];
 x.char;             // 'a'
 x.isExternalGlyph;  // true
 ```
@@ -1550,7 +1552,7 @@ BlissSVGBuilder.removeDefinition('B313');
 
 ### `setTextDrawer(drawer)`
 
-Hands the library a function that draws text as a path, for the letters of an [inline text](/handbook/writing/inline-text), a [caption](/handbook/writing/captions) or a run of X letters that have no built-in shape. There is one drawer at a time, for every builder, like the definitions; `null` takes it away again. Where and when it is asked, and what comes after it, is in [How Text Is Drawn](/handbook/writing/text-drawing).
+Hands the library a function that draws text as a path, for the letters of an [inline text](/handbook/writing/inline-text) or a [caption](/handbook/writing/captions) that have no built-in shape. There is one drawer at a time, for every builder, like the definitions; `null` takes it away again. Where and when it is asked, and what comes after it, is in [How Text Is Drawn](/handbook/writing/text-drawing).
 
 The drawer (`TextDrawer` in TypeScript) is called as `drawer(text, size)`, with `size` the em size in grid units. It answers one `TextRunDrawing` for the whole run, or `null` for "cannot draw this text":
 
@@ -1559,7 +1561,7 @@ The drawer (`TextDrawer` in TypeScript) is called as `drawer(text, size)`, with 
 | `path` | `string` | The run as one SVG path at the size asked for: the baseline at y = 0, y growing downward, the run starting at x = 0. Commands M, L, H, V, Q, T, C, S and Z, absolute or relative; a path that holds an arc (A) is read as "cannot draw" |
 | `advance` | `number` | How far the run advances, in the same units, 0 or more |
 
-It is asked first for the whole text and then, where it answers `null`, for each letter with no built-in shape. A drawer that throws, or answers anything but a `TextRunDrawing`, is read as answering `null`, so building a picture never throws what it throws. A drawer never answers a box of its own for a letter it does not have: it answers `null`, and the library draws the box and reports `MISSING_LETTER_SHAPES`.
+It is asked first for the whole text. Where it answers for an inline text, it is asked also for the text through each letter and for each letter alone: their `advance` says where each letter stands. Where it answers `null`, it is asked for each letter with no built-in shape. A drawer that throws, or answers anything but a `TextRunDrawing`, is read as answering `null`, so building a picture never throws what it throws. A drawer never answers a box of its own for a letter it does not have: it answers `null`, and the library draws the box and reports `MISSING_LETTER_SHAPES`.
 
 ```js
 // A made-up path stands in for one drawn from a font

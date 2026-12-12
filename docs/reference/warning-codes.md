@@ -141,7 +141,7 @@ new BlissSVGBuilder({ groups: [{ glyphs: [
 
 A `groups` or `glyphs` list that is missing, `null` or `undefined` is not reported: it is read as empty, so `{}` reads as an empty composition.
 
-A part holding a `text` is an [inline text](/handbook/writing/inline-text) (`{ text: 'Karl' }` is `!Karl!`), and only a text the string form can write between its `!` marks is read. One that is empty, is not a string, or holds a `!` followed by `/`, `;`, `^`, `:` or `{` leaves its character out, and so does a text on any part but the first of its character. A word's `text` field, where an earlier `toJSON()` kept a `{...}` block, is read as the word's caption; one that is not a string is left out, and the word renders:
+A part holding a `text` is an [inline text](/handbook/writing/inline-text) (`{ text: 'Karl' }` is `!Karl!`, read as its four letters), and only a text the string form can write between its `!` marks is read. One that is empty, is not a string, or holds a `!` followed by `/`, `;`, `^`, `:` or `{` leaves its character out. A later part of a character can hold a text of one letter; a text of several letters there is a word in a part, reported with [`WORD_AS_PART`](#word-as-part). A word's `text` field, where an earlier `toJSON()` kept a `{...}` block, is read as the word's caption; one that is not a string is left out, and the word renders:
 
 ```js
 new BlissSVGBuilder({ groups: [{ glyphs: [{ parts: [{ text: '' }] }] }] })
@@ -228,7 +228,7 @@ Only a size that cannot be written down is refused. A merely enormous one is you
 
 Every option that sizes the picture is dropped together, since the overflow belongs to the result rather than to any one of them, and `source` names the ones you wrote, comma-separated.
 
-Some of it cannot be repaired that way, and those cases are reported rather than fixed. A spacing (`char-space`, `word-space`, `external-glyph-space`), a glyph position, or a kerning value widens the composition itself, which is measured before the size is judged, so dropping the options that size the picture cannot undo it and the picture still carries the size that overflowed. A spacing is named in `source` all the same, since it is a value that sizes the picture and is therefore worth looking at. It is not a claim that it caused the overflow: a position or a kerning value belongs to one element rather than to the canvas, so nothing about it reaches `source`, and where one of those is the real cause the spacing beside it is named instead. Where no sizing option was written at all, `source` is empty. Either way the fix is to write a smaller value, whether that is the option named or the position or kerning that spread the composition.
+Some of it cannot be repaired that way, and those cases are reported rather than fixed. A spacing (`char-space`, `word-space`, `letter-space`), a glyph position, or a kerning value widens the composition itself, which is measured before the size is judged, so dropping the options that size the picture cannot undo it and the picture still carries the size that overflowed. A spacing is named in `source` all the same, since it is a value that sizes the picture and is therefore worth looking at. It is not a claim that it caused the overflow: a position or a kerning value belongs to one element rather than to the canvas, so nothing about it reaches `source`, and where one of those is the real cause the spacing beside it is named instead. Where no sizing option was written at all, `source` is empty. Either way the fix is to write a smaller value, whether that is the option named or the position or kerning that spread the composition.
 
 ### `OUT_OF_RANGE_CAPTION_SPAN`
 
@@ -333,7 +333,7 @@ A whole global option bracket written after the start of the input, as a bracket
 [grid]||B313//[color=red]||B431   →  renders as [grid]||B313//B431
 ```
 
-The canvas-wide keys: `margin`/`margin-*`, `crop`/`crop-*`, `grid`, `grid-shift` and all `grid-*` colors and stroke widths, `background-top`, `background-mid`, `background-bottom`, `center`, `min-width`, `char-space`, `word-space`, `external-glyph-space`, `svg-title`, `svg-desc`, `svg-height`, `error-placeholder`.
+The canvas-wide keys: `margin`/`margin-*`, `crop`/`crop-*`, `grid`, `grid-shift` and all `grid-*` colors and stroke widths, `background-top`, `background-mid`, `background-bottom`, `center`, `min-width`, `char-space`, `word-space`, `letter-space` (and its older name `external-glyph-space`), `svg-title`, `svg-desc`, `svg-height`, `error-placeholder`.
 
 The report is the same however the key reaches that scope: a bracket, a bracket inside a custom code's `codeString`, a composition object, `setOptions()` or the options of an adding or replacing method, and `setTransientOptions()`. Only the last sentence of the message changes, to say where the key goes in the notation you were using:
 
@@ -516,6 +516,13 @@ One option written twice in one bracket or one options object, under two spellin
 
 It reports more-than-one rather than value-lost, so writing the same value twice still raises it.
 
+One pair is an option and its older name rather than two spellings of one name: `letter-space` and `external-glyph-space`. There `letter-space` wins in either order, and the older name is the one named:
+
+```
+[external-glyph-space=1;letter-space=0.5]||!Karl!   →  letter-space is 0.5; "external-glyph-space=1" is named
+[letter-space=0.5;external-glyph-space=1]||!Karl!   →  the same
+```
+
 The same rule applies to an options object, where it matters most, because there is nothing in the source to show you that two keys met:
 
 ```js
@@ -616,12 +623,11 @@ B291;ZZ9               →  warns, toString() still returns 'B291;ZZ9'
 
 A token that is not even a valid code shape (for example `!B81`) cannot be represented. It is malformed syntax rather than content, so the **whole character** is dropped from render and from both `toString()` and `toJSON()`, also with `UNKNOWN_CODE`. (Only the *bad* part is not dropped in isolation: keeping the rest, `B291;!B81` -> `B291`, could silently form a different valid character.)
 
-An [inline text](/handbook/writing/inline-text) is read only where a character starts, and only with its closing `!`. Anywhere else a `!` token is one of these, and its whole character is dropped the same way:
+An [inline text](/handbook/writing/inline-text) is read only where a character starts or, for a text of one letter, after `;`, and only with its closing `!`. Anywhere else a `!` token is one of these, and its whole character is dropped the same way:
 
 ```
 !Karl                  →  no closing "!": warns, the character is dropped
-B513;!Karl!            →  a text after ";": warns, the character is dropped
-[color=red]>!Karl!     →  a text behind a part bracket: warns, the character is dropped
+B313^!a!               →  a text after "^": warns, the character is dropped
 ```
 
 ### `UNKNOWN_LAYER`
@@ -648,11 +654,11 @@ Written below global scope (`[foo--x=1]B291`), the key is reported with this cod
 
 ### `MISSING_LETTER_SHAPES`
 
-A letter in a text that nothing could draw: it has no built-in letter shape, no text drawer drew it, and no device font did (the device's own font draws only in a browser page). The text is kept as written, each such letter is drawn as an empty box, and the warning is given once for each [inline text](/handbook/writing/inline-text), [caption](/handbook/writing/captions) or run of X letters, naming each such letter once. Its `source` is the text as written, or the caption as the option it is stored as:
+A letter in a text that nothing could draw: it has no built-in letter shape, no text drawer drew it, and no device font did (the device's own font draws only in a browser page). The text is kept as written, each such letter is drawn as an empty box, and the warning is given once for each [caption](/handbook/writing/captions) and once for the letters of an [inline text](/handbook/writing/inline-text) that follow each other in a word, however they were written, naming each such letter once. Its `source` is the text in the text spelling, or the caption as the option it is stored as:
 
 ```
 !Γεια!      →  four boxes; source "!Γεια!"
-Xλ          →  one box; source "Xλ"
+Xλ          →  one box; source "!λ!" (the older X spelling is read as the text)
 B313{Γ}     →  one box in the caption; source "caption=Γ"
 ```
 
@@ -804,6 +810,15 @@ A `;`-part references a code that expands to a whole word. A part must be a sing
 
 ```
 B291;MYWORD            →  warns, the character fails to render
+```
+
+An [inline text](/handbook/writing/inline-text) of several letters is a word too, one character for each letter, so it cannot be a part and cannot take one. A text of one letter can do both:
+
+```
+B291;!Karl!            →  warns, the character fails to render
+!Karl!;B81             →  warns, the character fails to render
+B291;!a!               →  draws: one letter as a part
+!a!;B81                →  draws: one letter with an indicator
 ```
 
 ### `COMPOSITE_AS_PART`

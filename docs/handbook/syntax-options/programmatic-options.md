@@ -130,6 +130,7 @@ Options use **camelCase** keys with native JavaScript types. The DSL spells the 
 | `marginTop` | `margin-top` | number | `3` |
 | `charSpace` | `char-space` | number | `4` |
 | `wordSpace` | `word-space` | number | `10` |
+| `letterSpace` | `letter-space` | number or `'default'` | `0.5` |
 | `background` | `background` | string | `'#fff'` |
 | `backgroundTop` | `background-top` | string | `'#fce4ec'` |
 | `backgroundMid` | `background-mid` | string | `'#e8f5e9'` |

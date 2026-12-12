@@ -78,7 +78,9 @@ A caption is a line of text under or over a word, or under or over the whole pic
 |--------|---------|-------|-------------|
 | `word-space` | `8` | 0 or more | Space between words |
 | `char-space` | `2` | 0 or more | Space between characters |
-| `external-glyph-space` | `0.8` | 0 or more | Space between external glyphs (X-codes) |
+| `letter-space` | `default` | `default`, or any number | How much wider than their font's own spacing the letters of a text stand; a negative number is narrower |
+
+`external-glyph-space` is the older name of `letter-space` and is still read: see [Spacing](/handbook/writing/spacing#the-older-name).
 
 ---
 
