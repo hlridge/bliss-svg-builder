@@ -58,11 +58,11 @@ describe('BlissSVGBuilder text letter reports', () => {
       expect(reportsOf('!a b!')).toEqual([]);
     });
 
-    it('reports a run a font draws by itself, not joined to the run beside it', () => {
-      // note: a text with a letter that has no built-in shape is one character, and no letter of a run
+    it('reports texts a font draws as the one text they are too, joined to the letters beside them', () => {
+      // note: a letter with no built-in shape is a letter of its run as any other is
       const breaks = build('!λ\n!/!λμ!').warnings.filter((warning) => warning.code === 'UNSUPPORTED_LINE_BREAK');
 
-      expect(breaks.map((warning) => warning.source)).toEqual(['!λ\n!']);
+      expect(breaks.map((warning) => warning.source)).toEqual(['!λ\nλμ!']);
     });
   });
 

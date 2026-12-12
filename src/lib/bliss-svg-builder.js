@@ -5,7 +5,7 @@
  */
 
 import { blissElementDefinitions, builtInCodes, isSpaceGlyph, protectedCodes } from "./bliss-element-definitions.js";
-import { BlissElement } from "./bliss-element.js";
+import { BlissElement, letterRunsOf } from "./bliss-element.js";
 import { BlissParser, withContentSetAside, COORD_SUFFIX_PATTERN, MAX_INPUT_LENGTH, giveLetterData, layoutDefinitionOf, extractPositionFromOptions, normalizePositionFields, pullsInWordSpace, refuseTextAsWord, resolveKerning, kerningOptionEntries, textIsWordInPart, withoutFirstLetterOptions, withoutInputWhitespace } from "./bliss-parser.js";
 import { TEXT_STAND_IN, characterCountOfText, closesWithCaption, fitsShortForm, judgedCodeString, textsOf, withoutReservedMarks } from "./bliss-text-scanner.js";
 import { TEXT_PART_CODE, writtenNumber, TEXT_EM_SIZE, LINE_BREAK_PATTERN, CAPTION_OPTION_KEYS, CAPTION_DEFAULT_SIZE, BOOLEAN_OPTION_KEYS, INTERNAL_OPTIONS, KERNING_OPTION_KEYS, PUBLICATION_MAP, KNOWN_OPTION_KEYS, GLOBAL_ONLY_OPTION_KEYS, TRANSIENT_REFUSED_OPTION_KEYS, transientRefusalMessage, isDocumentDefiningAttribute, isLibraryOwnedRootAttribute, isImageAttribute, ANCHOR_ATTRIBUTE_NAMES, BAND_HEIGHT, DEFAULT_STROKE_WIDTH, admitOptions, canonicalOptionKey, optionNameIsAlreadyRefused, layerKeyNameRefusal, reservedAttributeMessage, unsafeAttributeNameMessage, programmaticOptionKey, deleteOptionByName, removeElementOption, optionsWithFirstCaption, GEOMETRY_OPTION_KEYS, SIZE_OPTION_KEYS, COMPUTED_GEOMETRY_INPUTS, ELEMENT_CLASSES, BACKGROUND_AREA_ELEMENTS, CURATED_ATTRIBUTE_SOURCES, CONTAINER_SHADOWED_ATTRIBUTES, targetOfClass, judgeNumericOptionValue, judgeTextOptionValue, judgeKeywordOptionValue, bareElementKeyRefusal, KEYWORD_OPTION_VALUES, textOfValue, escapeHtml, isSafeAttributeName, camelToKebab, isNamedOptionKey, INTERNAL_ONLY_SPELLINGS, isLayerAttributeKey, isElementLayerKey, parseLayerAttributeKey, generateKey, LIB_VERSION, WARNING_CODES, serializeOptionValue, peelCharacterBrackets, WRITTEN_COORDINATE_PATTERN, writtenWidth } from "./bliss-constants.js";
@@ -13,7 +13,7 @@ import { ElementHandle, assertCodeArg, assertKeyArgs, assertOptsArg } from "./el
 import { filterToIndicators, getBareCode, lookupEffectiveDefinition, mergeWordIndicatorsOntoHead, resolveEffectiveDefinition, resolveWordIndicatorOverlay, SINGLE_CODE_TOKEN, wordIndicatorNode } from "./indicator-utils.js";
 import { resolveHeadIndex, headScanCode } from "./bliss-head-glyph-exclusions.js";
 import { translateFilters, filterReach, numberFilters, fillFilterIds } from "./bliss-filters.js";
-import { builtInLettersOf, guardedTextDrawer, layoutTextRun, lettersOf, textRunPaths, textRunDeviceText, withoutEndSpaces, CAPTION_LETTER_SPACE } from "./bliss-text-run.js";
+import { guardedTextDrawer, layoutTextRun, lettersOf, textRunPaths, textRunDeviceText, withoutEndSpaces, CAPTION_LETTER_SPACE } from "./bliss-text-run.js";
 import { deviceRunMeasurer } from "./bliss-text-measure.js";
 import { textOfXCode, textSpellingOf } from "./bliss-x-spelling.js";
 import { placeCaptions } from "./bliss-caption-layout.js";
@@ -989,17 +989,15 @@ class BlissSVGBuilder {
     // and not again by the letter it is.
     if (Array.isArray(obj.glyphs)) {
       lettersOfRuns = new Set();
-      for (const run of BlissSVGBuilder.#letterRunsOf(obj.glyphs)) {
-        const text = run.map((letter) => letter.text).join('');
-        this.#reportLineBreak(text, '!' + text + '!', 'an inline text');
-        for (const letter of run) lettersOfRuns.add(letter);
+      for (const run of letterRunsOf(obj.glyphs)) {
+        this.#reportText(run.map(({ part }) => part.text).join(''));
+        for (const { part } of run) lettersOfRuns.add(part);
       }
     }
-    // A text the parser refused is not drawn, and reports that alone.
-    if (obj.codeName === TEXT_PART_CODE && obj.error === undefined) {
-      if (!lettersOfRuns?.has(obj)) this.#reportLineBreak(obj.text, '!' + obj.text + '!', 'an inline text');
-      this.#reportMissingLetters(layoutTextRun(obj.text, TEXT_EM_SIZE, this.#textEnv).missing, '!' + obj.text + '!', 'an inline text');
-    }
+    // A text that stands in no run of letters (a later part, the letter of a
+    // character with a second base part) is a text of its own. One the
+    // parser refused is not drawn, and reports that alone.
+    if (obj.codeName === TEXT_PART_CODE && obj.error === undefined && !lettersOfRuns?.has(obj)) this.#reportText(obj.text);
     if (obj.options) {
       // Extract key from options (key is element identity, not an SVG option).
       // It names the element by its text: a composition object stores the
@@ -1084,22 +1082,12 @@ class BlissSVGBuilder {
     for (const child of obj[children] ?? []) this.#processAllOptions(child, childLevel, lettersOfRuns);
   }
 
-  // The runs of neighbouring letter characters among a word's characters:
-  // for each run, the text part of every letter in it, in order. A letter
-  // character is one whose first part is an inline text of one built-in
-  // letter.
-  static #letterRunsOf(glyphs) {
-    const runs = [];
-    let run = null;
-    for (const glyph of glyphs) {
-      const first = glyph.parts?.[0];
-      const isLetter = first?.codeName === TEXT_PART_CODE && first.error === undefined
-        && builtInLettersOf(first.text)?.length === 1;
-      if (!isLetter) { run = null; continue; }
-      if (run === null) runs.push(run = []);
-      run.push(first);
-    }
-    return runs;
+  // What one text reports, as it is drawn: a line break in it, and the
+  // letters nothing can draw, each once for the text.
+  #reportText(text) {
+    const written = '!' + text + '!';
+    this.#reportLineBreak(text, written, 'an inline text');
+    this.#reportMissingLetters(layoutTextRun(text, TEXT_EM_SIZE, this.#textEnv).missing, written, 'an inline text');
   }
 
   // Where each caption key is at home: a caption belongs to a word, or to the
@@ -3756,8 +3744,8 @@ class BlissSVGBuilder {
     const [part] = parts;
     const standsAlone = parts.length === 1 && part.codeName === TEXT_PART_CODE
       && glyph.codeName === undefined && glyph.glyphCode === undefined;
-    const letters = standsAlone ? builtInLettersOf(part.text) : null;
-    if (letters === null || letters.length < 2) {
+    const letters = standsAlone ? lettersOf(part.text) : [];
+    if (letters.length < 2) {
       BlissSVGBuilder.#refuseWordTexts(parts, 0);
       return [glyph];
     }
@@ -3814,7 +3802,7 @@ class BlissSVGBuilder {
   // and only one a font draws as one run.
   static #refuseWordTexts(parts, depth) {
     for (const [index, part] of parts.entries()) {
-      if (part.codeName === TEXT_PART_CODE && textIsWordInPart(part.text, index === 0 && depth === 0)) {
+      if (part.codeName === TEXT_PART_CODE && textIsWordInPart(part.text)) {
         refuseTextAsWord(part);
       }
       if (part.parts) BlissSVGBuilder.#refuseWordTexts(part.parts, depth + 1);
@@ -4438,7 +4426,7 @@ class BlissSVGBuilder {
     // one written in its place.
     const readsBackAs = (letters) => {
       const text = letters.join('');
-      const read = fitsShortForm('text', text) ? builtInLettersOf(text) : null;
+      const read = fitsShortForm('text', text) ? lettersOf(text) : null;
       return read !== null && read.every((letter, index) => letter === letters[index]);
     };
 

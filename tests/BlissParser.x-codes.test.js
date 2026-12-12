@@ -87,11 +87,12 @@ describe('BlissParser X-codes', () => {
   });
 
   describe('when Xword contains a character lacking path data', () => {
-    it('reads the whole word as one text glyph', () => {
-      // Greek alpha (α) has no built-in path; the whole word is one text.
+    it('reads the word as one letter glyph for each character all the same', () => {
+      // Greek alpha (α) has no built-in path; it is a letter of the word as
+      // the others are, whatever draws it.
       const result = BlissParser.parse('Xhαllo');
-      expect(result.groups[0].glyphs.length).toBe(1);
-      expect(result.groups[0].glyphs[0].parts[0].text).toBe('hαllo');
+      expect(result.groups[0].glyphs.map(g => g.parts.length)).toEqual([1, 1, 1, 1, 1]);
+      expect(result.groups[0].glyphs.map(g => g.parts[0].text)).toEqual(['h', 'α', 'l', 'l', 'o']);
     });
   });
 
@@ -295,9 +296,9 @@ describe('BlissParser X-codes', () => {
   describe('when an X-run carries a character outside the accepted ranges', () => {
     it('holds the run together when an in-range character merely lacks path data', () => {
       // contrast case, correct today: Greek alpha IS inside the recognised
-      // ranges, so the whole run reaches the fallback rule and no letter is lost
+      // ranges, so the whole run is read as its letters and none is lost
       const r = BlissParser.parse('Xhαllo');
-      expect(r.groups[0].glyphs.map(g => g.parts[0].text)).toEqual(['hαllo']);
+      expect(r.groups[0].glyphs.map(g => g.parts[0].text)).toEqual(['h', 'α', 'l', 'l', 'o']);
     });
 
     it.each([
@@ -360,14 +361,15 @@ describe('BlissParser X-codes', () => {
 
   // The discriminator is what a run DENOTES, and it is the same question in
   // three places: whether a ;-part may attach, whether a written sequence
-  // merges, and whether define() may call the run one character. An all-
-  // outlined run is a word; a run holding a letter with no outline is one
-  // text-fallback glyph. The refusal side is pinned above, under the
-  // semicolon-adjacency describe.
-  describe('when a real ;-part composes onto a run that collapses to one glyph', () => {
-    it('composes the part instead of rejecting the run as a word', () => {
+  // merges, and whether define() may call the run one character. A run of
+  // several letters is a word, whether or not every letter has an outline
+  // (a run holding a letter with none used to be one text-fallback glyph,
+  // which took a part). The same refusal for an all-outlined run is pinned
+  // above, under the semicolon-adjacency describe.
+  describe('when a real ;-part is written after a run holding a letter with no outline', () => {
+    it('refuses the run as the word it is, as it refuses an all-outlined run', () => {
       const builder = new BlissSVGBuilder('Xaλ;C8');
-      expect(builder.warnings.map((w) => w.code)).toEqual(['MISSING_LETTER_SHAPES']);
+      expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['WORD_AS_PART', '!aλ!']]);
       expect(builder.toString()).toBe('!aλ!;C8');
     });
 
@@ -376,18 +378,22 @@ describe('BlissParser X-codes', () => {
         .toBe(new BlissSVGBuilder('Xa/Xλ;C8').svgCode);
     });
 
-    it('saves the glyph with its text in its first part, as the run alone is', () => {
-      // pins the run read as its one text glyph before the part: a survivor
-      // of the 2026-11 stryker run left it unrouted and unmarked in the save.
-      // The saved text is what the glyph is read back from; the save writes
-      // no external flag beside it.
-      for (const input of ['Xaλ', 'Xaλ;C8']) {
-        const builder = new BlissSVGBuilder(input);
-        const saved = builder.toJSON().groups[0].glyphs[0];
-        expect(saved.parts[0]).toEqual({ text: 'aλ' });
-        expect(saved.isExternalGlyph).toBeUndefined();
-        expect(new BlissSVGBuilder(builder.toJSON()).svgCode).toBe(builder.svgCode);
-      }
+    it('saves the run alone as its letters and the refused run with its text in its first part', () => {
+      // pins the run read as text before the part: a survivor of the 2026-11
+      // stryker run left it unrouted and unmarked in the save. The saved text
+      // is what a glyph is read back from; the save writes no external flag
+      // beside it.
+      const alone = new BlissSVGBuilder('Xaλ');
+      expect(alone.toJSON().groups[0].glyphs).toEqual([{ parts: [{ text: 'a' }] }, { parts: [{ text: 'λ' }] }]);
+      expect(new BlissSVGBuilder(alone.toJSON()).svgCode).toBe(alone.svgCode);
+
+      const refused = new BlissSVGBuilder('Xaλ;C8');
+      const [saved] = refused.toJSON().groups[0].glyphs;
+      expect(saved.parts[0].text).toBe('aλ');
+      expect(saved.parts[0].errorCode).toBe('WORD_AS_PART');
+      expect(saved.parts[1]).toEqual({ codeName: 'C8' });
+      expect(saved.isExternalGlyph).toBeUndefined();
+      expect(new BlissSVGBuilder(refused.toJSON()).svgCode).toBe(refused.svgCode);
     });
   });
 
@@ -399,11 +405,18 @@ describe('BlissParser X-codes', () => {
       [';;B81', 'a word-level overlay'],
       ['^', 'a head marker'],
       [':5', 'a coordinate'],
-      [';C8', 'a ;-part'],
     ])('merges the sequence when the last letter carries %s (%s)', (decoration) => {
       const written = new BlissSVGBuilder(`Xa/Xλ${decoration}`);
       expect(written.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', '!aλ!']]);
       expect(written.toString()).toBe(new BlissSVGBuilder(`Xaλ${decoration}`).toString());
+    });
+
+    // note: the sequence still merges into the run it spells, and that run is
+    // a word of two letters, which takes no part (it was one glyph, which did)
+    it('merges the sequence when the last letter carries ;C8 (a ;-part), and refuses the word with a part', () => {
+      const written = new BlissSVGBuilder('Xa/Xλ;C8');
+      expect(written.warnings.map((w) => [w.code, w.source])).toEqual([['WORD_AS_PART', '!aλ!']]);
+      expect(written.toString()).toBe(new BlissSVGBuilder('Xaλ;C8').toString());
     });
 
     it('routes a lone decorated fallback letter to the text glyph', () => {

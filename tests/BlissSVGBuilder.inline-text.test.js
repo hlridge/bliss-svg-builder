@@ -258,9 +258,12 @@ describe('BlissSVGBuilder inline text', () => {
       expect(missingWarnings('!aΓ!')[0].message).not.toContain('"a"');
     });
 
-    it('starts the box a letter gap after the ink of the letter before it', () => {
+    it('starts the box a letter gap after the box of the letter before it, as a letter character stands', () => {
+      const [letter, boxed] = charsOf('!aΓ!');
       const boxLeft = parseFloat(linePaths('!aΓ!')[0].slice(1));
-      expect(Math.abs(boxLeft - letterInk('!aΓ!').maxX - 272 / 356)).toBeLessThan(0.00021);
+      expect(boxed.x - letter.x - letter.width).toBeCloseTo(272 / 356, 10);
+      // the path is written to four decimals
+      expect(Math.abs(boxLeft - boxed.x)).toBeLessThan(0.00006);
     });
 
     it('reports the box in the width, and the descender line', () => {
@@ -269,8 +272,12 @@ describe('BlissSVGBuilder inline text', () => {
       expect(text.bounds.maxY).toBe(17.18);
     });
 
-    it('warns for each text by itself', () => {
-      expect(missingWarnings('!Γ!/!Δ!').map((warning) => warning.source)).toEqual(['!Γ!', '!Δ!']);
+    it('warns once for neighbouring texts, as the one run their letters are', () => {
+      expect(missingWarnings('!Γ!/!Δ!').map((warning) => warning.source)).toEqual(['!ΓΔ!']);
+    });
+
+    it('warns for each text by itself where a Bliss character parts them', () => {
+      expect(missingWarnings('!Γ!/B313/!Δ!').map((warning) => warning.source)).toEqual(['!Γ!', '!Δ!']);
     });
 
     it('does not warn for a text whose letters all have shapes', () => {

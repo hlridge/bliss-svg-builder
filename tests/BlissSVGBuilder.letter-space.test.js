@@ -91,9 +91,11 @@ describe('BlissSVGBuilder letter space', () => {
     });
 
     it('widens an X run with a letter that has no built-in shape, in every gap of it', () => {
-      // pins the letter spacing reaching the one character such a run is; killed
-      // the mutant that left it out there (2026-12 hand mutants)
-      const widthOfRun = (input) => new BlissSVGBuilder(input).groups[0].children[0].width;
+      // pins the letter spacing reaching such a run, whose five letters are a
+      // character each (it was one character, which a mutant of the 2026-12
+      // hand check left the spacing out of)
+      const widthOfRun = (input) => new BlissSVGBuilder(input).groups[0].width;
+      expect(new BlissSVGBuilder('Xhαllo').groups[0].children).toHaveLength(5);
       expect(widthOfRun('[letter-space=0.5]||Xhαllo') - widthOfRun('Xhαllo')).toBeCloseTo(4 * 0.5, 10);
     });
 

@@ -418,8 +418,8 @@ describe('bliss-text-scanner rules', () => {
       expect(judgedCodeString('[color=red]B313/B291;B81:2,0')).toBe('[color=red]B313/B291;B81:2,0');
     });
 
-    it('leaves one stand-in for a text a font draws as one run', () => {
-      expect(judgedCodeString('B513/!λμ!')).toBe('B513/' + TEXT_STAND_IN);
+    it('leaves one stand-in a letter for a text a font draws, as for any text', () => {
+      expect(judgedCodeString('B513/!λμ!')).toBe('B513/' + [TEXT_STAND_IN, TEXT_STAND_IN].join('/'));
     });
   });
 
@@ -431,12 +431,16 @@ describe('bliss-text-scanner rules', () => {
       ['a/b', 3],
       // e with a combining accent is one letter
       ['éa', 2],
-    ])('counts %j as one character for each built-in letter: %i', (text, count) => {
+      // a letter with no built-in shape counts as any letter does
+      ['λμ', 2],
+      ['Kλ', 2],
+      ['aλb', 3],
+    ])('counts %j as one character for each letter, whatever draws it: %i', (text, count) => {
       expect(characterCountOfText(text)).toBe(count);
     });
 
-    it.each(['λμ', 'Kλ', 'aλb', ''])('counts %j as one character: a font draws it as one run, or it holds nothing', (text) => {
-      expect(characterCountOfText(text)).toBe(1);
+    it('counts a text that holds nothing as one character: it is written where one stands', () => {
+      expect(characterCountOfText('')).toBe(1);
     });
   });
 

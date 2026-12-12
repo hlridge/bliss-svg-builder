@@ -9,8 +9,12 @@ import { TEXT_EM_SIZE, WARNING_CODES } from '../src/lib/bliss-constants.js';
  * (a browser).
  *
  * Covers:
- * - An inline text and a caption are written as one `<text>` element, placed
- *   by the ink the device measured, in the text's colour, with no warning.
+ * - An inline text is written as one `<text>` element, in the text's colour,
+ *   with no warning. It is one character a letter and stands by the length
+ *   the device measured less the cut at each end, as built-in letters stand
+ *   by their boxes; a caption is placed by the ink the device measured.
+ * - A letter with something of its own (a bracket written on every letter)
+ *   is drawn apart, as a text element of its own.
  * - A run of X letters holding a letter with no shape is drawn the same way,
  *   as the inline text of its letters is.
  * - The picture is as high as the one built where nothing measures.
@@ -47,9 +51,18 @@ const builtOn = (measurer, input) => {
 };
 const builtWithout = (input) => builtOn(null, input);
 const charactersOf = (builder) => builder.elements.children[0].children;
+// What every letter's box is cut by at each end; a run is written from one
+// cut before where its first box starts, a number the picture holds to four
+// decimals.
+const CUT = 136 / 356;
+const RUN_START = -0.382;
+// The fake answers no length for a part of a run, so the four letters of
+// its 10 long run stand at even shares of it.
+const EVEN_SHARES = [0, 2.5, 5, 7.5];
+const endOf = (character) => character.x + character.width;
 const viewBoxOf = (builder) => builder.svgCode.match(/viewBox="([^"]*)"/)[1].split(' ').map(Number);
 const inlineText = (more) => deviceTextElement({
-  text: 'Γεια', x: -0.5, y: 16, size: TEXT_EM_SIZE, lang: 'el', direction: 'ltr', advance: 10, fill: '#000000', ...more,
+  text: 'Γεια', x: RUN_START, y: 16, size: TEXT_EM_SIZE, lang: 'el', direction: 'ltr', advance: 10, fill: '#000000', ...more,
 });
 const captionText = (more) => deviceTextElement({
   text: 'Γεια', x: 1, y: 23.2524, size: 3.4, lang: 'el', direction: 'ltr', advance: 6, fill: '#000000', ...more,
@@ -62,7 +75,7 @@ afterEach(() => {
 
 describe('BlissSVGBuilder device text', () => {
   describe('when the device draws an inline text', () => {
-    it('writes the text as one text element whose ink starts where the text does', () => {
+    it('writes the text as one text element, written from one cut before where its first box starts', () => {
       const svg = builtOn(measureAs(), '!Γεια!').svgCode;
       expect(svg).toContain(inlineText());
       expect(svg.split('<text')).toHaveLength(2);
@@ -76,40 +89,45 @@ describe('BlissSVGBuilder device text', () => {
 
     it('writes the element between paths, never inside one, and leaves no empty path', () => {
       const svg = builtOn(measureAs(), 'B313/!Γεια!/B313').svgCode;
-      const [before, after] = svg.split(inlineText({ x: 9.5 }));
+      const [before, after] = svg.split(inlineText({ x: 10 + RUN_START }));
       expect(before.endsWith('"/>')).toBe(true);
       expect(after.startsWith('<path d="M')).toBe(true);
       expect(svg).not.toContain('d=""');
     });
 
-    it('takes the room of its ink, not of its length', () => {
+    it('takes the room of its length less the cut at each end, not of its ink, one character a letter', () => {
       const builder = builtOn(measureAs(), '!Γεια!');
-      expect(charactersOf(builder)[0].width).toBe(8.5);
-      expect(viewBoxOf(builder)).toEqual([-0.75, -0.75, 10, 21.5]);
+      const characters = charactersOf(builder);
+      expect(characters.map((character) => character.char)).toEqual(['Γ', 'ε', 'ι', 'α']);
+      expect(characters.map((character) => character.x)).toEqual(EVEN_SHARES);
+      expect(endOf(characters[3])).toBeCloseTo(10 - 2 * CUT, 10);
+      expect(viewBoxOf(builder)).toEqual([-0.75, -0.75, 10.736, 21.5]);
     });
 
-    it('stands a character gap after the symbol before it, by its ink', () => {
+    it('stands a character gap after the symbol before it, by its first box', () => {
       const builder = builtOn(measureAs(), 'B313/!Γεια!');
-      expect(charactersOf(builder).map((character) => character.x)).toEqual([0, 10]);
-      expect(builder.svgCode).toContain(inlineText({ x: 9.5 }));
+      expect(charactersOf(builder).map((character) => character.x)).toEqual([0, ...EVEN_SHARES.map((share) => 10 + share)]);
+      expect(builder.svgCode).toContain(inlineText({ x: 10 + RUN_START }));
     });
 
-    it('stands the symbol after it a character gap from its ink', () => {
-      const builder = builtOn(measureAs(), '!Γεια!/B313');
-      expect(charactersOf(builder).map((character) => character.x)).toEqual([0, 10.5]);
+    it('stands the symbol after it a character gap from where its last box ends', () => {
+      const characters = charactersOf(builtOn(measureAs(), '!Γεια!/B313'));
+      expect(characters.slice(0, 4).map((character) => character.x)).toEqual(EVEN_SHARES);
+      expect(characters[4].x).toBeCloseTo(10 - 2 * CUT + 2, 10);
     });
 
-    it('takes ink that reaches before the start of the run', () => {
+    it('stands by its length whatever its ink: ink that reaches before the start of the run moves nothing', () => {
       const builder = builtOn(measureAs({ inkLeft: -0.4 }), '!Γεια!');
-      expect(charactersOf(builder)[0].width).toBe(9.4);
-      expect(builder.svgCode).toContain(inlineText({ x: 0.4 }));
+      expect(charactersOf(builder).map((character) => character.x)).toEqual(EVEN_SHARES);
+      expect(endOf(charactersOf(builder)[3])).toBeCloseTo(10 - 2 * CUT, 10);
+      expect(builder.svgCode).toContain(inlineText());
     });
 
-    it('writes a text from right to left from its right end, in the same room', () => {
+    it('writes a text from right to left from its right end, in the same room, its first letter rightmost', () => {
       const builder = builtOn(measureAs({ direction: 'rtl' }), 'B313/!Γεια!');
-      expect(charactersOf(builder).map((character) => character.x)).toEqual([0, 10]);
-      expect(builder.svgCode).toContain(inlineText({ x: 9.5, direction: 'rtl' }));
-      expect(builder.svgCode).toContain('<text x="19.5" y="16"');
+      expect(charactersOf(builder).map((character) => character.x)).toEqual([0, ...[...EVEN_SHARES].reverse().map((share) => 10 + share)]);
+      expect(builder.svgCode).toContain(inlineText({ x: 10 + RUN_START, direction: 'rtl' }));
+      expect(builder.svgCode).toContain('<text x="19.618" y="16"');
     });
 
     it('writes the text as the device measured it, in the language it measured in', () => {
@@ -122,11 +140,24 @@ describe('BlissSVGBuilder device text', () => {
       expect(builtOn(measureAs(), '[color=red]||!Γεια!').svgCode).toContain(inlineText({ fill: 'red' }));
     });
 
-    it('draws the text in the paint of a background that follows its ink, with a line around it, under the text itself', () => {
-      const svg = builtOn(measureAs(), '[background-area=ink;background=yellow]!Γεια!').svgCode;
+    it('draws a run whole over one copy of it in the paint of a background that follows its ink, where the bracket is written on the word', () => {
+      const svg = builtOn(measureAs(), '[background-area=ink;background=yellow]|!Γεια!').svgCode;
       const under = svg.indexOf(inlineText({ fill: 'yellow', outline: 0.8 }));
       expect(under).toBeGreaterThan(-1);
       expect(svg.indexOf(inlineText())).toBeGreaterThan(under);
+      expect(svg.split('<text')).toHaveLength(3);
+    });
+
+    // note: a character bracket before a text is written on every letter, and
+    // a letter with something of its own is drawn apart from its neighbours
+    it('draws the text in the paint of a background that follows its ink, with a line around it, under the text itself: a letter at a time where the bracket is written on every letter', () => {
+      const svg = builtOn(measureAs(), '[background-area=ink;background=yellow]!Γεια!').svgCode;
+      const letterAt = (index, more) => inlineText({ text: 'Γεια'[index], x: RUN_START + EVEN_SHARES[index], ...more });
+      const copies = EVEN_SHARES.map((_, index) => svg.indexOf(letterAt(index, { fill: 'yellow', outline: 0.8 })));
+      const letters = EVEN_SHARES.map((_, index) => svg.indexOf(letterAt(index)));
+      expect(Math.min(...copies)).toBeGreaterThan(-1);
+      expect(Math.min(...letters)).toBeGreaterThan(Math.max(...copies));
+      expect(svg.split('<text')).toHaveLength(9);
     });
 
     it('measures at the size of the built-in letters', () => {
@@ -242,9 +273,9 @@ describe('BlissSVGBuilder device text', () => {
         .toEqual([[WARNING_CODES.MISSING_LETTER_SHAPES, '!Γεια!']]);
     });
 
-    it('keeps the run one character, saved as it is where nothing measures', () => {
+    it('reads the run as one character a letter, saved as it is where nothing measures', () => {
       const here = builtOn(measureAs(), 'B313/XΓεια');
-      expect(charactersOf(here)).toHaveLength(2);
+      expect(charactersOf(here).map((character) => character.char)).toEqual(['', 'Γ', 'ε', 'ι', 'α']);
       expect(here.toString()).toBe('B313/!Γεια!');
       expect(here.toJSON()).toEqual(builtWithout('B313/XΓεια').toJSON());
     });

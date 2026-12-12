@@ -9,8 +9,8 @@ import {
   resolveHeadIndex, headScanCode
 } from "./bliss-head-glyph-exclusions.js";
 import { basePartCount, resolveEffectiveDefinition, resolveWordIndicatorOverlay, SINGLE_CODE_TOKEN } from "./indicator-utils.js";
-import { TEXT_STAND_IN, aroundRegions, characterCountOfText, judgedCodeString, textsOf, withoutReservedMarks } from "./bliss-text-scanner.js";
-import { builtInLettersOf, letterKerningRulesOf, lettersOf } from "./bliss-text-run.js";
+import { TEXT_STAND_IN, aroundRegions, judgedCodeString, textsOf, withoutReservedMarks } from "./bliss-text-scanner.js";
+import { letterKerningRulesOf, lettersOf } from "./bliss-text-run.js";
 import { textSpellingOf } from "./bliss-x-spelling.js";
 import { TEXT_PART_CODE, KERNING_OPTION_KEYS, MAX_RECURSION_DEPTH, NUMBER_TEXT, OPTION_BRACKET_CONTENT, QUOTED_SPAN, WARNING_CODES, WRITTEN_COORDINATE_PATTERN, admitOptions, isFirstLetterOption, isScopeRefusal, peelCharacterBrackets, serializeOptionValue, textOfValue, withoutEmptyRegion, writtenNumber } from "./bliss-constants.js";
 
@@ -442,13 +442,10 @@ export function giveLayoutDataOfParts(glyph, definitions) {
 }
 
 // Whether an inline text is a word where it stands as a part. A part is ink
-// inside one character and a text of several letters is a word, so it is one
-// wherever it does not lead its character, and where it leads one too when
-// its letters all have a built-in shape: only a run a font draws is one
-// character. Exported with the refusal below so a part read from a
+// inside one character and a text of several letters is a word, whatever
+// draws its letters. Exported with the refusal below so a part read from a
 // composition object is judged as a written one is.
-export const textIsWordInPart = (text, leadsCharacter) =>
-  lettersOf(text).length > 1 && (characterCountOfText(text) > 1 || !leadsCharacter);
+export const textIsWordInPart = (text) => lettersOf(text).length > 1;
 
 // Marks a text part as the word it is, which no part can hold; quoted as
 // the text is written.
@@ -1008,8 +1005,8 @@ export class BlissParser {
       return token;
     };
 
-    // A text of several letters that all have a built-in shape is that many
-    // characters, one for each letter, so its slot is written out here as one
+    // A text of several letters is that many characters, one for each
+    // letter, whatever draws them, so its slot is written out here as one
     // slot a letter before the string is read as codes: every rule that
     // counts characters then reads the word it is. What is written
     // around the text goes where it acts. The brackets stay on the first
@@ -1020,14 +1017,13 @@ export class BlissParser {
     // moves. A head marker and the list that ends the word go on the last
     // letter. A slot that writes anything else (a part after the text, a
     // position that cannot be read) is left whole for the part reader to
-    // judge, and so is a text with a letter that has no built-in shape, which
-    // a font draws as one run.
+    // judge.
     const lettersOfTextSlot = (slot) => {
       const matched = slot.match(TEXT_SLOT_PATTERN);
       if (!matched) return slot;
       const [, bareMark, characterBrackets, partBrackets, number, position = '', , y, headMarker, wordEnd = ''] = matched;
-      const letters = builtInLettersOf(textOf(number));
-      if (letters === null || letters.length < 2) return slot;
+      const letters = lettersOf(textOf(number));
+      if (letters.length < 2) return slot;
       const repeated = (brackets, mark) => {
         const first = brackets.match(BRACKET_TOKEN_AT_START)?.[1];
         if (first === undefined || placeholderMap[first].isCaptionOnly) return '';
@@ -2984,7 +2980,7 @@ export class BlissParser {
       if (isText) {
         part = BlissParser.#readTextPart(twoPartPartString, {
           textOf, restore,
-          asWord: (text) => textIsWordInPart(text, leads),
+          asWord: textIsWordInPart,
         });
         if (head !== '') {
           const bracket = restore(head.slice(0, -1));

@@ -5,9 +5,9 @@
  */
 
 import { blissElementDefinitions, builtInCodes, isSpaceGlyph } from "./bliss-element-definitions.js";
-import { TEXT_PART_CODE, INTERNAL_OPTIONS, PUBLICATION_MAP, ANCHOR_ATTRIBUTE_NAMES, BAND_HEIGHT, HIT_MARGIN, PART_HIT_MARGIN, INK_AREA_MARGIN, DEFAULT_STROKE_WIDTH, ELEMENT_CLASSES, BACKGROUND_AREA_ELEMENTS, isDocumentDefiningAttribute, isSafeAttributeName, generateKey, MAX_RECURSION_DEPTH, WARNING_CODES, writtenWidth, cssNumber } from "./bliss-constants.js";
+import { TEXT_PART_CODE, TEXT_EM_SIZE, INTERNAL_OPTIONS, PUBLICATION_MAP, ANCHOR_ATTRIBUTE_NAMES, BAND_HEIGHT, HIT_MARGIN, PART_HIT_MARGIN, INK_AREA_MARGIN, DEFAULT_STROKE_WIDTH, ELEMENT_CLASSES, BACKGROUND_AREA_ELEMENTS, isDocumentDefiningAttribute, isSafeAttributeName, generateKey, MAX_RECURSION_DEPTH, WARNING_CODES, writtenWidth, cssNumber } from "./bliss-constants.js";
 import { createTextShape } from "./bliss-shape-creators.js";
-import { drawnLetterOf, letterGap } from "./bliss-text-run.js";
+import { drawnLetterOf, layoutTextRun, letterGap, lettersOf, textRunSourceOf } from "./bliss-text-run.js";
 import { basePartCount, classifyIndicatorKind } from "./indicator-utils.js";
 import { resolveHeadIndex, headScanCode } from "./bliss-head-glyph-exclusions.js";
 import { translateFilters, filterReach, splitDeclarations } from "./bliss-filters.js";
@@ -17,6 +17,118 @@ import { translateFilters, filterReach, splitDeclarations } from "./bliss-filter
 // the nested compound-indicator layout (#handleCompositeElement) so the two
 // cannot drift.
 const INDICATOR_GAP = 1;
+
+// The inline text of a letter character, as a word's characters are read for
+// their runs: the first part of a character that holds one letter and no
+// second base part (that one is another character, spaced as a Bliss
+// character is). Null for any other character.
+const letterPartOf = (glyph) => {
+  const parts = glyph.parts ?? [glyph];
+  const [first] = parts;
+  const isLetter = first?.codeName === TEXT_PART_CODE && first.error === undefined
+    && lettersOf(first.text).length === 1 && basePartCount(parts) === 1;
+  return isLetter ? first : null;
+};
+
+/**
+ * The runs of letters among a word's characters: neighbouring letter
+ * characters, however each was written. One run is one text: what draws it
+ * is decided for all of it, and it is reported once. A character that draws
+ * nothing stands between no two letters, and a letter that would join the
+ * one before it into one letter (a mark written apart from its base) starts
+ * a run of its own, so a run is always the letters its text is read as.
+ *
+ * @param {object[]} glyphs - The characters of a word, as composition data.
+ * @returns {Array<Array<{glyph: object, part: object}>>} For each run, its
+ *   letters in order: the character and the inline text that leads it.
+ */
+export const letterRunsOf = (glyphs) => {
+  const runs = [];
+  let run = null;
+  let text = '';
+  for (const glyph of glyphs) {
+    if (glyph.parts?.length === 0) continue;
+    const part = letterPartOf(glyph);
+    if (part === null) {
+      run = null;
+      continue;
+    }
+    if (run === null || lettersOf(text + part.text).length !== run.length + 1) {
+      runs.push(run = []);
+      text = '';
+    }
+    run.push({ glyph, part });
+    text += part.text;
+  }
+  return runs;
+};
+
+const ownsNothing = (node) => Object.keys(node.options ?? {}).length === 0;
+const isPlainLetter = ({ glyph, part }) => (glyph.parts ?? [glyph]).length === 1 && ownsNothing(glyph) && ownsNothing(part);
+
+// Whether a letter of a run a font draws is drawn in one piece with the
+// letter before it: where neither holds anything of its own (an option, an
+// indicator) and nothing moves the second away from the first. A piece is
+// written inside the character of its first letter, so whatever that
+// character writes around its ink (a group, a filter, a link) would take in
+// the letters after it.
+const drawnWithPrevious = (previous, letter) => isPlainLetter(previous) && isPlainLetter(letter)
+  && !letter.glyph.x && !letter.part.x
+  && (letter.glyph.y ?? 0) === (previous.glyph.y ?? 0) && (letter.part.y ?? 0) === (previous.part.y ?? 0);
+
+// What each letter character of a word needs from the run it stands in,
+// where the run is not drawn by the built-in shapes (those characters stand
+// and draw by themselves). By character:
+//   source  - what draws the run (textRunSourceOf); 'letters' is all a run
+//             drawn letter by letter needs, each letter then draws itself
+//   place   - the letter's box in the run and the way to the next letter
+//   follows - whether it stands in the run after the letter before it
+//   lead    - how far the run reaches left of the first letter's box (a run
+//             written from right to left starts at its right end)
+//   trail   - how far the run reaches right of the last letter's box
+//   drawing - the layout of the piece this letter draws: the stretch of
+//             letters drawn with it, laid out alone; null for a letter that
+//             a letter before it draws
+const letterPlansOf = (glyphs, { textEnv, letterSpace }) => {
+  const plans = new Map();
+  for (const run of letterRunsOf(glyphs)) {
+    const textOf = (letters) => letters.map(({ part }) => part.text).join('');
+    const layout = layoutTextRun(textOf(run), TEXT_EM_SIZE, textEnv, letterSpace);
+    const source = textRunSourceOf(layout);
+    if (source === 'shapes') continue;
+    if (source === 'letters') {
+      for (const { glyph } of run) plans.set(glyph, { source });
+      continue;
+    }
+    const places = layout.letters;
+    const left = Math.min(...places.map((place) => place.x));
+    const right = Math.max(...places.map((place) => place.x + place.width));
+    const stretches = [];
+    run.forEach((letter, index) => {
+      if (index > 0 && drawnWithPrevious(run[index - 1], letter)) stretches.at(-1).push(letter);
+      else stretches.push([letter]);
+    });
+    let index = 0;
+    for (const stretch of stretches) {
+      const drawing = stretch.length === run.length
+        ? layout
+        : layoutTextRun(textOf(stretch), TEXT_EM_SIZE, textEnv, letterSpace, source);
+      for (const [at, { glyph }] of stretch.entries()) {
+        const place = places[index];
+        plans.set(glyph, {
+          source,
+          place,
+          follows: index > 0,
+          lead: index === 0 ? place.x - left : 0,
+          trail: index === run.length - 1 ? right - place.x - place.width : 0,
+          drawing: at === 0 ? drawing : null,
+        });
+        index++;
+      }
+    }
+  }
+  return plans;
+};
 
 // Rounds a number the tree writes into a rect as the builder rounds the
 // picture's own (4 decimals), which removes the float noise of summed positions.
@@ -110,6 +222,9 @@ export class BlissElement {
   #previousElement;
   #classifiedParts; // Cached result of #classifyParts (level 2 only)
   #isFused = false; // Two or more base parts: no spacing data (level 2 only)
+  #letterPlan = null; // What a letter of a run a font draws takes from its run (letterPlansOf; level 2 and its first part)
+  #runLead = 0; // How far its run reaches left of this letter's box (level 2)
+  #runTrail = 0; // How far its run reaches right of this letter's box (level 2)
   #linkArea; // { left, right, padding } in its own frame, set by the root once the layout is final (levels 1 and 2)
   #paintArea; // the same for its background, the paddings shared between painted neighbours instead
 
@@ -1009,8 +1124,9 @@ export class BlissElement {
     }
   }
 
-  constructor(blissObj = {}, { parentElement = null, previousElement = null, level = 0, sharedOptions = null } = {}) {
+  constructor(blissObj = {}, { parentElement = null, previousElement = null, level = 0, sharedOptions = null, letterPlan = null } = {}) {
     this.#blissObj = blissObj;
+    this.#letterPlan = letterPlan;
     this.#parentElement = parentElement;
     this.#previousElement = previousElement;
     this.#level = level;
@@ -1091,9 +1207,13 @@ export class BlissElement {
       // Empty-parts glyphs are skipped in the sibling chain so surviving
       // neighbors pair up for spacing and kerning exactly as they do when
       // the serialized form (which omits empty glyphs) is reparsed.
+      // A run of letters a font draws is laid out here, above its
+      // characters: what draws it is decided for all of it, and each letter
+      // character takes its place from the whole.
+      const letterPlans = letterPlansOf(this.#blissObj.glyphs, this.#sharedOptions);
       let previousLayoutGlyph = null;
       for (const glyph of this.#blissObj.glyphs) {
-        const child = new BlissElement(glyph, { parentElement: this, previousElement: previousLayoutGlyph, level: this.#level + 1, sharedOptions: this.#sharedOptions });
+        const child = new BlissElement(glyph, { parentElement: this, previousElement: previousLayoutGlyph, level: this.#level + 1, sharedOptions: this.#sharedOptions, letterPlan: letterPlans.get(glyph) ?? null });
         this.#children.push(child);
         if (!child.#isEmptyGlyph) previousLayoutGlyph = child;
       }
@@ -1221,9 +1341,13 @@ export class BlissElement {
         const warningCountBefore = this.#sharedOptions?.warnings?.length ?? 0;
 
         for (const part of this.#blissObj.parts) {
-          const child = new BlissElement(part, { parentElement: this, previousElement: this.#children[this.#children.length - 1], level: this.#level + 1, sharedOptions: this.#sharedOptions });
+          // The letter of a letter character is its first part.
+          const letterPlan = this.#children.length === 0 ? this.#letterPlan : null;
+          const child = new BlissElement(part, { parentElement: this, previousElement: this.#children[this.#children.length - 1], level: this.#level + 1, sharedOptions: this.#sharedOptions, letterPlan });
           this.#children.push(child);
         }
+        this.#runLead = this.#letterPlan?.lead ?? 0;
+        this.#runTrail = this.#letterPlan?.trail ?? 0;
 
         // A character keeps the spacing data of the code it is made of (the
         // external-letter flag, its letter and its kerning table) only while
@@ -1306,13 +1430,20 @@ export class BlissElement {
         if (!this.#previousElement) {
           // The word's first glyph sits at the word's origin. Its leading blank
           // is already inside it (above), so there is nothing to add here.
-          this.#relativeToParentX = 0;
+          this.#relativeToParentX = this.#runLead;
         } else {
           // An empty-parts glyph must not re-space its neighbor: its serialized
           // form is absent (or a glyphless options token), so the reparse never
           // applies these identity-based adjustments. The RK/AK option blocks
           // below stay ungated — their serialized markers re-apply on reparse.
-          if (this.isExternalGlyph && this.#previousElement.isExternalGlyph && !this.#isEmptyGlyph) {
+          if (this.#letterPlan?.follows) {
+            // Two letters of a run a font draws stand where the font puts
+            // them in the run: from the box of the first to the box of the
+            // second is the way the run's layout gives, which is under zero
+            // in a run written from right to left.
+            const { advance, width } = this.#previousElement.#letterPlan.place;
+            this.#previousElement.#advanceX = this.#previousElement.width + advance - width;
+          } else if (this.isExternalGlyph && this.#previousElement.isExternalGlyph && !this.#isEmptyGlyph) {
             // A pair of letters is kerned in reading order: by the rule the
             // first letter holds for the one that follows it. Own-key test for
             // the reason given below. How far apart the two then stand is the
@@ -1350,7 +1481,12 @@ export class BlissElement {
           // Unconditional: a glyph carrying leading blank still starts where the
           // previous glyph's advance puts it, so `prev.x + prev.advanceX` is the
           // next glyph's origin for every input.
-          this.#relativeToParentX = this.#previousElement.#relativeToParentX + this.#previousElement.#advanceX;
+          // A run a font draws from right to left starts at its right end:
+          // its first letter stands the run's reach to the right of where the
+          // run starts, and what follows its last letter stands after the
+          // whole run.
+          this.#relativeToParentX = this.#previousElement.#relativeToParentX + this.#previousElement.#advanceX
+            + this.#previousElement.#runTrail + this.#runLead;
         }
 
         // `y` is deliberately not symmetric with `x`: `x` runs along the writing
@@ -1407,7 +1543,7 @@ export class BlissElement {
         // with no definition does.
         const elementDefinition = this.#blissObj.codeName === TEXT_PART_CODE
           ? (this.#blissObj.error === undefined
-            ? createTextShape(this.#blissObj.text, this.#sharedOptions.textEnv, this.#sharedOptions.letterSpace)
+            ? createTextShape(this.#blissObj.text, this.#sharedOptions.textEnv, this.#sharedOptions.letterSpace, this.#letterPlan)
             : undefined)
           : blissElementDefinitions[this.#blissObj.codeName];
         const isPredefinedElement = !!elementDefinition && !!elementDefinition.getPath;
@@ -1497,7 +1633,7 @@ export class BlissElement {
   }
 
   get advanceX() {
-    return this.#advanceX || 0;
+    return (this.#advanceX || 0) + this.#runTrail;
   }
 
   get children() {
@@ -1762,8 +1898,12 @@ export class BlissElement {
 
     const firstGlyph = glyphs[0];
     const lastGlyph = glyphs[glyphs.length - 1];
-    const lastGlyphBaseWidth = lastGlyph.baseGlyphWidth;
-    const baseGroupWidth = lastGlyph.#relativeToParentX + lastGlyphBaseWidth - firstGlyph.#relativeToParentX;
+    // A word reaches from where its first character starts to where its
+    // last one ends, each counted with the run it stands in: of a run a font
+    // draws from right to left the first letter stands rightmost and the
+    // last leftmost.
+    const lastGlyphBaseWidth = lastGlyph.baseGlyphWidth + lastGlyph.#runTrail;
+    const baseGroupWidth = lastGlyph.#relativeToParentX + lastGlyphBaseWidth - (firstGlyph.#relativeToParentX - firstGlyph.#runLead);
 
     return baseGroupWidth;
   }

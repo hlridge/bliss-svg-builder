@@ -69,12 +69,13 @@ describe('ElementHandle taxonomy', () => {
       expect(glyph.char).toBe('α');
     });
 
-    it('returns empty string for a multi-char external-glyph fallback', () => {
+    it('returns empty string for each letter of a multi-char external-glyph fallback, whose letter is its char', () => {
       const b = new BlissSVGBuilder('Xαllo');
-      const glyph = b.glyph(0);
-      expect(glyph.isExternalGlyph).toBe(true);
-      expect(glyph.codeName).toBe('');
-      expect(glyph.char).toBe('');
+      const glyphs = [0, 1, 2, 3].map((index) => b.glyph(index));
+      expect(b.glyph(4)).toBeNull();
+      expect(glyphs.map((glyph) => glyph.isExternalGlyph)).toEqual([true, true, true, true]);
+      expect(glyphs.map((glyph) => glyph.codeName)).toEqual(['', '', '', '']);
+      expect(glyphs.map((glyph) => glyph.char)).toEqual(['α', 'l', 'l', 'o']);
     });
   });
 });

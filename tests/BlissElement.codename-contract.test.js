@@ -52,13 +52,13 @@ describe('BlissElement snapshot codeName contract', () => {
       expect(glyph.char).toBe('α');
     });
 
-    it('returns empty codeName and char on a multi-char text-fallback glyph (it is text, not a glyph)', () => {
+    it('reports no codeName on any letter of a multi-char text-fallback run (Xhαllo), each letter its own char', () => {
       const b = new BlissSVGBuilder('Xhαllo');
-      const glyph = b.elements.children[0].children.find(c => c.level === 2);
-      expect(glyph.isGlyph).toBe(true);
-      expect(glyph.isExternalGlyph).toBe(true);
-      expect(glyph.codeName).toBe('');
-      expect(glyph.char).toBe('');
+      const glyphs = b.elements.children[0].children.filter(c => c.level === 2);
+      expect(glyphs.map(g => g.isGlyph)).toEqual([true, true, true, true, true]);
+      expect(glyphs.map(g => g.isExternalGlyph)).toEqual([true, true, true, true, true]);
+      expect(glyphs.map(g => g.codeName)).toEqual(['', '', '', '', '']);
+      expect(glyphs.map(g => g.char)).toEqual(['h', 'α', 'l', 'l', 'o']);
     });
   });
 
@@ -149,9 +149,11 @@ describe('BlissElement snapshot codeName contract', () => {
       expect(json.groups[0].glyphs[0].parts[0]).toEqual({ text: 'α' });
     });
 
-    it('writes multi-char fallback Xhαllo as its text in toJSON parts[0], with no codeName', () => {
+    it('writes multi-char fallback Xhαllo as one glyph a letter in toJSON, each part its letter with no codeName', () => {
       const json = new BlissSVGBuilder('Xhαllo').toJSON();
-      expect(json.groups[0].glyphs[0].parts[0]).toEqual({ text: 'hαllo' });
+      expect(json.groups[0].glyphs.map(g => g.parts)).toEqual([
+        [{ text: 'h' }], [{ text: 'α' }], [{ text: 'l' }], [{ text: 'l' }], [{ text: 'o' }],
+      ]);
     });
 
     it('roundtrips a JSON object input back to the same letter and svgCode', () => {

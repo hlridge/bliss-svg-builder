@@ -129,9 +129,9 @@ describe('BlissSVGBuilder text letters', () => {
   });
 
   describe('when a text holds a letter with no built-in shape', () => {
-    it('keeps the whole text in one character', () => {
-      expect(glyphsOf(`!K${LAMBDA}!`)).toEqual([{ parts: [{ text: `K${LAMBDA}` }] }]);
-      expect(lettersOf(`!K${LAMBDA}!`)).toEqual(['']);
+    it('reads the text as one character for each letter, as any text', () => {
+      expect(glyphsOf(`!K${LAMBDA}!`)).toEqual([{ parts: [{ text: 'K' }] }, { parts: [{ text: LAMBDA }] }]);
+      expect(lettersOf(`!K${LAMBDA}!`)).toEqual(['K', LAMBDA]);
     });
 
     it('reports the letter of a text that is that one letter, whatever draws it', () => {
@@ -157,13 +157,14 @@ describe('BlissSVGBuilder text letters', () => {
       expect(boxed.x - builtIn.x - builtIn.width).toBeCloseTo(272 / 356, 6);
     });
 
-    it('leaves such a letter out of the text its built-in neighbours are reported as', () => {
-      // pins that a run of letter characters is the built-in ones: the line
-      // break is reported for the two letters before the one with no shape
+    it('reports such a letter with its built-in neighbours, as the one text the run is', () => {
+      // pins that a run of letter characters is every letter, whatever
+      // draws it: the line break and the letter with no shape are each
+      // reported for the three letters together
       const LINE_BREAK = String.fromCharCode(10);
       expect(warningsOf(`!a!/!${LINE_BREAK}!/!${LAMBDA}!`)).toEqual([
-        { code: 'UNSUPPORTED_LINE_BREAK', source: `!a${LINE_BREAK}!` },
-        { code: 'MISSING_LETTER_SHAPES', source: `!${LAMBDA}!` },
+        { code: 'UNSUPPORTED_LINE_BREAK', source: `!a${LINE_BREAK}${LAMBDA}!` },
+        { code: 'MISSING_LETTER_SHAPES', source: `!a${LINE_BREAK}${LAMBDA}!` },
       ]);
     });
   });

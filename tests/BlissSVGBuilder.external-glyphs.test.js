@@ -388,9 +388,9 @@ describe('BlissSVGBuilder external glyphs', () => {
   // trigger of the same user-visible symptom as the part-scope-option describe
   // above (external letters 1.2 units too far apart); GH #38 carries both.
   describe('when a multi-character text-fallback glyph is rebuilt from toJSON', () => {
-    it('writes the text into the glyph\'s part in the JSON, which says the glyph is external', () => {
-      const glyph = new BlissSVGBuilder('XM/Xhαllo').toJSON({ preserve: true }).groups[0].glyphs[1];
-      expect(glyph).toEqual({ parts: [{ text: 'hαllo' }] });
+    it('writes each letter into a glyph\'s part in the JSON, which says the glyph is external', () => {
+      const glyphs = new BlissSVGBuilder('XM/Xhαllo').toJSON({ preserve: true }).groups[0].glyphs;
+      expect(glyphs.slice(1)).toEqual(['h', 'α', 'l', 'l', 'o'].map((text) => ({ parts: [{ text }] })));
     });
 
     it('reports the rebuilt glyph as an external glyph', () => {
@@ -421,9 +421,10 @@ describe('BlissSVGBuilder external glyphs', () => {
           { codeName: 'Xhαllo', parts: [{ codeName: 'Xhαllo' }] },
         ] }],
       });
-      // the run holds a letter with no shape, which is reported and nothing else is
+      // the run holds a letter with no shape, which is reported and nothing
+      // else is; the M before it is a letter of the same run
       expect(authored.warnings.map((warning) => [warning.code, warning.source]))
-        .toEqual([['MISSING_LETTER_SHAPES', '!hαllo!']]);
+        .toEqual([['MISSING_LETTER_SHAPES', '!Mhαllo!']]);
       expect(authored.groups[0].children[1].isExternalGlyph).toBe(true);
       expect(glyphGap(authored)).toBeCloseTo(LETTER_GAP, 6);
     });

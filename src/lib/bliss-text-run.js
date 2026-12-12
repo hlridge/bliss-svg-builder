@@ -291,6 +291,26 @@ const withLettersWhenAsked = (layout, lettersOfRun) => {
   });
 };
 
+// What draws each run that was laid out here, kept beside the layout: the
+// fields of a layout say where things stand, and a caller that draws a
+// stretch of a run needs to know what the run was drawn by.
+const layoutSources = new WeakMap();
+const drawnBy = (layout, source) => {
+  layoutSources.set(layout, source);
+  return layout;
+};
+
+/**
+ * What draws a run that layoutTextRun laid out: `'shapes'` (every letter has
+ * a built-in shape), `'drawer'` (the app's text drawer, the whole run),
+ * `'device'` (the device's own font, the whole run) or `'letters'` (letter
+ * by letter: its built-in shape, else the drawer's, else a box).
+ *
+ * @param {object} layout - What layoutTextRun returned.
+ * @returns {'shapes' | 'drawer' | 'device' | 'letters'}
+ */
+export const textRunSourceOf = (layout) => layoutSources.get(layout);
+
 // The box of a run of built-in letters is the font's width of the run less
 // one cut at each end: from where its first letter's box starts to where its
 // last one's ends. A run with anything else in it stands by its ink.
@@ -371,6 +391,10 @@ const deviceLayout = (run, size, measured, descends, letters, measurer) => {
  * @param {number} [letterSpace] - The letter spacing: how much wider than the
  *   font's own spacing the letters stand, in grid units at the built-in size
  *   (negative: narrower). See letterGap.
+ * @param {'drawer' | 'device' | 'letters' | null} [source] - For a stretch of
+ *   a longer run: what draws that run (see textRunSourceOf), so the stretch
+ *   is drawn by the same, whatever its own letters are. A stretch the source
+ *   cannot draw alone goes on down the order. Null for a run of its own.
  * @returns {{
  *   pieces: Array<{kind: 'path', d: string, x: number}
  *     | {kind: 'box', x: number, width: number, height: number}
@@ -398,7 +422,7 @@ const deviceLayout = (run, size, measured, descends, letters, measurer) => {
  *   no built-in shape counts as descending), so the answer is the same
  *   whatever draws the run. `missing`: the letters drawn as boxes, each once.
  */
-export function layoutTextRun(text, size, env = {}, letterSpace = 0) {
+export function layoutTextRun(text, size, env = {}, letterSpace = 0, source = null) {
   const scale = size / TEXT_EM_SIZE;
   const run = String(text).replace(DRAWN_AS_SPACE, ' ');
   const letters = lettersOf(run);
@@ -413,16 +437,19 @@ export function layoutTextRun(text, size, env = {}, letterSpace = 0) {
     return answers.get(asked);
   };
 
-  if (shapes.includes(null)) {
-    const drawn = drawerFor(run);
+  // A run with a letter that has no built-in shape is drawn whole where
+  // something can, and so is a stretch of a run that is.
+  const wholeFirst = source === null ? shapes.includes(null) : source !== 'letters' && letters.length > 0;
+  if (wholeFirst) {
+    const drawn = source === 'device' ? null : drawerFor(run);
     if (drawn !== null) {
       const item = { ...drawnItem(drawn), x: 0 };
       const lengthOf = (part) => drawerFor(part)?.advance ?? null;
-      return withLettersWhenAsked(layoutOf([item], [], descends, []),
-        () => lettersInWhole(letters, drawn.advance, lengthOf, textDirection(run), scale));
+      return drawnBy(withLettersWhenAsked(layoutOf([item], [], descends, []),
+        () => lettersInWhole(letters, drawn.advance, lengthOf, textDirection(run), scale)), 'drawer');
     }
     const measured = env.measurer?.(run, size) ?? null;
-    if (measured !== null) return deviceLayout(run, size, measured, descends, letters, env.measurer);
+    if (measured !== null) return drawnBy(deviceLayout(run, size, measured, descends, letters, env.measurer), 'device');
   }
 
   const missing = new Set();
@@ -434,7 +461,7 @@ export function layoutTextRun(text, size, env = {}, letterSpace = 0) {
     return boxItem(scale);
   });
   place(items, scale, letterSpace);
-  return layoutOf(items, letters, descends, [...missing]);
+  return drawnBy(layoutOf(items, letters, descends, [...missing]), shapes.includes(null) ? 'letters' : 'shapes');
 }
 
 // What a drawer answered, where it is a drawing the layout can use: a path

@@ -630,22 +630,41 @@ function letterGlyphOf(aObj) {
  *   layoutTextRun.
  * @param {number} [letterSpace] - The letter spacing of the document; see
  *   layoutTextRun.
+ * @param {object | null} [plan] - For the letter of a letter character that
+ *   stands in a run not drawn by the built-in shapes: what it takes from the
+ *   run (the element file's letterPlansOf). Null for a text that is a run of
+ *   its own.
  * @return {object} What a part needs to be drawn: getPath, width, y, height.
  */
-export function createTextShape(text, env, letterSpace) {
-  // One built-in letter is drawn by the writer of a letter, so a letter
-  // character is the same picture however it was written.
+export function createTextShape(text, env, letterSpace, plan = null) {
   const letterShape = builtInLetterShapeOf(text);
-  if (letterShape !== null) return letterGlyphOf(letterShape);
+  if (plan === null || plan.source === 'letters') {
+    // One built-in letter is drawn by the writer of a letter, so a letter
+    // character is the same picture however it was written.
+    if (letterShape !== null) return letterGlyphOf(letterShape);
+    const layout = layoutTextRun(text, TEXT_EM_SIZE, env, letterSpace, plan?.source ?? null);
+    return drawnTextShape(layout, layout.box.left, layout.box.right - layout.box.left, layout.descends);
+  }
+  // A letter of a run a font draws stands by its box in the run. The first
+  // letter of a piece draws the piece, from where its own box starts in the
+  // piece laid out alone; a letter drawn by one before it writes nothing.
+  // Whether it reaches under the baseline is its own, by the built-in data.
+  const descends = letterShape === null || descendsBelowTextBaseline(letterShape.height);
+  return drawnTextShape(plan.drawing, plan.drawing?.letters[0]?.x ?? 0, plan.place.width, descends);
+}
 
-  const layout = layoutTextRun(text, TEXT_EM_SIZE, env, letterSpace);
-  const bottom = layout.descends
+// The shape of a text part from a layout of the run routine: `layout` is
+// what it draws (null: nothing), `start` how far into the layout the
+// shape's own x lies, `width` the room it takes.
+function drawnTextShape(layout, start, width, descends) {
+  const bottom = descends
     ? Math.round((TEXT_BASELINE + TEXT_DESCENT_SHARE * TEXT_EM_SIZE) * 100) / 100
     : TEXT_BASELINE;
 
   return {
     getPath: (x, y, options = {}) => {
-      const left = x - layout.box.left;
+      if (layout === null) return '';
+      const left = x - start;
       const baseline = y + TEXT_BASELINE;
       const { letters: letterPath, boxes: boxPath } = textRunPaths(layout, left, baseline);
       const fill = options.color || "#000000";
@@ -660,7 +679,7 @@ export function createTextShape(text, env, letterSpace) {
       // follows.
       return `"/>${filled}${deviceText}<path d="${boxPath}`;
     },
-    width: layout.box.right - layout.box.left,
+    width,
     y: TEXT_BOX_TOP,
     height: bottom - TEXT_BOX_TOP,
   };

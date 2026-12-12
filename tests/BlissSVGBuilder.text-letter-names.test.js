@@ -13,8 +13,8 @@ import { BlissSVGBuilder } from '../src/index.js';
  *   the one the name gives.
  * - A preserve save writing the name of one letter where it stood: alone,
  *   moved, in a word, under a bracket and a `;;` list, through a chain of
- *   names and a link that places the letter, and for a run a font draws.
- *   The default save writes the text.
+ *   names and a link that places the letter. The default save writes the
+ *   text.
  * - A name whose own code string places its letter (`!a!:2,0`): kept by a
  *   preserve save alone, through a further name and as a later part, where
  *   the part handle reports the letter's place and no name.
@@ -22,9 +22,10 @@ import { BlissSVGBuilder } from '../src/index.js';
  *   the name written, not the glyph's, in the string and in the object,
  *   through a chain, in a word and for a letter a font draws; an object
  *   whose letter is no longer the name's is spelled out.
- * - A name for a run a font draws: one character where it leads one, moved
- *   with the position its name gives it, and a word in a later part, in a
- *   string and in a composition object.
+ * - A name for a run a font draws: a word of its letters, as a name for
+ *   built-in letters is. It takes no place inside its definition, is a word
+ *   wherever a part stands, in a string and in a composition object, and is
+ *   written as its text by a preserve save.
  * - The name's own options (a bracket leading its code string, its
  *   `defaultOptions`) styling the letter and nothing beside it: an indicator
  *   added to the word and a bracket written on the name keep their own.
@@ -46,7 +47,6 @@ const DEFINITIONS = {
   TLNDEFAULTRED: { codeString: '!a!', defaultOptions: { color: 'red' } },
   TLNFONTRED: { codeString: '[color=red]!λ!' },
   TLNFONTRUN: { codeString: '!λμ!' },
-  TLNFONTPLACED: { codeString: '!λμ!:2,0' },
   TLNWORDRED: { codeString: '!ab!', defaultOptions: { color: 'red' } },
   TLNUNDER: { codeString: 'H;!a!' },
   TLNOVER: { codeString: '!a!;C8' },
@@ -103,19 +103,28 @@ describe('BlissSVGBuilder text letter names', () => {
     const objectOf = (...parts) => ({ groups: [{ glyphs: [{ parts }] }] });
     const reportsOf = (builder) => builder.warnings.map((warning) => [warning.code, warning.source]);
 
-    it('moves a run its name places, adding the position written on the name', () => {
-      const moved = build('TLNFONTPLACED:2,0');
+    // note: such a run is a word of its letters, and a word's definition
+    // holds no place of its own; it was one character, which a name could place
+    it('refuses a name that places the run, as a name that places any word of letters', () => {
+      const errorsOf = (codeString) => BlissSVGBuilder.define({ TLNFONTPLACED: { codeString } }).errors;
 
-      expect(reportsOf(moved)).toEqual([['MISSING_LETTER_SHAPES', '!λμ!']]);
-      expect(moved.toString()).toBe('!λμ!:4,0');
-      expect(moved.svgCode).toBe(svgOf('!λμ!:4,0'));
+      expect(errorsOf('!λμ!:2,0')).toEqual(errorsOf('!ab!:2,0').map((error) => error.replace('!ab!', '!λμ!')));
+      expect(errorsOf('!λμ!:2,0')).toHaveLength(1);
+      expect(errorsOf('!λμ!:2,0')[0]).toContain('word definitions ("!λμ!" is one character for each of its letters) cannot have internal coordinates');
+      expect(build('TLNFONTPLACED').warnings.map((warning) => warning.code)).toEqual(['UNKNOWN_CODE']);
     });
 
-    it('draws a part of a composition object named for the run where it leads its character', () => {
+    it('refuses a part of a composition object named for the run where it leads its character too: the name is a word', () => {
       const led = build(objectOf({ codeName: 'TLNFONTRUN' }));
 
-      expect(reportsOf(led)).toEqual([['MISSING_LETTER_SHAPES', '!λμ!']]);
-      expect(led.svgCode).toBe(svgOf('TLNFONTRUN'));
+      expect(reportsOf(led)).toEqual([['WORD_AS_PART', 'TLNFONTRUN']]);
+      expect(led.svgCode).not.toContain('<path');
+    });
+
+    it('writes the text of the run in a preserve save, as for any name of a word, and draws it as the text', () => {
+      expect(preserved('TLNFONTRUN')).toBe('!λμ!');
+      expect(build('TLNFONTRUN').toString()).toBe('!λμ!');
+      expect(svgOf('TLNFONTRUN')).toBe(svgOf('!λμ!'));
     });
 
     it('refuses a later part of a composition object named for the run, as the string does: several letters are a word there', () => {
@@ -139,12 +148,10 @@ describe('BlissSVGBuilder text letter names', () => {
       ['TLNRED', '[color=red]>!a!'],
       ['TLNDEFAULTRED', '[color=red]>!a!'],
       ['TLNFONTRED', '[color=red]>!λ!'],
-      ['TLNFONTRUN', '!λμ!'],
       ['TLNPLACED', '!a!:2,0'],
       ['TLNPLACEDBLUE', '[color=blue]>!a!:2,0'],
       ['TLNPLACEDMOVED', '!a!:3,0'],
       ['TLNPLACEDMOVED:1,1', '!a!:4,1'],
-      ['TLNFONTPLACED', '!λμ!:2,0'],
       ['B313;TLNPLACEDBLUE', 'B313;[color=blue]>!a!:2,0'],
       ['TLNPLACED/!b!', '!a!:2,0/!b!'],
     ])('writes %s as written, where the default save writes %s', (written, text) => {
@@ -156,7 +163,7 @@ describe('BlissSVGBuilder text letter names', () => {
 
     it.each([
       'TLNLETTER', 'TLNLETTER:2,0', 'TLNLETTER/!b!', 'TLNCHAIN', 'TLNMOVED', 'TLNMOVED:2,0', 'TLNRED', 'TLNFONTRUN',
-      'TLNFONTPLACED', 'TLNFONTPLACED:2,0', 'TLNPLACED', 'TLNPLACEDBLUE', 'TLNPLACEDMOVED:1,1', 'B313;TLNPLACEDBLUE',
+      'TLNPLACED', 'TLNPLACEDBLUE', 'TLNPLACEDMOVED:1,1', 'B313;TLNPLACEDBLUE',
     ])('reloads the preserve object of %s to the same drawing', (written) => {
       const builder = build(written);
 

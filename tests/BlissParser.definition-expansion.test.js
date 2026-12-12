@@ -732,14 +732,14 @@ describe('BlissParser definition expansion', () => {
   });
 
   describe('when an Xword holds a letter with no built-in shape', () => {
-    it('reads the run as one text glyph, marked as an external glyph', () => {
+    it('reads the run as one glyph a letter, each marked as an external glyph', () => {
       const alpha = String.fromCharCode(0x03B1);
       const r = BlissParser.parse(`Xh${alpha}llo`);
-      const glyph = r.groups[0].glyphs[0];
+      const { glyphs } = r.groups[0];
 
-      expect(r.groups[0].glyphs).toHaveLength(1);
-      expect(glyph.parts[0].text).toBe(`h${alpha}llo`);
-      expect(glyph.isExternalGlyph).toBe(true);
+      expect(glyphs.map((glyph) => glyph.parts[0].text)).toEqual(['h', alpha, 'l', 'l', 'o']);
+      expect(glyphs.map((glyph) => glyph.parts.length)).toEqual([1, 1, 1, 1, 1]);
+      expect(glyphs.map((glyph) => glyph.isExternalGlyph)).toEqual([true, true, true, true, true]);
     });
   });
 });

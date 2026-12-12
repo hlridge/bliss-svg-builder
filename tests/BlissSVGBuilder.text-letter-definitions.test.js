@@ -10,7 +10,7 @@ import { BlissSVGBuilder } from '../src/index.js';
  * - A bare name for a text of several letters is read as any name of a word
  *   is: a head marker, a character bracket, a `;` part and a part slot are
  *   reported on the name, and a position goes on its first character.
- *   A name for a run a font draws is one character, moved as the run is.
+ *   A name for a run a font draws is its letters in the same way.
  * - A bare name for one letter is that letter: alone, with a position, as a
  *   part, through a chain of names, and where the letter is a `/`.
  * - A typed glyph of one letter reports the letter under its own name, stands
@@ -107,22 +107,24 @@ describe('BlissSVGBuilder text letter definitions', () => {
       ]);
     });
 
-    it('stays one character under a bare name while a font draws the run', () => {
-      // pins the split between a bare name and a typed glyph in define()'s word check
-      expect(charactersOf('TLDFONTRUN')).toHaveLength(1);
+    it('is the letters of a run a font draws too, one character each under a bare name', () => {
+      // pins the split between a bare name and a typed glyph in define()'s
+      // word check: the bare name is taken, and stands for the word
+      expect(charactersOf('TLDFONTRUN').map((character) => [character.char, character.isText])).toEqual([['λ', true], ['μ', true]]);
+      expect(svgOf('TLDFONTRUN')).toBe(svgOf('!λμ!'));
     });
 
     // regression: a position on the name refused the run as a word in a part,
     // once the code string a name stands for was judged a second time and its
     // text no longer found (2026-12-08)
-    it('moves a run a font draws as the run written with the position is moved', () => {
+    it('puts a position on the first letter of a named run a font draws, which moves the run along the line', () => {
       expect(reportsOf('TLDFONTRUN:2,0')).toEqual([['MISSING_LETTER_SHAPES', '!λμ!']]);
       expect(svgOf('TLDFONTRUN:2,0')).toBe(svgOf('!λμ!:2,0'));
-      expect(build('TLDFONTRUN:2,0').toString()).toBe('!λμ!:2,0');
+      expect(build('TLDFONTRUN:2,0').toString()).toBe('!λ!:2,0/!μ!');
     });
 
-    it('refuses a name for a run a font draws where it stands in a part: several letters are a word there', () => {
-      expect(reportsOf('H;TLDFONTRUN')).toEqual([['WORD_AS_PART', '!λμ!']]);
+    it('refuses a name for a run a font draws in a part, by the name, as a name for built-in letters', () => {
+      expect(reportsOf('H;TLDFONTRUN')).toEqual([['WORD_AS_PART', 'TLDFONTRUN']]);
       expect(svgOf('H;TLDFONTRUN')).not.toContain('<path');
     });
   });

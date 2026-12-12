@@ -109,18 +109,20 @@ describe('BlissSVGBuilder x-run characters', () => {
   // scenario: a hyphenated run is a word of its letters, the hyphen one of
   // them. It reads as that word wherever a word can stand; where only one
   // character can (a `;` part slot, under a `;` part) it is refused as any
-  // word is and kept as written. Xhαllo (Greek has no outlines) is still one
-  // character, so it takes a `;` part; as a later part it is refused too, a
-  // text of several letters whatever draws it.
+  // word is and kept as written. Xhαllo (Greek has no outlines) is the word
+  // of its five letters in the same way, whatever draws them: it reads as
+  // that word, reporting the letter nothing draws, and is refused in both
+  // part places, where nothing of it is drawn.
   describe('when a hyphenated run is written where it used to be one glyph', () => {
     const TEN_LETTERS = Array(10).fill(1);
+    const FIVE_LETTERS = Array(5).fill(1);
     it.each([
-      ['before a ;; indicator list', (run) => `${run};;B81`, [], [TEN_LETTERS], ['MISSING_LETTER_SHAPES'], [[1]]],
-      ['after a Bliss character, before a ;; list', (run) => `B291/${run};;B81`, [], [[1, ...TEN_LETTERS]], ['MISSING_LETTER_SHAPES'], [[1, 1]]],
+      ['before a ;; indicator list', (run) => `${run};;B81`, [], [TEN_LETTERS], ['MISSING_LETTER_SHAPES'], [FIVE_LETTERS]],
+      ['after a Bliss character, before a ;; list', (run) => `B291/${run};;B81`, [], [[1, ...TEN_LETTERS]], ['MISSING_LETTER_SHAPES'], [[1, ...FIVE_LETTERS]]],
       ['in a ; part slot', (run) => `B291;${run}`, ['WORD_AS_PART'], [[2]], ['WORD_AS_PART'], [[2]]],
-      ['under a ; part', (run) => `${run};C8`, ['WORD_AS_PART'], [[2]], ['MISSING_LETTER_SHAPES'], [[2]]],
-      ['behind an option bracket', (run) => `[color=red]${run}`, [], [TEN_LETTERS], ['MISSING_LETTER_SHAPES'], [[1]]],
-      ['with a head marker', (run) => `B291/${run}^`, [], [[1, ...TEN_LETTERS]], ['MISSING_LETTER_SHAPES'], [[1, 1]]],
+      ['under a ; part', (run) => `${run};C8`, ['WORD_AS_PART'], [[2]], ['WORD_AS_PART'], [[2]]],
+      ['behind an option bracket', (run) => `[color=red]${run}`, [], [TEN_LETTERS], ['MISSING_LETTER_SHAPES'], [FIVE_LETTERS]],
+      ['with a head marker', (run) => `B291/${run}^`, [], [[1, ...TEN_LETTERS]], ['MISSING_LETTER_SHAPES'], [[1, ...FIVE_LETTERS]]],
     ])('reads it %s as the word of ten letters it is, beside what Xhαllo is there', (_, at, hyphenCodes, hyphenTree, greekCodes, greekTree) => {
       const hyphen = render(at('XAnna-Karin'));
       const greek = render(at('Xhαllo'));
@@ -194,11 +196,11 @@ describe('BlissSVGBuilder x-run characters', () => {
       ['XḀ', 'U+1E00, the first letter of Latin Extended Additional'],
       ['Xỿ', 'U+1EFF, the last letter of Latin Extended Additional'],
       ['XViệt', 'Vietnamese, outlined letters and one from Latin Extended Additional'],
-    ])('draws %s as one text glyph, a box for the letter with no shape yet (%s)', (input) => {
+    ])('draws %s as one glyph a letter, a box for the letter with no shape yet (%s)', (input) => {
       const run = render(input);
       // nothing but the missing shape is reported: the letter is read
       expect(run.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', `!${input.slice(1)}!`]]);
-      expect(run.toJSON().groups[0].glyphs).toHaveLength(1);
+      expect(run.toJSON().groups[0].glyphs).toHaveLength(input === 'XViệt' ? 4 : 1);
       expect(drawnOf(run)).toEqual(drawnOf(render(`!${input.slice(1)}!`)));
       expect(run.svgCode.match(/h2v4h-2z/g)).toHaveLength(1);
       expect(render(run.toString()).svgCode).toBe(run.svgCode);

@@ -147,16 +147,18 @@ describe('BlissSVGBuilder text letter saves', () => {
       expect(readBack(build(input).toString())).toEqual(shownBy(input));
     });
 
-    it('keeps a letter with no built-in shape apart, which a text would take into one character', () => {
+    it('joins a letter with no built-in shape to its neighbours: the text reads back as the same letters', () => {
       const input = `!ab!/!${LAMBDA}!/!cd!`;
-      expect(build(input).toString()).toBe(input);
+      expect(build(input).toString()).toBe(`!ab${LAMBDA}cd!`);
       expect(build(input).toJSON().groups[0].glyphs).toHaveLength(5);
+      expect(readBack(build(input).toString())).toEqual(shownBy(input));
     });
 
-    it('leaves a text with a letter that has no built-in shape as the one character it is', () => {
+    it('joins a text with a letter that has no built-in shape to the letters after it, one character a letter', () => {
       const input = `!K${LAMBDA}!/!ab!`;
-      expect(build(input).toString()).toBe(input);
-      expect(build(input).toJSON().groups[0].glyphs).toHaveLength(3);
+      expect(build(input).toString()).toBe(`!K${LAMBDA}ab!`);
+      expect(build(input).toJSON().groups[0].glyphs).toHaveLength(4);
+      expect(readBack(build(input).toString())).toEqual(shownBy(input));
     });
   });
 
@@ -285,9 +287,9 @@ describe('BlissSVGBuilder text letter saves', () => {
       expect(builder.toJSON().groups[0].glyphs).toHaveLength(1);
     });
 
-    it('leaves a text with a letter that has no built-in shape as one character', () => {
+    it('reads a text with a letter that has no built-in shape as its letters too', () => {
       const builder = build(wordOf({ parts: [{ text: `K${LAMBDA}` }] }));
-      expect(builder.toJSON().groups[0].glyphs).toEqual([{ parts: [{ text: `K${LAMBDA}` }] }]);
+      expect(builder.toJSON().groups[0].glyphs).toEqual([{ parts: [{ text: 'K' }] }, { parts: [{ text: LAMBDA }] }]);
       expect(builder.toJSON()).toEqual(build(`!K${LAMBDA}!`).toJSON());
     });
 

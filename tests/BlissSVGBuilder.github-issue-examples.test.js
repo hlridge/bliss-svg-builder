@@ -257,9 +257,9 @@ describe('BlissSVGBuilder github issue examples', () => {
         const spelled = `!${input.slice(1)}!`;
         // a letter with no shape yet is a box, and reported; the hyphen has one
         expect(sources(result)).toEqual(input === 'Xanne-marie' ? [] : [['MISSING_LETTER_SHAPES', spelled]]);
-        // one character for the run while a letter of it has no shape, one
-        // for each letter where every letter has one
-        expect(result.toJSON().groups[0].glyphs).toHaveLength(input === 'Xanne-marie' ? 10 : 1);
+        // one character for each letter, whether or not every letter has a
+        // shape (the first three inputs are one letter)
+        expect(result.toJSON().groups[0].glyphs).toHaveLength({ Xpiǎ: 3, 'Xanne-marie': 10 }[input] ?? 1);
         // drawn element by element as a text of the same letters is
         expect(drawnOf(result)).toEqual(drawnOf(render(spelled)));
       },

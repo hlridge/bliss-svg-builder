@@ -89,15 +89,30 @@ describe('BlissSVGBuilder text drawer fontkit', () => {
       const drawer = vi.fn(drawText);
       const builder = builtWith(drawer, '!Γεια!');
       expect(font.layout('Γεια').glyphs).toHaveLength(4);
-      expect(drawer.mock.calls).toEqual([['Γεια', TEXT_EM_SIZE]]);
+      // asked for the run first, then for what places each letter in it: the
+      // text through the letter and the letter alone, each once
+      expect(drawer.mock.calls).toEqual(['Γεια', 'Γ', 'Γε', 'Γει', 'ε', 'ι', 'α'].map((text) => [text, TEXT_EM_SIZE]));
+      expect(builder.elements.children[0].children.map((character) => character.char)).toEqual(['Γ', 'ε', 'ι', 'α']);
+      expect(builder.svgCode.match(/<path stroke="none"/g)).toHaveLength(1);
       expect(builder.warnings).toEqual([]);
       expect(builder.svgCode).not.toContain('h2v4h-2z');
     });
 
-    it('gives the inline text the room of the ink the recipe drew', () => {
+    it('gives the inline text the room of the advance the recipe answered, less the cut at each end', () => {
       const builder = builtWith(drawText, '!Γεια!');
-      const [text] = builder.elements.children[0].children;
-      expect(text.width).toBeCloseTo(sidesOf(drawText('Γεια', TEXT_EM_SIZE).path).width, 10);
+      const characters = builder.elements.children[0].children;
+      const last = characters[3];
+      expect(characters[0].x).toBe(0);
+      expect(last.x + last.width).toBeCloseTo(drawText('Γεια', TEXT_EM_SIZE).advance - 2 * (136 / 356), 10);
+    });
+
+    it('stands each letter where the font draws it in the run, in the order written', () => {
+      const starts = builtWith(drawText, '!Γεια!').elements.children[0].children.map((character) => character.x);
+      const throughLess = (count, letter) => drawText('Γεια'.slice(0, count), TEXT_EM_SIZE).advance - drawText(letter, TEXT_EM_SIZE).advance;
+      expect(starts[1]).toBeCloseTo(throughLess(2, 'ε'), 10);
+      expect(starts[2]).toBeCloseTo(throughLess(3, 'ι'), 10);
+      expect(starts[3]).toBeCloseTo(throughLess(4, 'α'), 10);
+      expect([...starts].sort((a, b) => a - b)).toEqual(starts);
     });
 
     it('lays the letters of a run side by side', () => {
@@ -122,7 +137,16 @@ describe('BlissSVGBuilder text drawer fontkit', () => {
     it('draws a text that mixes letters with and without built-in shapes whole', () => {
       const drawer = vi.fn(drawText);
       const builder = builtWith(drawer, '!Karl Γεια!');
-      expect(drawer.mock.calls).toEqual([['Karl Γεια', TEXT_EM_SIZE]]);
+      // the run first, then the parts of it that place its nine letters, each once
+      const asked = drawer.mock.calls.map(([text]) => text);
+      expect(drawer.mock.calls[0]).toEqual(['Karl Γεια', TEXT_EM_SIZE]);
+      expect(new Set(asked).size).toBe(asked.length);
+      expect(asked).toHaveLength(17);
+      expect(asked.every((text) => 'Karl Γεια'.startsWith(text) || [...'Karl Γεια'].includes(text))).toBe(true);
+      expect(drawer.mock.calls.every(([, size]) => size === TEXT_EM_SIZE)).toBe(true);
+      // K, a, r and l are drawn by the recipe with the rest: one path, no built-in outline beside it
+      expect(builder.svgCode.match(/<path stroke="none"/g)).toHaveLength(1);
+      expect(builder.elements.children[0].children).toHaveLength(9);
       expect(builder.warnings).toEqual([]);
     });
 

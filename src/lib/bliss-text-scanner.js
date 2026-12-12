@@ -5,7 +5,7 @@
  */
 
 import { OPTION_BRACKET_CONTENT } from "./bliss-constants.js";
-import { builtInLettersOf } from "./bliss-text-run.js";
+import { lettersOf } from "./bliss-text-run.js";
 
 // One option bracket starting exactly where the scan stands, read by the
 // grammar every other reader of a bracket uses, so they agree on where it ends.
@@ -208,10 +208,9 @@ export const aroundRegions = (codeString, ofRegion, ofCode) => {
 // so it names no code.
 export const TEXT_STAND_IN = String.fromCharCode(0xFDD0);
 
-// How many characters an inline text is: one for each letter where every
-// letter has a built-in shape, else one for the whole text, which a font
-// draws as one run.
-export const characterCountOfText = (text) => builtInLettersOf(text)?.length ?? 1;
+// How many characters an inline text is: one for each letter, whatever draws
+// them. A text of no letter is still written where one character stands.
+export const characterCountOfText = (text) => Math.max(1, lettersOf(text).length);
 
 // A definition's code string with the content that is not code taken out, as
 // `define()` and the readers that only judge a code string read it (a word or

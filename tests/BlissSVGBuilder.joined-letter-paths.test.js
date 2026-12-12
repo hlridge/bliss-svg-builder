@@ -156,17 +156,33 @@ describe('BlissSVGBuilder joined letter paths', () => {
   });
 
   describe('when another source draws a run', () => {
-    it('joins a run the app\'s text drawer draws with the letters beside it', () => {
+    it('writes a run the app\'s text drawer draws as the one path it drew, the built-in letters of the run in it', () => {
       BlissSVGBuilder.setTextDrawer(() => ({ path: 'M1,-2h3v2h-3z', advance: 5 }));
       const paths = pathsOf(svgOf('!ab!/!Γε!/!cd!'));
       expect(paths.map((path) => path.attributes)).toEqual([FILLED_BLACK]);
-      expect(paths[0].data).toContain('h3v2h-3z');
+      expect(paths[0].data).toMatch(/^M[\d.]+,14h3v2h-3z$/);
+    });
+
+    it('joins a run the app\'s text drawer draws with the words of built-in letters beside it', () => {
+      BlissSVGBuilder.setTextDrawer(() => ({ path: 'M1,-2h3v2h-3z', advance: 5 }));
+      const paths = pathsOf(svgOf('!ab!//!Γε!//!cd!'));
+      expect(paths.map((path) => path.attributes)).toEqual([FILLED_BLACK]);
+      expect(paths[0].data.match(/h3v2h-3z/g)).toHaveLength(1);
+      expect(paths[0].data).toContain(dataOf('!ab!')[0]);
+    });
+
+    it('writes a run the device\'s font draws as one text element, the built-in letters of the run in it', () => {
+      device.measurer = (run, size) => (size === TEXT_EM_SIZE ? measureEveryText(run) : null);
+      const svg = svgOf('!ab!/!Γε!/!cd!');
+      expect(attributesOf('!ab!/!Γε!/!cd!')).toEqual([]);
+      expect(svg.match(/<text [^>]*>[^<]*<\/text>/g)).toHaveLength(1);
+      expect(svg).toMatch(/<text [^>]*>abΓεcd<\/text>/);
     });
 
     it('never joins letters across a text element of the device\'s font', () => {
       device.measurer = (run, size) => (size === TEXT_EM_SIZE ? measureEveryText(run) : null);
-      const svg = svgOf('!ab!/!Γε!/!cd!');
-      expect(attributesOf('!ab!/!Γε!/!cd!')).toEqual([FILLED_BLACK, FILLED_BLACK]);
+      const svg = svgOf('!ab!//!Γε!//!cd!');
+      expect(attributesOf('!ab!//!Γε!//!cd!')).toEqual([FILLED_BLACK, FILLED_BLACK]);
       expect(svg).toMatch(/<path [^>]*\/><text [^>]*>Γε<\/text><path [^>]*\/>/);
     });
   });

@@ -13,14 +13,16 @@ import { layoutTextRun } from '../src/lib/bliss-text-run.js';
  * - Anything else throws a `TypeError` that names what the call takes, and
  *   leaves the function given before in place.
  * - The function is asked for the text the built-in letters cannot draw, in
- *   an inline text and in a caption, once for a text in a build, and for
- *   nothing else.
- * - Its drawing stands in the picture as the text's own: placed by its ink,
- *   filled in the text's colour, with no warning.
+ *   an inline text and in a caption, and for nothing else. For an inline text
+ *   it is asked for the parts of the run too that place each letter (the text
+ *   through the letter and the letter alone); each text once in a build.
+ * - Its drawing stands in the picture as the text's own, filled in the
+ *   text's colour, with no warning: an inline text by its advance less the
+ *   cut at each end, one character a letter; a caption by its ink.
  * - A function that answers null, throws or answers something that is no
  *   drawing leaves the boxes and the warning, and never an exception.
- * - A run it cannot draw whole is asked for letter by letter, and its letters
- *   stand ink to ink with the built-in ones.
+ * - A run it cannot draw whole is asked for letter by letter, and a letter it
+ *   draws stands by its ink among the boxes of the built-in ones.
  * - `null` takes the function away again.
  *
  * Does NOT cover:
@@ -47,9 +49,17 @@ const builtWith = (drawer, input) => {
   return new BlissSVGBuilder(input);
 };
 const charactersOf = (builder) => builder.elements.children[0].children;
-// The ink of a run of built-in letters: what a letter of it takes in a run
-// that stands ink to ink.
-const inkWidthOf = (text) => layoutTextRun(text, TEXT_EM_SIZE).inkRight - layoutTextRun(text, TEXT_EM_SIZE).inkLeft;
+const endOf = (character) => character.x + character.width;
+// What every letter's box is cut by at each end. A run that is drawn whole
+// is written from one cut before where its first box starts, so the square's
+// ink, 1 into the run, starts at 0.618 (to the four decimals of a path).
+const CUT = 136 / 356;
+const LETTER_GAP = 272 / 356;
+// What the function is asked for an inline text of these four letters: the
+// run, then for the place of each letter the text through it and the letter
+// alone (the first letter is the text through itself).
+const ASKED_FOR_RUN = ['Γεια', 'Γ', 'Γε', 'Γει', 'ε', 'ι', 'α'];
+const textsAsked = (drawer) => drawer.mock.calls.map(([text]) => text);
 const missingLetterWarnings = (builder) =>
   builder.warnings.filter((warning) => warning.code === WARNING_CODES.MISSING_LETTER_SHAPES);
 
@@ -124,9 +134,10 @@ describe('BlissSVGBuilder text drawer', () => {
       BlissSVGBuilder.setTextDrawer(drawer);
       for (const input of TEXT_INPUTS) new BlissSVGBuilder(input).svgCode;
       BlissSVGBuilder.setTextDrawer(null);
-      // the inline text at the size of the built-in letters, the caption at
-      // the size a caption has where none is written
-      expect(drawer.mock.calls).toEqual([['Γεια', TEXT_EM_SIZE], ['Γεια', 3.4]]);
+      // the inline text and what places its letters at the size of the
+      // built-in letters, the caption at the size a caption has where none is
+      // written: a caption has no letters to place
+      expect(drawer.mock.calls).toEqual([...ASKED_FOR_RUN.map((text) => [text, TEXT_EM_SIZE]), ['Γεια', 3.4]]);
     });
 
     it('does not ask for a text the built-in letters draw', () => {
@@ -142,14 +153,14 @@ describe('BlissSVGBuilder text drawer', () => {
       builder.svgCode;
       builder.svgCode;
       builder.elements;
-      expect(drawer).toHaveBeenCalledTimes(1);
+      expect(textsAsked(drawer)).toEqual(ASKED_FOR_RUN);
     });
 
     it('asks again in the next build', () => {
       const drawer = vi.fn(drawSquare);
       builtWith(drawer, '!Γεια!');
       builtWith(drawer, '!Γεια!');
-      expect(drawer).toHaveBeenCalledTimes(2);
+      expect(textsAsked(drawer)).toEqual([...ASKED_FOR_RUN, ...ASKED_FOR_RUN]);
     });
 
     it('asks the function it has when a picture is changed, not the one it was built with', () => {
@@ -158,8 +169,8 @@ describe('BlissSVGBuilder text drawer', () => {
       const builder = builtWith(first, '!Γεια!');
       BlissSVGBuilder.setTextDrawer(second);
       builder.addGroup('B313');
-      expect(first).toHaveBeenCalledTimes(1);
-      expect(second.mock.calls).toEqual([['Γεια', TEXT_EM_SIZE]]);
+      expect(textsAsked(first)).toEqual(ASKED_FOR_RUN);
+      expect(second.mock.calls).toEqual(ASKED_FOR_RUN.map((text) => [text, TEXT_EM_SIZE]));
     });
 
     it('asks for a caption at the size the caption is drawn at', () => {
@@ -176,9 +187,10 @@ describe('BlissSVGBuilder text drawer', () => {
   });
 
   describe('when the function draws an inline text', () => {
-    it('draws the text as the one path it answered, filled, from its first ink', () => {
+    it('draws the text as the one path it answered, filled, written from one cut before its first box', () => {
       const builder = builtWith(drawSquare, '!Γεια!');
-      expect(builder.svgCode).toContain('<path stroke="none" fill="#000000" d="M0,14h3v2h-3z"/>');
+      expect(builder.svgCode).toContain('<path stroke="none" fill="#000000" d="M0.618,14h3v2h-3z"/>');
+      expect(builder.svgCode.match(/h3v2h-3z/g)).toHaveLength(1);
       expect(builder.svgCode).not.toContain('h2v4h-2z');
     });
 
@@ -186,26 +198,39 @@ describe('BlissSVGBuilder text drawer', () => {
       expect(builtWith(drawSquare, '!Γεια!').warnings).toEqual([]);
     });
 
-    it('takes the room of its ink, not of its advance', () => {
+    it('takes the room of its advance less the cut at each end, not of its ink, one character a letter', () => {
       const builder = builtWith(drawSquare, '!Γεια!');
-      expect(charactersOf(builder)[0].width).toBe(3);
-      expect(builder.svgCode).toContain('viewBox="-0.75 -0.75 4.5 21.5"');
+      const characters = charactersOf(builder);
+      expect(characters.map((character) => character.char)).toEqual(['Γ', 'ε', 'ι', 'α']);
+      expect(characters[0].x).toBe(0);
+      expect(endOf(characters[3])).toBeCloseTo(5 - 2 * CUT, 10);
+      expect(builder.svgCode).toContain('viewBox="-0.75 -0.75 5.736 21.5"');
     });
 
-    it('stands a character gap after the symbol before it, by its ink', () => {
+    it('gives each letter the place the function\'s lengths give it: the text through it less the letter alone', () => {
+      // a function that answers a run 5 long for each of its letters, where
+      // drawSquare answers 5 for any text and so stands every letter at 0
+      const drawEachLetter5Long = (text) => ({ path: SQUARE.path, advance: 5 * [...text].length });
+      const characters = charactersOf(builtWith(drawEachLetter5Long, '!Γεια!'));
+      expect(characters.map((character) => character.x)).toEqual([0, 5, 10, 15]);
+      for (const character of characters) expect(character.width).toBeCloseTo(5 - 2 * CUT, 10);
+    });
+
+    it('stands a character gap after the symbol before it, by its first box', () => {
       const builder = builtWith(drawSquare, 'B313/!Γεια!');
-      expect(charactersOf(builder).map((character) => character.x)).toEqual([0, 10]);
-      expect(builder.svgCode).toContain('d="M10,14h3v2h-3z"');
+      expect(charactersOf(builder)[1].x).toBe(10);
+      expect(builder.svgCode).toContain('d="M10.618,14h3v2h-3z"');
     });
 
-    it('stands the symbol after it a character gap from its ink', () => {
-      const builder = builtWith(drawSquare, '!Γεια!/B313');
-      expect(charactersOf(builder).map((character) => character.x)).toEqual([0, 5]);
+    it('stands the symbol after it a character gap from where its last box ends', () => {
+      const characters = charactersOf(builtWith(drawSquare, '!Γεια!/B313'));
+      expect(characters).toHaveLength(5);
+      expect(characters[4].x).toBeCloseTo(5 - 2 * CUT + 2, 10);
     });
 
     it('fills the drawing in the colour of the text', () => {
       const builder = builtWith(drawSquare, '[color=red]||!Γεια!');
-      expect(builder.svgCode).toContain('<path stroke="none" fill="red" d="M0,14h3v2h-3z"/>');
+      expect(builder.svgCode).toContain('<path stroke="none" fill="red" d="M0.618,14h3v2h-3z"/>');
     });
   });
 
@@ -271,17 +296,19 @@ describe('BlissSVGBuilder text drawer', () => {
   describe('when the function draws a letter and not the whole run', () => {
     const drawGamma = (text) => (text === 'Γ' ? SQUARE : null);
 
-    it('stands its ink a letter gap after the letter before it', () => {
-      const letterWidth = inkWidthOf('a');
+    it('stands its ink a letter gap after the box of the letter before it', () => {
       const builder = builtWith(drawGamma, '!aΓa!');
-      const start = parseFloat((letterWidth + 272 / 356).toFixed(4));
-      expect(builder.svgCode).toContain(`M${start},14h3v2h-3z`);
+      const [letter, drawn] = charactersOf(builder);
+      expect(drawn.x - endOf(letter)).toBeCloseTo(LETTER_GAP, 10);
+      expect(letter.width).toBeCloseTo(layoutTextRun('a', TEXT_EM_SIZE).box.right - layoutTextRun('a', TEXT_EM_SIZE).box.left, 10);
+      expect(builder.svgCode).toContain(`M${parseFloat(drawn.x.toFixed(4))},14h3v2h-3z`);
     });
 
     it('stands the letter after it a letter gap from its ink', () => {
-      const letterWidth = inkWidthOf('a');
       const builder = builtWith(drawGamma, '!aΓa!');
-      expect(charactersOf(builder)[0].width).toBeCloseTo(letterWidth + 272 / 356 + 3 + 272 / 356 + letterWidth, 10);
+      const [, drawn, after] = charactersOf(builder);
+      expect(drawn.width).toBe(3);
+      expect(after.x - endOf(drawn)).toBeCloseTo(LETTER_GAP, 10);
     });
 
     it('reports no letter as missing, and draws no box', () => {
@@ -311,7 +338,7 @@ describe('BlissSVGBuilder text drawer', () => {
     it('leaves a picture built with it as it was built', () => {
       const builder = builtWith(drawSquare, '!Γεια!');
       BlissSVGBuilder.setTextDrawer(null);
-      expect(builder.svgCode).toContain('d="M0,14h3v2h-3z"');
+      expect(builder.svgCode).toContain('d="M0.618,14h3v2h-3z"');
       expect(builder.warnings).toEqual([]);
     });
   });

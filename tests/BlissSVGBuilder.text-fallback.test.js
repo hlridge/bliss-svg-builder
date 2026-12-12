@@ -7,9 +7,10 @@ import { blissElementDefinitions } from '../src/lib/bliss-element-definitions.js
 
 /**
  * Pins the text-fallback rendering path: characters with hardcoded SVG path
- * data render via <path>; a run holding a character without is one character,
- * drawn as a text of its letters is (where nothing draws a letter, a box for
- * it and a warning, see `BlissSVGBuilder.x-letters-without-shapes.test.js`).
+ * data render via <path>; a run holding a character without is its letters
+ * all the same, one character each, drawn as a text of them is (where nothing
+ * draws a letter, a box for it and a warning, see
+ * `BlissSVGBuilder.x-letters-without-shapes.test.js`).
  * The boundary is whether a letter has a built-in shape
  * (`builtInLetterShapeOf`), the shape of a text is made by
  * `createTextShape`, and the user-visible surface is the X-prefix DSL
@@ -24,14 +25,14 @@ import { blissElementDefinitions } from '../src/lib/bliss-element-definitions.js
  *   name, which belong to the character that holds it.
  * - Builder rendering of X-prefixed multi-character strings (Xhello → 5
  *   paths, Xα → 1 box, Xcafé → 4 paths) and explicit X-code sequences
- *   joined by `/` (Xh/Xα/Xl/Xl/Xo collapses to 1 character since one char lacks
- *   hardcoded data; Xh/Xe/Xl/Xl/Xo → 5 paths).
+ *   joined by `/` (Xh/Xα/Xl/Xl/Xo is the five characters of Xhαllo, a box for
+ *   the one that lacks hardcoded data; Xh/Xe/Xl/Xl/Xo → 5 paths).
  * - Hardcoded diacritic letters (é/ñ/ü/ç/å/Å) render as <path>, never
  *   <text>; kerning is intact (monotonically increasing x-coordinates
  *   across the glyphs of Xcafé).
  * - Letters of the wider Latin blocks with no hardcoded data (Xǎ, Xǔ, Xḿ;
- *   mid-word Xpiǎ; cross-word Xhello//Xpiǎ) render as one character each,
- *   with a box for the letter, beside the paths of an outlined word.
+ *   Xpiǎ; cross-word Xhello//Xpiǎ) render as one character a letter, with a
+ *   box for that letter, beside the paths of the outlined ones.
  * - A word holding a character outside the set (Xhello//Xpi漢) is surfaced
  *   as an UNKNOWN_CODE warning rather than silently dropped, naming the
  *   whole written token and taking no outlined word down with it.
@@ -42,9 +43,10 @@ import { blissElementDefinitions } from '../src/lib/bliss-element-definitions.js
  *   fallback routing. [color=green]Xλ renders the green fallback letter
  *   with no warning but its missing shape; a prefixed multi-letter run
  *   behaves exactly like its written `/`-expansion (option rides the first
- *   expanded glyph; an all-fallback run stays one glyph); an option-prefixed
- *   member of an X-sequence stands alone instead of merging into the
- *   whole-run fallback. A `;`-part slot routes the one-glyph answer
+ *   expanded glyph; on an all-fallback run, which was one glyph, it rides
+ *   every letter); an option-prefixed member of an X-sequence keeps its
+ *   styling to itself, in a run reported once. A `;`-part slot routes the
+ *   one-glyph answer
  *   (`B291;Xλ`) and still refuses a word (`B291;Xab`).
  * - The old internal key `XTXT_` (`XTXT_hello`, `XTXT_a`, `XTXT_hαllo`)
  *   read as the unknown code it is, never as the letters after it: alone,
@@ -213,14 +215,15 @@ describe('BlissSVGBuilder text fallback', () => {
   });
 
   describe('when rendering explicit X-code sequences joined by /', () => {
-    it('renders Xh/Xα/Xl/Xl/Xo as one character since one char lacks hardcoded data', () => {
+    it('renders Xh/Xα/Xl/Xl/Xo as the five characters of Xhαllo, a box for the one that lacks hardcoded data', () => {
       const builder = new BlissSVGBuilder('Xh/Xα/Xl/Xl/Xo');
       const svg = builder.svgCode;
-      expect(builder.toJSON().groups[0].glyphs).toHaveLength(1);
+      expect(builder.toJSON().groups[0].glyphs).toHaveLength(5);
       expect(svg).toBe(renderSvg('Xhαllo'));
       expect(svg).not.toContain('<text');
-      // the four letters with shapes in one filled path, and the box of α
-      expect(externalGlyphPaths(svg)).toHaveLength(1);
+      // h in a filled path, the box of α, then l, l and o in a filled path:
+      // the box is a stroked path between them, which ends a filled one
+      expect(externalGlyphPaths(svg)).toHaveLength(2);
       expect(svg.match(/h2v4h-2z/g)).toHaveLength(1);
     });
 
@@ -294,10 +297,10 @@ describe('BlissSVGBuilder text fallback', () => {
       expect(externalGlyphPaths(builder.svgCode)).toHaveLength(0);
     });
 
-    it('renders Xpiǎ as one character when one mid-word char lacks hardcoded data', () => {
+    it('renders Xpiǎ as its three characters when one char of the word lacks hardcoded data', () => {
       const builder = new BlissSVGBuilder('Xpiǎ');
       expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', '!piǎ!']]);
-      expect(builder.toJSON().groups[0].glyphs).toHaveLength(1);
+      expect(builder.toJSON().groups[0].glyphs).toEqual([{ parts: [{ text: 'p' }] }, { parts: [{ text: 'i' }] }, { parts: [{ text: 'ǎ' }] }]);
       // p and i in one filled path, then the box of ǎ
       expect(externalGlyphPaths(builder.svgCode)).toHaveLength(1);
       expect(builder.svgCode.match(/h2v4h-2z/g)).toHaveLength(1);
@@ -387,12 +390,13 @@ describe('BlissSVGBuilder text fallback', () => {
       expect(sugar.toString()).toBe('[color=green]!a!/!b!');
     });
 
-    it('keeps an all-fallback run as one styled text glyph', () => {
+    it('styles every letter of an all-fallback run, which was one styled glyph', () => {
       const b = new BlissSVGBuilder('[color=green]Xλμ');
       expect(b.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', '!λμ!']]);
-      expect(b.toJSON().groups[0].glyphs).toHaveLength(1);
+      expect(b.toJSON().groups[0].glyphs).toHaveLength(2);
+      expect(b.toString()).toBe('[color=green]!λμ!');
       expect(b.svgCode.match(/h2v4h-2z/g)).toHaveLength(2);
-      expect(b.svgCode).toContain('green');
+      expect(b.svgCode.match(/<g stroke="green">/g)).toHaveLength(2);
       expect(new BlissSVGBuilder(b.toString()).svgCode).toBe(b.svgCode);
     });
 
@@ -405,9 +409,10 @@ describe('BlissSVGBuilder text fallback', () => {
   });
 
   describe('when an option-prefixed member sits inside an X-sequence', () => {
-    it('stands alone instead of merging into the whole-run fallback', () => {
+    it('keeps its styling to itself, in a run that is reported once as the text it is', () => {
       const b = new BlissSVGBuilder('Xa/[color=green]Xλ/Xb');
-      expect(b.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', '!λ!']]);
+      expect(b.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', '!aλb!']]);
+      expect(b.toString()).toBe('!a!/[color=green]!λ!/!b!');
       // a and b stay outlined paths; only the styled λ falls back, to its box
       expect(b.toJSON().groups[0].glyphs).toHaveLength(3);
       expect(b.svgCode.match(/h2v4h-2z/g)).toHaveLength(1);

@@ -53,7 +53,6 @@ const MALFORMED_POSITIONS = [
 
 const MISPLACED_HEAD_MARKERS = [
   ['Xλ^;B81', '!λ!^;B81', '!λ!;B81^'],
-  ['Xhαllo^;B81', '!hαllo!^;B81', '!hαllo!;B81^'],
   ['[color=red]Xλ^;B81', '[color=red]!λ!^;B81', '[color=red]!λ!;B81^'],
   ['[color=red]>Xλ^;B81', '[color=red]>!λ!^;B81', '[color=red]>!λ!;B81^'],
   ['>Xλ^;B81', '>!λ!^;B81', '>!λ!;B81^'],
@@ -120,14 +119,24 @@ describe('BlissSVGBuilder text-fallback warnings', () => {
   describe('when a letter drawn as text carries a head marker before its indicator', () => {
     it.each(MISPLACED_HEAD_MARKERS)('reports %s as %s and suggests %s', (input, source, fix) => {
       const [missingShapes, ...others] = warningsOf(input);
-      // the letter's missing shape is reported for itself, as the run alone
-      expect([missingShapes.code, missingShapes.source])
-        .toEqual(['MISSING_LETTER_SHAPES', input.includes('hαllo') ? '!hαllo!' : '!λ!']);
+      // the letter's missing shape is reported for itself, as the letter alone
+      expect([missingShapes.code, missingShapes.source]).toEqual(['MISSING_LETTER_SHAPES', '!λ!']);
       expect(others).toEqual([{
         code: 'MISPLACED_HEAD_MARKER',
         message: `Head marker (^) ignored on "${source}": it must mark the end of a character, after its indicators (e.g. "${fix}"), not the base before them.`,
         source,
       }]);
+    });
+
+    // note: a run of several letters is a word whatever draws them, so the
+    // `;B81` after it is refused as on any word; nothing is drawn, so no
+    // missing shape is reported
+    it('reports Xhαllo^;B81 as !hαllo!^;B81 and refuses the word its indicator is written on', () => {
+      expect(reported(warningsOf('Xhαllo^;B81'))).toEqual([
+        ['MISPLACED_HEAD_MARKER', '!hαllo!^;B81'],
+        ['WORD_AS_PART', '!hαllo!'],
+      ]);
+      expect(reported(warningsOf('Xhαllo^;B81'))).toEqual(reported(warningsOf('!Karl!^;B81')).map(([code, source]) => [code, source.replace('Karl', 'hαllo')]));
     });
 
     it('reports a bare alias holding one with the code string as it is stored, in the text spelling', () => {

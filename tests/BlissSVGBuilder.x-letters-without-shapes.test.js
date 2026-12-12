@@ -6,9 +6,9 @@ import { filledPathPoints, furthestApart } from './utils/flatten-path.js';
 /**
  * Pins how a run of X letters is drawn when a letter of it has no outline
  * among the X letters (`XΓεια`, `Xhαllo`): as an inline text of the same
- * letters is, by the same four steps, while it stays the one character it is
- * read as. A run whose letters all have shapes, a hyphen among them
- * (`Xhello-world`), is one character for each letter.
+ * letters is, by the same four steps, one character for each letter. A run
+ * whose letters all have shapes, a hyphen among them (`Xhello-world`), is
+ * one character for each letter too.
  *
  * Covers:
  * - The picture is the one the inline text of the same letters gives: the
@@ -17,8 +17,9 @@ import { filledPathPoints, furthestApart } from './utils/flatten-path.js';
  * - `MISSING_LETTER_SHAPES` names the letters drawn as boxes, once for a run,
  *   with the run in its text spelling; a run whose letters all have shapes
  *   reports nothing.
- * - A text drawer draws the run where the built-in shapes cannot.
- * - The run stays one character and is saved in its text spelling.
+ * - A text drawer draws the run where the built-in shapes cannot, whole,
+ *   standing by its advance less the cut at each end.
+ * - The run is one character a letter and is saved in its text spelling.
  *
  * Does NOT cover:
  * - How a run is read into one character or several, see
@@ -139,13 +140,19 @@ describe('BlissSVGBuilder X letters without shapes', () => {
   describe('when the app has a text drawer', () => {
     const SQUARE = { path: 'M1,-2h3v2h-3z', advance: 5 };
 
-    it('draws the run with it, by its ink, and reports nothing', () => {
+    it('draws the run with it, once, by its advance less the cut at each end, and reports nothing', () => {
       const drawer = vi.fn(() => SQUARE);
       BlissSVGBuilder.setTextDrawer(drawer);
       const builder = build('B313/XΓεια');
-      expect(builder.svgCode).toContain('<path stroke="none" fill="#000000" d="M10,14h3v2h-3z"/>');
+      // the run's box starts a character gap after B313 (10) and one cut
+      // (136/356) after where the drawing is written from; its ink starts 1 in
+      expect(builder.svgCode).toContain('<path stroke="none" fill="#000000" d="M10.618,14h3v2h-3z"/>');
+      expect(builder.svgCode.match(/h3v2h-3z/g)).toHaveLength(1);
       expect(builder.warnings).toEqual([]);
-      expect(drawer.mock.calls.every(([text, size]) => text === 'Γεια' && size === TEXT_EM_SIZE)).toBe(true);
+      // asked for the run, and for the place of each letter in it: the text
+      // through the letter and the letter alone, each once
+      expect(drawer.mock.calls.every(([, size]) => size === TEXT_EM_SIZE)).toBe(true);
+      expect(drawer.mock.calls.map(([text]) => text).sort()).toEqual(['Γεια', 'Γ', 'Γε', 'Γει', 'ε', 'ι', 'α'].sort());
     });
 
     it('asks for a letter alone where it cannot draw the whole run', () => {
@@ -167,13 +174,13 @@ describe('BlissSVGBuilder X letters without shapes', () => {
 
   describe('when the run is read and saved', () => {
     it.each([
-      ['XΓεια', '!Γεια!'],
-      ['Xhαllo', '!hαllo!'],
-      ['B291;Xλ', 'B291;!λ!'],
-      ['[color=red]Xλ', '[color=red]!λ!'],
-    ])('keeps %s one character and saves it as %s', (input, saved) => {
+      ['XΓεια', '!Γεια!', 4],
+      ['Xhαllo', '!hαllo!', 5],
+      ['B291;Xλ', 'B291;!λ!', 1],
+      ['[color=red]Xλ', '[color=red]!λ!', 1],
+    ])('reads %s as one character a letter and saves it as %s', (input, saved, count) => {
       const builder = build(input);
-      expect(charactersOf(builder)).toHaveLength(1);
+      expect(charactersOf(builder)).toHaveLength(count);
       expect(builder.toString()).toBe(saved);
     });
 

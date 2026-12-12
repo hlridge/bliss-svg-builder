@@ -227,13 +227,13 @@ describe('BlissSVGBuilder serialization canonicalization', () => {
       expect(serialized('Xa/B291/Xb')).toBe('!a!/B291/!b!');
     });
 
-    it('never absorbs a multi-letter text fallback into a run', () => {
-      // `Xaλ` is ONE glyph already (λ has no outline, so the whole run falls
-      // back to text). Folding a neighbouring letter into it would change a
-      // two-glyph word into a one-glyph word on reparse.
-      expect(serialized('Xc/Xaλ')).toBe('!c!/!aλ!');
-      expect(serialized('Xaλ/Xc')).toBe('!aλ!/!c!');
-      expect(serialized('XM/Xhαllo')).toBe('!M!/!hαllo!');
+    it('folds a run holding a letter with no outline into the letters beside it, as any letters', () => {
+      // `Xaλ` is two glyphs, one a letter, whatever draws them (it was ONE
+      // glyph, which no neighbouring letter could be folded into). The fold
+      // reads back as the same glyphs.
+      expect(serialized('Xc/Xaλ')).toBe('!caλ!');
+      expect(serialized('Xaλ/Xc')).toBe('!aλc!');
+      expect(serialized('XM/Xhαllo')).toBe('!Mhαllo!');
       expect(roundTrip('Xc/Xaλ')).toEqual(INTACT);
       expect(roundTrip('Xaλ/Xc')).toEqual(INTACT);
     });
