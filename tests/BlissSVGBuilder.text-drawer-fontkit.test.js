@@ -23,6 +23,8 @@ import { textDrawerFrom } from './fixtures/text-drawer-recipe.js';
  * - A text in a script the font lacks: the recipe answers null, and the
  *   picture keeps its boxes and its warning.
  * - The recipe answers only path commands a drawer may use.
+ * - A long text: every letter stands where the font itself puts it in the
+ *   run, and the recipe is asked for no part longer than sixteen letters.
  *
  * Does NOT cover:
  * - What a build does with any drawer, see
@@ -172,6 +174,35 @@ describe('BlissSVGBuilder text drawer fontkit', () => {
     it('answers only lines and curves a drawer may answer', () => {
       const letters = new Set(drawText('Karl Γεια ß@ Жд', 5).path.match(/[A-Za-z]/g));
       expect([...letters].sort()).toEqual(['L', 'M', 'Q', 'Z']);
+    });
+  });
+
+  describe('when the recipe draws a long text', () => {
+    // 160 letters in 22 words, which the font kerns and the builder has no shapes for
+    const PROSE = 'Όλοι οι άνθρωποι γεννιούνται ελεύθεροι και ίσοι στην αξιοπρέπεια και τα δικαιώματα. Είναι προικισμένοι με λογική και συνείδηση, και οφείλουν να συμπεριφέρονται.';
+
+    it('stands each letter where the font itself puts it in the run', () => {
+      const starts = builtWith(drawText, `!${PROSE}!`).elements.children[0].children.map((character) => character.x);
+      const advances = font.layout(PROSE).positions.map(({ xAdvance }) => xAdvance * TEXT_EM_SIZE / 2048);
+      const inTheFont = advances.map((_, index) => advances.slice(0, index).reduce((sum, advance) => sum + advance, 0));
+      expect(starts).toHaveLength([...PROSE].length);
+      expect(starts).toEqual(inTheFont.map((place) => expect.closeTo(place, 8)));
+    });
+
+    it('asks for no part of the text longer than sixteen letters, and for each part once', () => {
+      const drawer = vi.fn(drawText);
+      builtWith(drawer, `!${PROSE}!`).svgCode;
+      const parts = drawer.mock.calls.map(([text]) => text).filter((text) => text !== PROSE);
+      expect(Math.max(...parts.map((text) => [...text].length))).toBe(16);
+      expect(new Set(parts).size).toBe(parts.length);
+    });
+
+    // pins the cost: the whole text through each letter is over 12,000 letters
+    it('asks for fewer letters than ten times the length of the text', () => {
+      const drawer = vi.fn(drawText);
+      builtWith(drawer, `!${PROSE}!`).svgCode;
+      const lettersAsked = drawer.mock.calls.reduce((sum, [text]) => sum + [...text].length, 0);
+      expect(lettersAsked).toBeLessThan(10 * [...PROSE].length);
     });
   });
 

@@ -1154,6 +1154,9 @@ export interface BlissJSON {
  *   inline text or a caption, first for the whole text. Where it answers for
  *   an inline text, it is asked also for the text through each letter and
  *   for each letter alone: their `advance` says where each letter stands.
+ *   In a text of more than sixteen letters, a letter past the sixteenth is
+ *   asked for with a part of the text that ends with it (from the last
+ *   space before it), never more than sixteen letters.
  *   Where it answers `null`, it is asked for each letter with no built-in
  *   shape. Each of these texts is asked once at a size while one picture is
  *   built.

@@ -217,6 +217,33 @@ const letterAsDrawn = (letter) => (letter === NO_BREAK_SPACE ? ' ' : letter);
 // The cut at one end of a letter's box, at the built-in size.
 const LETTER_BOX_CUT = letterBoxCuts / 2;
 
+// How many letters a part of a run holds at most, where a letter's place is
+// worked out from the part (see lettersInWhole). Sixteen is longer than
+// nearly every word, so the first letters of a run, and every run that
+// short, are placed from the start of the run.
+const PLACING_REACH = 16;
+
+const isSpace = (letter) => letter === ' ' || letter === NO_BREAK_SPACE;
+
+// The letter a letter of a run that is drawn whole is placed from: the text
+// from that one through the letter is what is asked for.
+//
+// The first letters of a run are placed from its start. A later letter is
+// placed from the last space before it: a font joins and kerns the letters
+// of a word and no further, so the text from that space is drawn as it is in
+// the run. A part cut inside a word is not: its first letter is drawn as the
+// first of a word, which in a script whose letters join is another shape. So
+// only where no space is near enough is a letter placed from as many letters
+// back as a part may hold, which is exact where letters do not join.
+const placedFrom = (letters, index) => {
+  if (index < PLACING_REACH) return 0;
+  const furthest = index + 1 - PLACING_REACH;
+  for (let at = index - 1; at > furthest; at -= 1) {
+    if (isSpace(letters[at])) return at;
+  }
+  return furthest;
+};
+
 // Where each letter stands inside a run that is drawn whole, by a font this
 // file never sees. `lengthOf` answers how long a part of the run is when the
 // same font draws it alone, or nothing where it cannot.
@@ -230,6 +257,13 @@ const LETTER_BOX_CUT = letterBoxCuts / 2;
 // another way in a word than alone, so its place is near and not exact; it is
 // kept from lying before the letter that precedes it and past the end of the
 // run.
+//
+// The text through a letter is asked for from the start of the run for the
+// first letters only (see PLACING_REACH). Past them it is a part of the run,
+// from an earlier letter through this one, and ends that part's length after
+// where the earlier letter starts: whatever draws the run shapes every text
+// it is asked for from its first letter, so asking for the whole text through
+// each letter costs the length of the run squared.
 //
 // A letter's box is its own width less the cut at each end, as a built-in
 // letter's is, and ends no later than the next letter's box starts (the last
@@ -256,19 +290,25 @@ const lettersInWhole = (letters, advance, lengthOf, direction, scale) => {
     }
     return lengths.get(text);
   };
-  const through = letters.map((_, index) => length(letters.slice(0, index + 1).join('')));
+  const parts = letters.map((_, index) => length(letters.slice(placedFrom(letters, index), index + 1).join('')));
   const alone = letters.map(length);
 
+  // Where each letter starts, and where the text through it ends (null where
+  // its part of the run has no length).
   const starts = [];
+  const through = [];
   letters.forEach((_, index) => {
     if (index === 0) {
       starts.push(0);
+      through.push(parts[0]);
       return;
     }
-    const start = through[index] !== null && alone[index] !== null
-      ? through[index] - alone[index]
+    const end = parts[index] === null ? null : starts[placedFrom(letters, index)] + parts[index];
+    const start = end !== null && alone[index] !== null
+      ? end - alone[index]
       : through[index - 1] !== null ? through[index - 1] : (advance * index) / count;
     starts.push(Math.min(Math.max(start, starts[index - 1]), advance));
+    through.push(end);
   });
 
   const boxes = letters.map((_, index) => {
