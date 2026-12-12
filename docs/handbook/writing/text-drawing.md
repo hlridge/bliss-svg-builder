@@ -76,7 +76,7 @@ console.log(asked); // [ 'aΓb', 'Γ' ]
 BlissSVGBuilder.setTextDrawer(null);
 ```
 
-Where it answers for an inline text, it is asked more: for the text through each letter, and for each letter alone. Their `advance` says where each letter stands, which is what gives every letter a box of its own. A caption has no characters, so for a caption it is asked for the whole text only:
+Where it answers for an inline text, it is asked more: for the text through each letter, and for each letter alone. Their `advance` says where each letter stands, which is what gives every letter a box of its own. In a text of more than sixteen letters it is asked for shorter parts, never more than sixteen letters: for a letter past the sixteenth, the text from the last space through that letter. So a long text takes time by its length. A caption has no characters, so for a caption it is asked for the whole text only:
 
 ```js
 const asked = [];
