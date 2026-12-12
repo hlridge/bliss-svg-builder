@@ -227,7 +227,7 @@ describe('BlissSVGBuilder named character layout', () => {
 
     it.each([
       ['OWNFUSED/B313'], ['OWNFUSED:1/B313'],
-    ])('applies the kerning table a typed glyph fusing two base parts sets itself in %s, which preserve keeps and the default JSON leaves behind', (input) => {
+    ])('applies the kerning table a typed glyph fusing two base parts sets itself in %s, which preserve keeps and the default saves write as a kerning marker', (input) => {
       // pins the stop for a name fusing two base parts keeping what the
       // definition says of itself: it lends none of the digit's layout data,
       // but its own kerning table stays (2026-10 hand mutants)
@@ -237,9 +237,12 @@ describe('BlissSVGBuilder named character layout', () => {
       expect(gapAfterFirst(input)).toBe(1);
       expect(new BlissSVGBuilder(builder.toString({ preserve: true })).svgCode).toBe(builder.svgCode);
       expect(new BlissSVGBuilder(builder.toJSON({ preserve: true })).svgCode).toBe(builder.svgCode);
-      // the default JSON spells the glyph out as its two base parts, which
-      // leave the table the definition set behind, as the default string does
-      expect(gapAfterFirst(builder.toJSON())).toBe(2);
+      // the default saves spell the glyph out as its two base parts, which
+      // bring no table, so the gap the definition's own made is written as a
+      // marker before the next character (was: left behind, a gap of 2), see
+      // `BlissSVGBuilder.kerning-table-save.test.js`
+      expect(gapAfterFirst(builder.toJSON())).toBe(1);
+      expect(gapAfterFirst(builder.toString())).toBe(1);
     });
 
     it.each([

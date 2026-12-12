@@ -295,10 +295,10 @@ describe('BlissSVGBuilder text letter definitions', () => {
       expect(firstGap(build('!AT!'))).toBeLessThan(272 / 356);
     });
 
-    // regression guard, red until the save writes the gap: the default save
-    // spells the glyph out as its letter, and the letter's own table then
-    // kerns the pair on reload. Backlog: "The default save of a typed glyph
-    // with kerningRules of its own reloads without them".
+    // regression: the default save spells the glyph out as its letter, and
+    // the letter's own table then kerned the pair on reload. The save writes
+    // the gap the glyph's table made as a kerning marker, see
+    // `BlissSVGBuilder.kerning-table-save.test.js`.
     it('reloads its default save to the same picture', () => {
       const builder = build('TLDKERNED/!V!');
       expect(new BlissSVGBuilder(builder.toString()).svgCode).toBe(builder.svgCode);

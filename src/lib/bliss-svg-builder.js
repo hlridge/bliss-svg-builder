@@ -10,10 +10,10 @@ import { BlissParser, withContentSetAside, COORD_SUFFIX_PATTERN, MAX_INPUT_LENGT
 import { TEXT_STAND_IN, characterCountOfText, closesWithCaption, fitsShortForm, judgedCodeString, textsOf, withoutReservedMarks } from "./bliss-text-scanner.js";
 import { TEXT_PART_CODE, writtenNumber, TEXT_EM_SIZE, LINE_BREAK_PATTERN, CAPTION_OPTION_KEYS, CAPTION_DEFAULT_SIZE, BOOLEAN_OPTION_KEYS, INTERNAL_OPTIONS, KERNING_OPTION_KEYS, PUBLICATION_MAP, KNOWN_OPTION_KEYS, GLOBAL_ONLY_OPTION_KEYS, TRANSIENT_REFUSED_OPTION_KEYS, transientRefusalMessage, isDocumentDefiningAttribute, isLibraryOwnedRootAttribute, isImageAttribute, ANCHOR_ATTRIBUTE_NAMES, BAND_HEIGHT, DEFAULT_STROKE_WIDTH, admitOptions, canonicalOptionKey, optionNameIsAlreadyRefused, layerKeyNameRefusal, reservedAttributeMessage, unsafeAttributeNameMessage, programmaticOptionKey, deleteOptionByName, removeElementOption, optionsWithFirstCaption, GEOMETRY_OPTION_KEYS, SIZE_OPTION_KEYS, COMPUTED_GEOMETRY_INPUTS, ELEMENT_CLASSES, BACKGROUND_AREA_ELEMENTS, CURATED_ATTRIBUTE_SOURCES, CONTAINER_SHADOWED_ATTRIBUTES, targetOfClass, judgeNumericOptionValue, judgeTextOptionValue, judgeKeywordOptionValue, bareElementKeyRefusal, KEYWORD_OPTION_VALUES, textOfValue, escapeHtml, isSafeAttributeName, camelToKebab, isNamedOptionKey, INTERNAL_ONLY_SPELLINGS, isLayerAttributeKey, isElementLayerKey, parseLayerAttributeKey, generateKey, LIB_VERSION, WARNING_CODES, serializeOptionValue, peelCharacterBrackets, WRITTEN_COORDINATE_PATTERN, writtenWidth } from "./bliss-constants.js";
 import { ElementHandle, assertCodeArg, assertKeyArgs, assertOptsArg } from "./element-handle.js";
-import { filterToIndicators, getBareCode, lookupEffectiveDefinition, mergeWordIndicatorsOntoHead, resolveEffectiveDefinition, resolveWordIndicatorOverlay, SINGLE_CODE_TOKEN, wordIndicatorNode } from "./indicator-utils.js";
+import { basePartCount, filterToIndicators, getBareCode, lookupEffectiveDefinition, mergeWordIndicatorsOntoHead, resolveEffectiveDefinition, resolveWordIndicatorOverlay, SINGLE_CODE_TOKEN, wordIndicatorNode } from "./indicator-utils.js";
 import { resolveHeadIndex, headScanCode } from "./bliss-head-glyph-exclusions.js";
 import { translateFilters, filterReach, numberFilters, fillFilterIds } from "./bliss-filters.js";
-import { guardedTextDrawer, layoutTextRun, lettersOf, textRunPaths, textRunDeviceText, withoutEndSpaces, CAPTION_LETTER_SPACE } from "./bliss-text-run.js";
+import { guardedTextDrawer, layoutTextRun, letterKerningRulesOf, lettersOf, textRunPaths, textRunDeviceText, withoutEndSpaces, CAPTION_LETTER_SPACE } from "./bliss-text-run.js";
 import { deviceRunMeasurer } from "./bliss-text-measure.js";
 import { textOfXCode, textSpellingOf } from "./bliss-x-spelling.js";
 import { placeCaptions } from "./bliss-caption-layout.js";
@@ -48,6 +48,28 @@ const glyphHoldsKerning = (glyph) =>
 // writes (`key` is stripped by toJSON, and the kerning keys are written as
 // markers), else `[]` after its kerning markers (`RK:3/[]`), the slot a
 // reload hands the kerning back to. A head marker is written on that token.
+// Whether two kerning tables hold the same rules.
+const holdSameRules = (rules, others) => {
+  const keys = Object.keys(rules);
+  return keys.length === Object.keys(others).length
+    && keys.every((key) => Object.hasOwn(others, key) && others[key] === rules[key]);
+};
+
+// The number that added to `from` gives `to` to the last digit, as the
+// layout adds a kerning marker to a step: `plain` where it does, else the
+// difference of the two, else the number next to that difference on either
+// side. A sum of two rounded numbers can land beside the number it is meant
+// to reach, and a coordinate is written in full, so the plain marker is not
+// always the one that redraws the same. Where no number reaches `to` (a
+// marker far larger than the step it leaves) the difference stands, a last
+// digit off.
+const addendReaching = (to, from, plain) => {
+  if (from + plain === to) return plain;
+  const difference = to - from;
+  const lastDigit = Math.abs(difference) * Number.EPSILON * 0.75;
+  return [difference, difference + lastDigit, difference - lastDigit].find((addend) => from + addend === to) ?? difference;
+};
+
 const GLYPH_OPTION_KEYS_WITHOUT_TOKEN = new Set(['key', 'relativeKerning', 'absoluteKerning']);
 const emptyGlyphWritesToken = (glyph) =>
   glyph.x !== undefined || glyph.y !== undefined || glyphHoldsKerning(glyph)
@@ -4756,6 +4778,13 @@ class BlissSVGBuilder {
     // resurrect a nested bag).
     delete obj.transientOptions;
 
+    // The laid-out character of a stored one, by its key: read once, and only
+    // by a save that has a gap to measure.
+    let glyphElements = null;
+    const glyphElementOf = (key) => (glyphElements ??= new Map(
+      this.composition.children.flatMap((word) => word.children).map((element) => [element.key, element])
+    )).get(key);
+
     if (obj.groups) {
       // Strip keys from parts. Unless deep: true, also strip nested sub-parts
       // (internal expansion detail). The constructor re-expands from codeName
@@ -4902,6 +4931,12 @@ class BlissSVGBuilder {
         // or among the `;;` codes, so a word naming none has nothing to place
         // and its head is not looked for. Deep output places nothing: it feeds
         // the string, which places what it writes itself.
+        // A save that spells every name out writes the gap a kerning table
+        // of a character's own made. Deep output that is not the string's is
+        // read back with each table as stored, so nothing is written there.
+        const spelledRules = !options.preserve && (!options.deep || forString)
+          ? this.#writeOwnKerning(group.glyphs ?? [], readings, glyphElementOf) : null;
+
         const glyphsNameCustomCode = group.glyphs?.some((glyph) => BlissSVGBuilder.#namesCustomCode(glyph.parts ?? []));
         const overlayHead = !options.deep && group.wordIndicators && group.glyphs
           && (glyphsNameCustomCode || BlissSVGBuilder.#namesCustomWordCode(group.wordIndicators.codes ?? []))
@@ -5022,6 +5057,15 @@ class BlissSVGBuilder {
               delete glyph.char;
               delete glyph.kerningRules;
             }
+            // A table still written here is one no code brings back. Where
+            // the character kerned by a table of its own, the save writes
+            // the one its spelling brings, as the string's reload reads it:
+            // the gap the own table made is in the marker (#writeOwnKerning).
+            const spelled = spelledRules?.get(glyph);
+            if (spelled !== undefined && !options.deep && glyph.kerningRules !== undefined) {
+              if (Object.keys(spelled).length > 0) glyph.kerningRules = { ...spelled };
+              else delete glyph.kerningRules;
+            }
           }
 
           // A reload picks the head of a word with no designation by the codes
@@ -5042,7 +5086,58 @@ class BlissSVGBuilder {
     return obj;
   }
 
+  // The kerning table a character reads back with where every custom name in
+  // its `parts` is spelled out: the one the built-in code or the letter that
+  // leads it brings. `fused` where the spelling holds a second base part,
+  // which makes a character no table places. Null for a plain letter, which
+  // is given its table from the letter wherever it is read.
+  static #spelledKerningRulesOf(parts, readings) {
+    const spelled = BlissSVGBuilder.#spelledOutParts(parts, () => false, readings);
+    const [lead] = spelled;
+    if (lead?.codeName === TEXT_PART_CODE && lead._aliasCodeName === undefined) return null;
+    const rules = lead?.codeName === TEXT_PART_CODE
+      ? letterKerningRulesOf(lead.text)
+      : layoutDefinitionOf(lead?.codeName, blissElementDefinitions)?.kerningRules;
+    return { rules: rules ?? {}, fused: basePartCount(spelled) > 1 };
+  }
 
+  // A default save spells every custom name out in built-in codes, and a
+  // character read back from those kerns by the table they bring. Where a
+  // character of `glyphs` (one word's, as stored) kerned by another table,
+  // one its definition sets or one an object wrote on it, the gap that table
+  // made to the next character is written on that character as a relative
+  // kerning marker, added to one already there. An absolute marker sets the
+  // gap whatever a table says and stands as it is. The gap is the layout's
+  // own answer (kerningOver), asked of the character `glyphElementOf` finds
+  // by its key. An emptied character stands between no two.
+  //
+  // Returns, by character, the table its spelling brings where that is not
+  // the one stored on it: what the object save writes on a character it
+  // writes without a code.
+  #writeOwnKerning(glyphs, readings, glyphElementOf) {
+    const spelledRules = new Map();
+    let previousRules = null;
+    for (const glyph of glyphs) {
+      if (glyph.parts?.length === 0) continue;
+      const written = glyph.options?.relativeKerning;
+      const marker = typeof written === 'number' ? written : 0;
+      const markerSetsGap = typeof written !== 'number' && typeof glyph.options?.absoluteKerning === 'number';
+      const over = previousRules === null || markerSetsGap ? null : glyphElementOf(glyph.key)?.kerningOver(previousRules);
+      if (over) {
+        glyph.options = { ...glyph.options, relativeKerning: addendReaching(over.to, over.from, marker + over.apart) };
+        if (glyph.options.relativeKerning === 0) delete glyph.options.relativeKerning;
+        if (Object.keys(glyph.options).length === 0) delete glyph.options;
+      }
+
+      const spelled = glyph.parts ? BlissSVGBuilder.#spelledKerningRulesOf(glyph.parts, readings) : null;
+      const stored = glyph.kerningRules ?? {};
+      if (spelled !== null && !holdSameRules(stored, spelled.rules)) spelledRules.set(glyph, spelled.rules);
+      const kernedBy = basePartCount(glyph.parts ?? []) > 1 ? {} : stored;
+      const readsBackBy = spelled === null ? kernedBy : spelled.fused ? {} : spelled.rules;
+      previousRules = holdSameRules(kernedBy, readsBackBy) ? null : readsBackBy;
+    }
+    return spelledRules;
+  }
 
   /**
    * Returns the SVG content (path elements and groups) as a string.

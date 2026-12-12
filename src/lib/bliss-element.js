@@ -236,6 +236,7 @@ export class BlissElement {
   #letterPlan = null; // What a letter of a run a font draws takes from its run (letterPlansOf; level 2 and its first part)
   #runLead = 0; // How far its run reaches left of this letter's box (level 2)
   #runTrail = 0; // How far its run reaches right of this letter's box (level 2)
+  #unkernedStep = 0; // The step of the character before this one to it before any kerning (level 2)
   #linkArea; // { left, right, padding } in its own frame, set by the root once the layout is final (levels 1 and 2)
   #paintArea; // the same for its background, the paddings shared between painted neighbours instead
 
@@ -1448,6 +1449,8 @@ export class BlissElement {
           // form is absent (or a glyphless options token), so the reparse never
           // applies these identity-based adjustments. The RK/AK option blocks
           // below stay ungated — their serialized markers re-apply on reparse.
+          this.#unkernedStep = this.#previousElement.#advanceX;
+          const pairRule = this.#pairRuleBy(this.#previousElement.kerningRules);
           if (this.#letterPlan?.follows) {
             // Two letters of a run a font draws stand where the font puts
             // them in the run: from the box of the first to the box of the
@@ -1455,33 +1458,8 @@ export class BlissElement {
             // in a run written from right to left.
             const { advance, width } = this.#previousElement.#letterPlan.place;
             this.#previousElement.#advanceX = this.#previousElement.width + advance - width;
-          } else if (this.isExternalGlyph && this.#previousElement.isExternalGlyph && !this.#isEmptyGlyph) {
-            // A pair of letters is kerned in reading order: by the rule the
-            // first letter holds for the one that follows it. Own-key test for
-            // the reason given below. How far apart the two then stand is the
-            // text run's rule, asked here so that a word of letter characters
-            // and a run laid out as one text cannot differ. A table names a
-            // letter as it is drawn, so a letter written another way (a base
-            // and its combining mark, a tab for a space) is looked up by that
-            // name where the table does not list it as written.
-            const letterRules = this.#previousElement.kerningRules;
-            const pairKey = Object.hasOwn(letterRules, this.#char) ? this.#char : drawnLetterOf(this.#char);
-            const pairKerning = Object.hasOwn(letterRules, pairKey) ? letterRules[pairKey] : 0;
-            this.#previousElement.#advanceX = this.#previousElement.width + letterGap(pairKerning, this.#sharedOptions.letterSpace);
-          }
-
-          const kerningKey = this.#kerningKeyAfter(this.#previousElement.kerningRules);
-          if (!this.#isEmptyGlyph && !this.isExternalGlyph && !this.#previousElement.isExternalGlyph &&
-              this.#previousElement.kerningRules && kerningKey) {
-            // Own-key test, not a plain lookup: a kerning table is an object
-            // literal, so asking it for an inherited name (constructor,
-            // toString) answers with the function, which is not nullish and
-            // turns the advance below into NaN for the rest of the layout.
-            const rules = this.#previousElement.kerningRules;
-            const kerningAdjustment = Object.hasOwn(rules, kerningKey) ? rules[kerningKey] : 0;
-            if (kerningAdjustment !== 0) {
-              this.#previousElement.#advanceX = this.#previousElement.width + this.#sharedOptions.charSpace + kerningAdjustment;
-            }
+          } else if (pairRule !== null) {
+            this.#previousElement.#advanceX = this.#kernedStep(pairRule);
           }
 
           if (typeof this.#blissObj.options?.relativeKerning === "number") {
@@ -2023,6 +2001,74 @@ export class BlissElement {
       part = part.#children[0];
     }
     return part?.codeName ?? "";
+  }
+
+  // What `rules`, a kerning table of the character before this one, says of
+  // the pair: its `amount`, for two letters (`ofLetters`) how much nearer the
+  // second stands and for two Bliss characters how much further, 0 where the
+  // table holds no rule for the pair. Null where no table places the pair:
+  // this character is empty or stands in a run a font places, or one of the
+  // two is a letter and the other is not.
+  //
+  // A pair is kerned in reading order, by the rule the first character holds
+  // for the one that follows it. A letter's table names a letter as it is
+  // drawn, so a letter written another way (a base and its combining mark, a
+  // tab for a space) is looked up by that name where the table does not list
+  // it as written. Each lookup is an own-key test, not a plain one: a kerning
+  // table is an object literal, so asking it for an inherited name
+  // (constructor, toString) answers with the function, which is not nullish
+  // and turns the step into NaN for the rest of the layout.
+  #pairRuleBy(rules) {
+    if (this.#isEmptyGlyph || this.#letterPlan?.follows) return null;
+    if (this.isExternalGlyph && this.#previousElement.isExternalGlyph) {
+      const pairKey = Object.hasOwn(rules, this.#char) ? this.#char : drawnLetterOf(this.#char);
+      return { ofLetters: true, amount: Object.hasOwn(rules, pairKey) ? rules[pairKey] : 0 };
+    }
+    if (this.isExternalGlyph || this.#previousElement.isExternalGlyph) return null;
+    const kerningKey = this.#kerningKeyAfter(rules);
+    return { ofLetters: false, amount: kerningKey && Object.hasOwn(rules, kerningKey) ? rules[kerningKey] : 0 };
+  }
+
+  // The step the character before this one takes to it by `pairRule`
+  // (#pairRuleBy), before any kerning marker. How far apart two letters stand
+  // is the text run's rule, asked here so that a word of letter characters
+  // and a run laid out as one text cannot differ. A rule between two Bliss
+  // characters reaches from the whole width of the first; with no rule the
+  // step is the one the first was given, from its base.
+  #kernedStep(pairRule) {
+    const previous = this.#previousElement;
+    if (pairRule.ofLetters) return previous.width + letterGap(pairRule.amount, this.#sharedOptions.letterSpace);
+    return pairRule.amount !== 0 ? previous.width + this.#sharedOptions.charSpace + pairRule.amount : this.#unkernedStep;
+  }
+
+  /**
+   * What stands between the pair this character makes with the one before it
+   * and the same pair where that one kerned by `rules` in place of its own
+   * table (level 2). A save that spells a character out in codes that bring
+   * another table reads this to write a kerning marker that keeps the pair
+   * as it stands: `from`, the step `rules` would give the pair before any
+   * marker; `to`, the step the pair stands at, its marker included; and
+   * `apart`, the difference of the two rules, which is how much further the
+   * own table puts this character wherever both steps are measured alike (a
+   * rule between two Bliss characters reaches from the whole width of the
+   * first, the step with no rule from its base). Null where the two tables
+   * hold the same rule for the pair or no table places it.
+   *
+   * @param {Object} rules - The kerning table to compare with.
+   * @returns {{from: number, to: number, apart: number}|null}
+   */
+  kerningOver(rules) {
+    const previous = this.#previousElement;
+    const own = previous ? this.#pairRuleBy(previous.kerningRules) : null;
+    const other = own && this.#pairRuleBy(rules);
+    if (own === null || other.amount === own.amount) return null;
+    // A letter's rule is how much nearer the next letter stands, a rule
+    // between two Bliss characters how much further.
+    return {
+      from: this.#kernedStep(other),
+      to: previous.#advanceX,
+      apart: own.ofLetters ? other.amount - own.amount : own.amount - other.amount,
+    };
   }
 
   get isIndicator() {
