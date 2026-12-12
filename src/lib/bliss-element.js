@@ -1330,8 +1330,9 @@ export class BlissElement {
         if (!this.#blissObj.parts) {
           this.#blissObj = { parts: [this.#blissObj] };
         }
-        // An inline text is the first part of its character, the one place
-        // one can be written.
+        // A character is text where a letter is its first part. A letter
+        // composed onto another character as a later part leaves that
+        // character what it was.
         this.#isText = this.#blissObj.parts[0]?.codeName === TEXT_PART_CODE;
 
         // A glyph whose parts array is empty (mutation-emptied, or a DSL

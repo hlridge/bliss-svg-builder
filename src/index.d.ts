@@ -57,12 +57,15 @@ export interface BlissOptions {
   /**
    * How much wider than the font's own spacing the letters of a text stand,
    * in grid units; a negative number is narrower. `'default'` and `0` are the
-   * font's own spacing.
+   * font's own spacing. Set for the whole picture. It acts on the built-in
+   * letters and on a text the device's font draws in a browser; a text a
+   * {@link TextDrawer} draws and a caption keep their font's spacing.
    */
   letterSpace?: number | 'default';
   /**
    * The older name of `letterSpace`, still read: the room between two letter
-   * boxes, which is `letterSpace` plus 272/356. Saved as `letterSpace`.
+   * boxes, which is `letterSpace` plus 272/356. Saved as `letterSpace`, which
+   * wins where both are written.
    */
   externalGlyphSpace?: number;
 
@@ -278,27 +281,29 @@ export interface ElementBounds {
 export interface ElementSnapshot {
   readonly key: string;
   /**
-   * The input code that produces this element (e.g. `'B431'`, `'Xa'`, `'H'`).
+   * The input code that produces this element (e.g. `'B431'`, `'H'`).
    * At part level, the structural lookup key the user would write (`'B81'`,
-   * `'H'`, `'Xa'`, `'TSP'`, `'Xα'`, `'Xhαllo'`); a part written through a bare
-   * alias of one code gives the code the alias resolves to (`'B431'` for
-   * `MYCODE`, an alias of `B431`). At glyph level, the input code only when
-   * the glyph is actually a glyph: B-codes (`'B431'`), single X-codes
-   * (`'Xa'`, `'Xα'`), or `define()`d `type:'glyph'` aliases (`'LOVE'`); `''`
-   * for composites, bare shape primitives, a run of X letters that is one
-   * character (`Xhαllo`), and an inline text (`!Karl!`). Always `''` at
-   * group level. Note: this is the live identity;
-   * what serialized output emits for a custom name is governed by
-   * `toString()`/`toJSON()` and their `preserve` option.
+   * `'H'`, `'TSP'`); a part written through a bare alias of one code gives
+   * the code the alias resolves to (`'B431'` for `MYCODE`, an alias of
+   * `B431`). At glyph level, the input code only when the glyph is actually
+   * a glyph: B-codes (`'B431'`) or `define()`d `type:'glyph'` aliases
+   * (`'LOVE'`); `''` for composites and bare shape primitives. A letter has
+   * no code: `''` on a letter character and on its part, however the letter
+   * was written (`!a!`, the older `Xa`, the letter character `B29`), and
+   * `char` gives the letter. Always `''` at group level. Note: this is the
+   * live identity; what serialized output emits for a custom name is
+   * governed by `toString()`/`toJSON()` and their `preserve` option.
    */
   readonly codeName: string;
   /**
-   * The rendered Unicode character for an external glyph (e.g. `'a'` for
-   * `Xa`, `'α'` for `Xα`), also when the letter carries an indicator, a
-   * position or an option (`Xa;B86`, `Xa:1`), which keep its spacing too.
-   * `''` once a second base part makes it another character (`Xa;C8`), and
-   * for B-codes, other composites, shape primitives, a run of X letters that
-   * is one character (`Xhαllo`), an inline text, and non-glyph levels.
+   * The letter of a letter character: `'a'` for `!a!`, for the older `Xa`
+   * and for `B29`, `'α'` for `!α!`. A text is one character for each of its
+   * letters, a space included, so `!Karl!` gives `'K'`, `'a'`, `'r'`, `'l'`.
+   * Kept when the letter carries an indicator, a position or an option
+   * (`!a!;B86`, `!a!:1`), which keep its spacing too. Also the `char` of a
+   * custom {@link ExternalGlyphDefinition}. `''` once a second base part
+   * makes it another character (`!a!;C8`), and for B-codes, other
+   * composites, shape primitives and non-glyph levels.
    */
   readonly char: string;
   readonly x: number;
@@ -335,11 +340,20 @@ export interface ElementSnapshot {
   readonly indicatorKind: 'semantic' | 'grammatical' | null;
   readonly isShape: boolean;
   readonly isBlissGlyph: boolean;
+  /**
+   * The older flag of a letter: true on a letter character and on a custom
+   * {@link ExternalGlyphDefinition}, false once a second base part makes it
+   * another character. `isText` and `char` say more.
+   */
   readonly isExternalGlyph: boolean;
   /**
-   * Whether this character is an inline text (`!Karl!`): true on the
-   * character, false on its parts and on every other element. Such a
-   * character has no code, so `codeName` and `char` are empty strings.
+   * Whether this character is written as text: a letter of an inline text
+   * (`!a!`, each letter of `!Karl!`) in any spelling (the older `Xa`, the
+   * letter character `B29`), also with further parts composed onto it
+   * (`!a!;B86`, `!a!;C8`). True on the character, false on its parts and on
+   * every other element, a character that holds a letter as a later part
+   * (`B313;!a!`) included. Such a character has no code; `char` gives its
+   * letter.
    *
    * Where a text drawer or the device's font draws a text as one run, `x`
    * and `width` of each letter say where the font puts that letter in the
@@ -382,28 +396,30 @@ export declare class ElementHandle {
   readonly isPart: boolean;
 
   /**
-   * The input code that produces this element (e.g. `'B431'`, `'Xa'`, `'H'`).
+   * The input code that produces this element (e.g. `'B431'`, `'H'`).
    * At part level, the structural lookup key the user would write (`'B81'`,
-   * `'H'`, `'Xa'`, `'TSP'`, `'Xα'`, `'Xhαllo'`); a part written through a bare
-   * alias of one code gives the code the alias resolves to (`'B431'` for
-   * `MYCODE`, an alias of `B431`). At glyph level, the input code only when
-   * the glyph is actually a glyph: B-codes (`'B431'`), single X-codes
-   * (`'Xa'`, `'Xα'`), or `define()`d `type:'glyph'` aliases (`'LOVE'`); `''`
-   * for composites, bare shape primitives, a run of X letters that is one
-   * character (`Xhαllo`), and an inline text (`!Karl!`). Always `''` at
-   * group level. Note: this is the live identity;
-   * what serialized output emits for a custom name is governed by
-   * `toString()`/`toJSON()` and their `preserve` option.
+   * `'H'`, `'TSP'`); a part written through a bare alias of one code gives
+   * the code the alias resolves to (`'B431'` for `MYCODE`, an alias of
+   * `B431`). At glyph level, the input code only when the glyph is actually
+   * a glyph: B-codes (`'B431'`) or `define()`d `type:'glyph'` aliases
+   * (`'LOVE'`); `''` for composites and bare shape primitives. A letter has
+   * no code: `''` on a letter character and on its part, however the letter
+   * was written (`!a!`, the older `Xa`, the letter character `B29`), and
+   * `char` gives the letter. Always `''` at group level. Note: this is the
+   * live identity; what serialized output emits for a custom name is
+   * governed by `toString()`/`toJSON()` and their `preserve` option.
    */
   readonly codeName: string;
 
   /**
-   * The rendered Unicode character for an external glyph (e.g. `'a'` for
-   * `Xa`, `'α'` for `Xα`), also when the letter carries an indicator, a
-   * position or an option (`Xa;B86`, `Xa:1`), which keep its spacing too.
-   * `''` once a second base part makes it another character (`Xa;C8`), and
-   * for B-codes, other composites, shape primitives, a run of X letters that
-   * is one character (`Xhαllo`), an inline text, and non-glyph levels.
+   * The letter of a letter character: `'a'` for `!a!`, for the older `Xa`
+   * and for `B29`, `'α'` for `!α!`. A text is one character for each of its
+   * letters, a space included, so `!Karl!` gives `'K'`, `'a'`, `'r'`, `'l'`.
+   * Kept when the letter carries an indicator, a position or an option
+   * (`!a!;B86`, `!a!:1`), which keep its spacing too. Also the `char` of a
+   * custom {@link ExternalGlyphDefinition}. `''` once a second base part
+   * makes it another character (`!a!;C8`), and for B-codes, other
+   * composites, shape primitives and non-glyph levels.
    */
   readonly char: string;
 
@@ -435,10 +451,10 @@ export declare class ElementHandle {
   /** Whether this glyph is a B-code Bliss character. */
   readonly isBlissGlyph: boolean;
 
-  /** Whether this glyph is an external font character. */
+  /** The older flag of a letter: whether this glyph is a letter of a text or a custom external glyph. `isText` and `char` say more. */
   readonly isExternalGlyph: boolean;
 
-  /** Whether this glyph is an inline text (`!Karl!`). False on every other element, its own parts included. */
+  /** Whether this glyph is a letter of a text (`!a!`, each letter of `!Karl!`). False on every other element, its own parts included. */
   readonly isText: boolean;
 
   /** Whether this glyph is the head of its word group. */
@@ -816,14 +832,13 @@ export interface GlyphDefinition {
   type: 'glyph';
   /**
    * A glyph is a single character, so this may not be a multi-character word:
-   * neither a `/` nor an external-letter run standing for several letters
-   * (`XOH` is shorthand for `XO/XH`). Define a word as a {@link BareDefinition}
-   * alias. A run that is one character because a letter in it has no built-in
-   * shape (`Xaλ`) is a single character and is accepted.
+   * neither a `/` nor a text of several letters (`!OH!`, or the older `XOH`,
+   * is one character for each letter). Define a word as a
+   * {@link BareDefinition} alias.
    *
    * It may combine characters, shapes and letters: a copy of B118,
-   * `Xa;Xb:3.1994382,0;Xc:6.3988764,0`, draws and spaces as `B118` does, and a
-   * glyph of one letter is spaced as that letter.
+   * `!a!;!b!:3.1994382,0;!c!:6.3988764,0`, draws and spaces as `B118` does,
+   * and a glyph of one letter (`!a!`) is spaced as that letter.
    *
    * A character bracket at its start (`[color=red]B291`, no `>` after it)
    * gives the definition options of its own, exactly as `defaultOptions`
@@ -898,7 +913,7 @@ export interface ShapeDefinition {
   getPath?: (ctx: ShapeContext) => string;
   /**
    * A shape is a single character made of shapes only: a character (`B291`)
-   * or a letter in any spelling (`Xa`, `Xλ`, `Xaλ`) is refused. Otherwise the
+   * or a letter in any spelling (`!a!`, `!λ!`, the older `Xa`) is refused. Otherwise the
    * rules of {@link GlyphDefinition.codeString} apply, its leading bracket
    * included.
    */
@@ -919,7 +934,7 @@ export interface ExternalGlyphDefinition {
   isIndicator?: never;
   getPath: (ctx: ShapeContext) => string;
   width: number;
-  /** The rendered Unicode character (e.g. `'a'` for the external glyph registered as `'Xa'`). */
+  /** The Unicode character the glyph stands for; its element reports it as `char`. */
   char: string;
   y?: number;
   height?: number;
@@ -996,10 +1011,11 @@ export interface DefinitionMetadata {
  * `shrinksPrecedingWordSpace` and the glyph-level `isIndicator` flag, plus part
  * `anchorOffsetX`/`anchorOffsetY`) is omitted — it is fully re-derived from the
  * code when this object is passed back to the constructor. The one exception is
- * a glyph with no code of its own to re-derive it from, such as a
- * run of X letters that is one character (`Xhαllo`) or a glyph whose option binds to its
- * part (`[color=red]>Xm`); there the metadata is written out so the
- * reconstruction still lays the glyph out the same way. `{ deep: true }`
+ * a glyph with no code of its own to re-derive it from, such as a custom
+ * external glyph or a glyph whose option binds to its part
+ * (`[color=red]>B4`); there the metadata is written out so the
+ * reconstruction still lays the glyph out the same way. A letter of a text
+ * needs none: its part (`{ text: 'a' }`) says what it is. `{ deep: true }`
  * retains that metadata plus nested sub-parts for `toString()`/`merge()`; those
  * extra fields are not part of this type.
  *
@@ -1087,13 +1103,17 @@ export interface BlissJSON {
       shrinksPrecedingWordSpace?: boolean;
       isIndicator?: boolean;
       parts?: Array<{
-        /** The part's code. Absent on an inline text, which has `text` instead. */
+        /** The part's code. Absent on a letter of a text, which has `text` instead. */
         codeName?: string;
         /**
-         * The text of an inline text (`!Karl!` is `{ text: 'Karl' }`). Only
-         * the first part of a character can be one, and it names no code. The
-         * text must be one the string form can write between its `!` marks:
-         * not empty, and with no `!` followed by `/`, `;`, `^`, `:` or `{`.
+         * A letter of a text, which names no code: `!Karl!` is four
+         * characters, each holding one part, `{ text: 'K' }` to
+         * `{ text: 'l' }`. Read back, a text of several letters in the first
+         * part of a character is one character for each letter
+         * (`{ text: 'Karl' }` reads as `!Karl!`); in a later part it is one
+         * letter (`B313;!a!:12,0`), since a word cannot be a part. The text
+         * must be one the string form can write between its `!` marks: not
+         * empty, and with no `!` followed by `/`, `;`, `^`, `:` or `{`.
          */
         text?: string;
         options?: Record<string, string | number | boolean>;
@@ -1129,9 +1149,12 @@ export interface BlissJSON {
  *   "cannot draw this text". It never answers a box or another stand-in of
  *   its own for a letter it does not have.
  * - It is asked for a text the built-in letters cannot draw whole, in an
- *   inline text, a caption or a run of X letters: first for the whole text and then, where
- *   it answers `null`, for each letter with no built-in shape. It is asked
- *   once for a text at a size while one picture is built.
+ *   inline text or a caption, first for the whole text. Where it answers for
+ *   an inline text, it is asked also for the text through each letter and
+ *   for each letter alone: their `advance` says where each letter stands.
+ *   Where it answers `null`, it is asked for each letter with no built-in
+ *   shape. Each of these texts is asked once at a size while one picture is
+ *   built.
  * - A function that throws, or answers anything but a {@link TextRunDrawing},
  *   is read as answering `null`: building a picture never throws what the
  *   function throws.
@@ -1513,8 +1536,9 @@ export declare class BlissSVGBuilder {
    *
    * The output uses the compact shorthand wherever it means the same thing: a
    * space that matches the default for its position is written as a bare
-   * separator (`H//QSP/H`, not `H/TSP/QSP/H`), and consecutive single external
-   * letters are written as one word (`Xhello`, not `Xh/Xe/Xl/Xl/Xo`). An
+   * separator (`H//QSP/H`, not `H/TSP/QSP/H`), and letters that follow each
+   * other are written as one text (`!hello!`, not `!h!/!e!/!l!/!l!/!o!`),
+   * the older X spelling too (`Xhello` comes back as `!hello!`). An
    * element that diverges stays explicit, and the rendered result is the same
    * either way. A position is likewise written one way whichever spelling
    * authored it: the number is normalized (`[x=5.0]` and `[x=+5]` come back as
@@ -1680,8 +1704,8 @@ export declare class BlissSVGBuilder {
    *   or a change violates the definition rules: an unknown property or internal/type
    *   flag (e.g. `type`, `isBuiltIn`) for the definition;
    *   `getPath` not a function; empty, whitespace-only, or non-string `codeString`; a `;;` in `codeString`;
-   *   a `/` in a glyph-or-shape `codeString`, or one that is an external-letter run
-   *   standing for several letters (`XOH` is shorthand for `XO/XH`); a disallowed
+   *   a `/` in a glyph-or-shape `codeString`, or one that is a text of several
+   *   letters (`!OH!`, or the older `XOH`); a disallowed
    *   reference type; a circular
    *   reference; a `;`-part that is itself a composition; a glyph `codeString` that
    *   bakes an indicator (or an `isIndicator` change that leaves one baked); internal
