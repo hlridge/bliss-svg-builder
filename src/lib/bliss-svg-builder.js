@@ -453,7 +453,6 @@ class BlissSVGBuilder {
   // text drawer, wrapped so that it is asked once for a text (#rebuild).
   #textEnv = {};
   #captionEnv = {};
-  #letterSpace = 0; // The document's letter spacing, once its options are read
 
   // One options bag with every refused text value reported and removed. The bag
   // is copied rather than edited, and only when something was actually refused,
@@ -1070,7 +1069,6 @@ class BlissSVGBuilder {
       }
       const { processed, authored } = this.#processOptions(obj.options, isTopLevel);
       obj.options = processed;
-      if (isTopLevel) this.#letterSpace = processed.letterSpace ?? 0;
       // Below the global bracket, where the split loop does not reach, an
       // element background's keys leave the element's own attributes for the
       // backgrounds inside it (#takeBackgroundKeys).
@@ -1090,9 +1088,7 @@ class BlissSVGBuilder {
   #reportText(text) {
     const written = '!' + text + '!';
     this.#reportLineBreak(text, written, 'an inline text');
-    // Laid out as the tree lays it out, with the document's letter spacing: a
-    // run the device measures is then measured once.
-    this.#reportMissingLetters(layoutTextRun(text, TEXT_EM_SIZE, this.#textEnv, this.#letterSpace).missing, written, 'an inline text');
+    this.#reportMissingLetters(layoutTextRun(text, TEXT_EM_SIZE, this.#textEnv).missing, written, 'an inline text');
   }
 
   // Where each caption key is at home: a caption belongs to a word, or to the
@@ -2376,13 +2372,8 @@ class BlissSVGBuilder {
       ...(measurer !== null && { measurer }),
     };
     // A caption's fixed gap is a rule for the boxes of built-in letters: a
-    // caption the device's font draws keeps the font's own spacing, so the
-    // device is never asked to space one.
-    this.#captionEnv = {
-      ...this.#textEnv,
-      ...(measurer !== null && { measurer: Object.assign((run, size) => measurer(run, size), { advanceOf: measurer.advanceOf }) }),
-    };
-    this.#letterSpace = 0;
+    // caption the device's font draws keeps the font's own spacing.
+    this.#captionEnv = { ...this.#textEnv, deviceOwnSpacing: true };
 
     this.#normalizeMalformedPartInvariant();
     this.#normalizeFailedWordInvariant();

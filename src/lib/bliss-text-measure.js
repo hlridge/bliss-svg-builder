@@ -92,25 +92,34 @@ const written = (number) => String(parseFloat(Number(number).toFixed(4)));
  * @param {string} run.fill - The colour, as it is written into an attribute.
  * @param {number} [run.outline] - A line width to draw the letters with as
  *   well, in the stroke the element inherits; filled only without one.
- * @param {number} [run.spacing] - The letter spacing the run was measured
- *   with, in grid units; none where it was measured with none.
+ * @param {Array<{text: string, x: number}>} [run.letters] - For a run from
+ *   left to right whose letters stand a letter spacing apart: each letter as
+ *   it is written and where it is written from, from the left end of the
+ *   run. The element then holds one `<tspan x>` a letter and no letter
+ *   spacing. An engine that is told a letter spacing may also space a mark
+ *   written apart from its letter, drop the font's kerning and part a joined
+ *   pair, none of which its canvas measures; a letter written at its own
+ *   place is drawn there by every engine.
  * @returns {string}
  */
-export function deviceTextElement({ text, x, y, size, lang, direction, advance, fill, outline, spacing }) {
+export function deviceTextElement({ text, x, y, size, lang, direction, advance, fill, outline, letters }) {
   // A right-to-left run starts at its right end.
   const start = direction === 'rtl' ? x + advance : x;
   const stroke = outline ? `stroke-width="${outline}"` : 'stroke="none"';
   const language = escapeHtml(asXmlText(lang));
   const style = `font-family:${DEVICE_TEXT_FAMILY};font-size:${written(size)}px;font-style:normal;font-weight:400;font-stretch:100%;`
     + 'font-size-adjust:none;font-kerning:normal;font-variant:normal;font-feature-settings:normal;font-variation-settings:normal;'
-    + `font-optical-sizing:auto;letter-spacing:${spacing ? `${written(spacing)}px` : '0'};word-spacing:0;text-transform:none;text-indent:0;text-rendering:auto;`
+    + 'font-optical-sizing:auto;letter-spacing:0;word-spacing:0;text-transform:none;text-indent:0;text-rendering:auto;'
     + `text-anchor:start;dominant-baseline:alphabetic;direction:${direction};unicode-bidi:normal;writing-mode:horizontal-tb;`
     // Not inherited, so only a page rule that names text elements reaches
     // these two, and one that does lifts or lowers the whole run.
     + 'alignment-baseline:baseline;baseline-shift:0;'
     + 'white-space:pre;-webkit-text-security:none;text-emphasis-style:none';
+  const held = letters
+    ? letters.map((letter) => `<tspan x="${written(x + letter.x)}">${escapeHtml(letter.text)}</tspan>`).join('')
+    : escapeHtml(text);
   return `<text x="${written(start)}" y="${written(y)}" fill="${fill}" ${stroke} xml:space="preserve"`
-    + ` lang="${language}" xml:lang="${language}" style="${style}">${escapeHtml(text)}</text>`;
+    + ` lang="${language}" xml:lang="${language}" style="${style}">${held}</text>`;
 }
 
 // Whether the program running this is a browser that lays out SVG text
@@ -215,8 +224,9 @@ const inkColumns = (context, width, height) => {
 };
 
 // Everything that shapes a text on a canvas, with the values the <text> pins.
-// `spacing` is the letter spacing of the run, in grid units.
-const prepareContext = (context, em, direction, spacing = 0) => {
+// Nothing is measured with a letter spacing: where the letters of a run stand
+// a spacing apart, the layout adds it and writes each letter at its place.
+const prepareContext = (context, em, direction) => {
   context.font = `${em}px ${DEVICE_TEXT_FAMILY}`;
   context.direction = direction;
   context.textAlign = 'left';
@@ -224,13 +234,13 @@ const prepareContext = (context, em, direction, spacing = 0) => {
   context.fontKerning = 'normal';
   context.fontStretch = 'normal';
   context.fontVariantCaps = 'normal';
-  context.letterSpacing = `${spacing * MEASURE_SCALE}px`;
+  context.letterSpacing = '0px';
   context.wordSpacing = '0px';
   context.textRendering = 'auto';
   context.fillStyle = '#000';
 };
 
-const readInk = (text, size, lang, direction, spacing) => {
+const readInk = (text, size, lang, direction) => {
   let canvas;
   let context;
   try {
@@ -246,14 +256,12 @@ const readInk = (text, size, lang, direction, spacing) => {
 
   const em = size * MEASURE_SCALE;
   // Sizing a canvas resets its context, so this is done again after it.
-  const prepare = () => prepareContext(context, em, direction, spacing);
+  const prepare = () => prepareContext(context, em, direction);
 
-  // A canvas adds the letter spacing after every letter, the last one too:
-  // that room is no part of the run.
   let advance;
   try {
     prepare();
-    advance = context.measureText(text).width / MEASURE_SCALE - spacing;
+    advance = context.measureText(text).width / MEASURE_SCALE;
   } catch {
     return null;
   }
@@ -312,15 +320,12 @@ const readInk = (text, size, lang, direction, spacing) => {
  * @param {number} size - The em size in grid units.
  * @param {string} lang - The language the text is written in, or ''.
  * @param {'ltr' | 'rtl'} direction
- * @param {number} [spacing] - A letter spacing to measure the run with, in
- *   grid units. The length answered leaves out the room a canvas adds after
- *   the last letter.
  * @returns {{advance: number, inkLeft: number, inkRight: number, trusted: boolean} | null}
  */
-const measure = (text, size, lang, direction, spacing = 0) => {
-  const key = JSON.stringify([text, size, lang, direction, spacing]);
+const measure = (text, size, lang, direction) => {
+  const key = JSON.stringify([text, size, lang, direction]);
   if (!memory.has(key)) {
-    const answer = readInk(text, size, lang, direction, spacing);
+    const answer = readInk(text, size, lang, direction);
     if (answer === null) return null;
     if (memory.size >= MEASURE_MEMORY_LIMIT) memory.clear();
     memory.set(key, answer);
@@ -349,29 +354,26 @@ const lengthContextFor = (lang) => {
 };
 
 /**
- * The width a canvas answers for a text in the device's own font, in grid
- * units, with a letter spacing the canvas is set to: a canvas that spaces
- * the text counts the spacing after every letter, the last one too. No pixel
- * is read, so it costs a small part of what `measure` does, and it says
- * nothing of where the ink lies. Kept and forgotten with what `measure`
- * remembers. Null where there is no canvas to measure on or the answer is no
- * length.
+ * How long a text is when the device's own font draws it alone: the font's
+ * own width of it, in grid units. No pixel is read, so it costs a small part
+ * of what `measure` does, and it says nothing of where the ink lies. Kept
+ * and forgotten with what `measure` remembers. Null where there is no canvas
+ * to measure on or the answer is no length.
  *
  * @param {string} text - No line breaks, nothing XML cannot hold.
  * @param {number} size - The em size in grid units.
  * @param {string} lang - The language the text is written in, or ''.
  * @param {'ltr' | 'rtl'} direction
- * @param {number} spacing - The letter spacing, in grid units.
  * @returns {number | null}
  */
-const canvasWidthOf = (text, size, lang, direction, spacing) => {
-  const key = JSON.stringify(['length', text, size, lang, direction, spacing]);
+const lengthOf = (text, size, lang, direction) => {
+  const key = JSON.stringify(['length', text, size, lang, direction]);
   if (!memory.has(key)) {
     const context = lengthContextFor(lang);
     if (context === null) return null;
     let length;
     try {
-      prepareContext(context, size * MEASURE_SCALE, direction, spacing);
+      prepareContext(context, size * MEASURE_SCALE, direction);
       length = context.measureText(text).width / MEASURE_SCALE;
     } catch {
       return null;
@@ -381,28 +383,6 @@ const canvasWidthOf = (text, size, lang, direction, spacing) => {
     memory.set(key, length);
   }
   return memory.get(key);
-};
-
-// How long a text is when the device's own font draws it alone with a letter
-// spacing between its letters: the canvas's width of it, less the room after
-// its last letter. Null where it cannot be had or is no length.
-const lengthOf = (text, size, lang, direction, spacing) => {
-  const width = canvasWidthOf(text, size, lang, direction, spacing);
-  return width === null || width - spacing < 0 ? null : width - spacing;
-};
-
-const numberOrNone = (spacing) => (typeof spacing === 'number' && Number.isFinite(spacing) ? spacing : 0);
-
-// The letter spacing a run is measured and written with, of the one asked
-// for: none for a run written from right to left, and none where the canvas
-// does not space the text (it answers the same width with the spacing as
-// without). The text element would be drawn spaced all the same, and the run
-// would not lie where it was measured.
-const spacingCarried = (text, size, lang, direction, asked) => {
-  const spacing = numberOrNone(asked);
-  if (spacing === 0 || direction === 'rtl') return 0;
-  const spaced = canvasWidthOf(text, size, lang, direction, spacing);
-  return spaced !== null && spaced !== canvasWidthOf(text, size, lang, direction, 0) ? spacing : 0;
 };
 
 /**
@@ -428,34 +408,25 @@ export function deviceTextMeasurer() {
  * of the page and the direction of the run, which are what it was measured
  * in. It answers null for a run it cannot measure.
  *
- * Asked with a letter spacing too (grid units at that size), it measures the
- * run with the spacing between its letters and answers the `spacing` it
- * measured with, which the run's element is to be written with. It answers
- * none where it measured with none: a run written from right to left, and a
- * text the canvas does not space.
- *
  * Its `advanceOf` answers how long a part of a run is when drawn alone, at
- * the run's size, in the run's direction (a part is laid out as the run is,
- * whatever its own first letter) and with the run's letter spacing between
- * its letters, or null: what a letter's place inside the run is worked out
- * from.
+ * the run's size and in the run's direction (a part is laid out as the run
+ * is, whatever its own first letter), or null: what a letter's place inside
+ * the run is worked out from.
  *
- * @returns {(((run: string, size: number, spacing?: number) => ({text: string,
- *   lang: string, direction: 'ltr' | 'rtl', advance: number, inkLeft: number,
- *   inkRight: number, trusted: boolean, spacing?: number} | null))
- *   & {advanceOf: (part: string, size: number, direction: 'ltr' | 'rtl', spacing?: number) => (number | null)}) | null}
+ * @returns {(((run: string, size: number) => ({text: string, lang: string,
+ *   direction: 'ltr' | 'rtl', advance: number, inkLeft: number,
+ *   inkRight: number, trusted: boolean} | null))
+ *   & {advanceOf: (part: string, size: number, direction: 'ltr' | 'rtl') => (number | null)}) | null}
  */
 export function deviceRunMeasurer() {
   const device = deviceTextMeasurer();
   if (device === null) return null;
-  const measurer = (run, size, spacing) => {
+  const measurer = (run, size) => {
     const text = asXmlText(run);
     const direction = textDirection(text);
-    const carried = spacingCarried(text, size, device.lang, direction, spacing);
-    const read = device.measure(text, size, device.lang, direction, carried);
-    return read === null ? null : { ...read, text, lang: device.lang, direction, ...(carried !== 0 && { spacing: carried }) };
+    const read = device.measure(text, size, device.lang, direction);
+    return read === null ? null : { ...read, text, lang: device.lang, direction };
   };
-  measurer.advanceOf = (part, size, direction, spacing) =>
-    lengthOf(asXmlText(part), size, device.lang, direction, numberOrNone(spacing));
+  measurer.advanceOf = (part, size, direction) => lengthOf(asXmlText(part), size, device.lang, direction);
   return measurer;
 }

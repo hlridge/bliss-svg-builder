@@ -15,13 +15,15 @@ import { alphabetData } from '../src/external-font-data/liberation-sans-svg-path
  *   the next letter's box starts; the run's first box starts one cut in and
  *   its last ends one cut before the run does.
  * - A run written from right to left, counted from its right end.
+ * - How far the run reaches beside its first and its last letter's box.
  * - What is asked of the drawer and of the measurer, and when.
  * - Lengths that cannot be had: the text before the letter, then even shares.
  * - The `width` of a letter drawn with a shape of its own.
  *
  * Does NOT cover:
- * - The letter spacing in a run the device's font draws (a later task); a
- *   run a drawer draws takes none, which is pinned here.
+ * - The letter spacing in a run the device's font draws, see
+ *   `bliss-text-run.whole-run-letter-space.test.js`; a run a drawer draws
+ *   takes none, which is pinned here.
  * - What a real font answers: the fonts here are rules. The three engines
  *   and a real font file were measured apart from the suite.
  * - The letters of a run of built-in shapes, see
@@ -243,6 +245,33 @@ describe('layoutTextRun letter places', () => {
     });
   });
 
+  describe('when asked how far the run reaches beside its first and last letter', () => {
+    it('reaches no further than their boxes in a run written from left to right', () => {
+      const layout = layoutTextRun('Γαι', TEXT_EM_SIZE, { drawer: fontDrawer() });
+      expect([layout.lead, layout.trail]).toEqual(close([0, 0]));
+    });
+
+    // the first letter's box is the rightmost and the last one's the leftmost:
+    // 5 lie between their left edges, 6 between their right edges
+    it('reaches left of its first letter and right of its last in a run written from right to left', () => {
+      const layout = layoutTextRun(SHALOM, TEXT_EM_SIZE, { drawer: fontDrawer() });
+      expect([layout.lead, layout.trail]).toEqual(close([5, 6]));
+    });
+
+    it('answers the same for a run the device\'s font draws', () => {
+      const layout = layoutTextRun(SHALOM, TEXT_EM_SIZE, { measurer: fontMeasurer({ direction: 'rtl' }) });
+      expect([layout.lead, layout.trail]).toEqual(close([5, 6]));
+    });
+
+    it('asks for no part of the run until the reach is asked for', () => {
+      const drawer = fontDrawer();
+      const layout = layoutTextRun('Γαι', TEXT_EM_SIZE, { drawer });
+      expect(drawer).toHaveBeenCalledTimes(1);
+      expect(layout.trail).toBeCloseTo(0, 10);
+      expect(drawer.mock.calls.length).toBeGreaterThan(1);
+    });
+  });
+
   describe('when the device\'s font draws the whole run', () => {
     it('places each letter by the lengths the measurer answers for parts of the run', () => {
       const letters = lettersOf('Γαι', { measurer: fontMeasurer() });
@@ -266,7 +295,7 @@ describe('layoutTextRun letter places', () => {
     it('measures the run itself once', () => {
       const measurer = fontMeasurer();
       expect(layoutTextRun('Γαι', TEXT_EM_SIZE, { measurer }).letters).toHaveLength(3);
-      expect(measurer).toHaveBeenCalledExactlyOnceWith('Γαι', TEXT_EM_SIZE, 0);
+      expect(measurer).toHaveBeenCalledExactlyOnceWith('Γαι', TEXT_EM_SIZE);
     });
 
     it('asks for no length until a letter\'s place is asked for', () => {

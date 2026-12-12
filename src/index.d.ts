@@ -58,8 +58,10 @@ export interface BlissOptions {
    * How much wider than the font's own spacing the letters of a text stand,
    * in grid units; a negative number is narrower. `'default'` and `0` are the
    * font's own spacing. Set for the whole picture. It acts on the built-in
-   * letters and on a text the device's font draws in a browser; a text a
-   * {@link TextDrawer} draws and a caption keep their font's spacing.
+   * letters and on a text the device's font draws in a browser, which is
+   * then written letter by letter (one `<tspan>` a letter, each at its own
+   * place); a text a {@link TextDrawer} draws and a caption keep their
+   * font's spacing.
    */
   letterSpace?: number | 'default';
   /**

@@ -182,7 +182,8 @@ describe('layoutTextRun letter space', () => {
       const measurer = () => ({ advance: 9, inkLeft: 0.5, inkRight: 8.5 });
       const layout = layoutTextRun('Γεια', TEXT_EM_SIZE, { measurer }, 0.5);
       expect(layout.letters.map((entry) => entry.letter)).toEqual(['Γ', 'ε', 'ι', 'α']);
-      expect([layout.inkLeft, layout.inkRight]).toEqual([0.5, 8.5]);
+      // the right ink edge moves with the last letter: three gaps of 0.5
+      expect([layout.inkLeft, layout.inkRight]).toEqual([0.5, 10]);
     });
 
     it('answers a place for each letter and the ink edges of a drawn run', () => {

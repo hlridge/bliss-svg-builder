@@ -93,7 +93,9 @@ const drawnWithPrevious = (previous, letter) => isPlainLetter(previous) && isPla
 //   follows - whether it stands in the run after the letter before it
 //   lead    - how far the run reaches left of the first letter's box (a run
 //             written from right to left starts at its right end)
-//   trail   - how far the run reaches right of the last letter's box
+//   trail   - how far the run reaches right of the last letter's box; both
+//             are the run layout's, which takes them with no letter spacing,
+//             so a spacing moves what follows the run with its last letter
 //   drawing - the layout of the piece this letter draws: the stretch of
 //             letters drawn with it, laid out alone; null for a letter that
 //             a letter before it draws
@@ -111,8 +113,6 @@ const letterPlansOf = (glyphs, { textEnv, letterSpace, reportMissingLetters }) =
       continue;
     }
     const places = layout.letters;
-    const left = Math.min(...places.map((place) => place.x));
-    const right = Math.max(...places.map((place) => place.x + place.width));
     const stretches = [];
     run.forEach((letter, index) => {
       if (index > 0 && drawnWithPrevious(run[index - 1], letter)) stretches.at(-1).push(letter);
@@ -130,8 +130,8 @@ const letterPlansOf = (glyphs, { textEnv, letterSpace, reportMissingLetters }) =
           source,
           place,
           follows: index > 0,
-          lead: index === 0 ? place.x - left : 0,
-          trail: index === run.length - 1 ? right - place.x - place.width : 0,
+          lead: index === 0 ? layout.lead : 0,
+          trail: index === run.length - 1 ? layout.trail : 0,
           drawing: at === 0 ? drawing : null,
         });
         index++;

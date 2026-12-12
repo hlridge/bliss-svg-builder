@@ -6,7 +6,7 @@
 
 import { alphabetData, textOnlyLetterShapes, textOnlyKerning, letterBoxCuts } from '../external-font-data/liberation-sans-svg-path-data.js';
 import { pathInkBounds, transformPath } from './bliss-path-bounds.js';
-import { deviceTextElement, textDirection } from './bliss-text-measure.js';
+import { asXmlText, deviceTextElement, textDirection } from './bliss-text-measure.js';
 import {
   TEXT_EM_SIZE, TEXT_BASELINE, LETTER_OUTLINE_LIFT, LINE_BREAK_PATTERN, descendsBelowTextBaseline,
 } from './bliss-constants.js';
@@ -240,10 +240,12 @@ const LETTER_BOX_CUT = letterBoxCuts / 2;
 // run from its start edge, which is the right end of a run written from right
 // to left; `x` is the left edge of the box from the left end of the run.
 //
-// In a run with a letter spacing every length holds the `spacing` between
-// its letters and none after its last, so a letter that starts where the
-// text before it ends starts the spacing after that.
-const lettersInWhole = (letters, advance, lengthOf, direction, scale, spacing = 0) => {
+// Answered with the letters: `starts`, where each letter is written from
+// along the run, and how far the run reaches beside its first and its last
+// letter's box (`lead` to the left of the first, `trail` to the right of
+// the last). The first letter of a run written from right to left is its
+// rightmost, so such a run reaches left of it by nearly its whole length.
+const lettersInWhole = (letters, advance, lengthOf, direction, scale) => {
   const cut = LETTER_BOX_CUT * scale;
   const count = letters.length;
   const lengths = new Map([[letters.join(''), advance]]);
@@ -265,7 +267,7 @@ const lettersInWhole = (letters, advance, lengthOf, direction, scale, spacing = 
     }
     const start = through[index] !== null && alone[index] !== null
       ? through[index] - alone[index]
-      : through[index - 1] !== null ? through[index - 1] + spacing : (advance * index) / count;
+      : through[index - 1] !== null ? through[index - 1] : (advance * index) / count;
     starts.push(Math.min(Math.max(start, starts[index - 1]), advance));
   });
 
@@ -278,23 +280,35 @@ const lettersInWhole = (letters, advance, lengthOf, direction, scale, spacing = 
     const width = Math.max(0, end - start);
     return { x: direction === 'rtl' ? advance - start - width : start, width };
   });
-  return letters.map((letter, index) => ({
-    letter: letterAsDrawn(letter),
-    x: boxes[index].x,
-    width: boxes[index].width,
-    advance: index + 1 < count ? boxes[index + 1].x - boxes[index].x : boxes[index].width,
-  }));
+  const last = boxes[count - 1];
+  return {
+    letters: letters.map((letter, index) => ({
+      letter: letterAsDrawn(letter),
+      x: boxes[index].x,
+      width: boxes[index].width,
+      advance: index + 1 < count ? boxes[index + 1].x - boxes[index].x : boxes[index].width,
+    })),
+    starts,
+    lead: boxes[0].x - Math.min(...boxes.map((box) => box.x)),
+    trail: Math.max(...boxes.map((box) => box.x + box.width)) - last.x - last.width,
+  };
 };
 
-// The letters of a run that is drawn whole, worked out when they are first
-// asked for: a caption is such a run too and asks for none, and every letter
-// costs two more questions to whatever draws the run.
+// One answer, worked out the first time it is asked for.
+const once = (work) => {
+  let answer = null;
+  return () => (answer ??= work());
+};
+
+// The letters of a run that is drawn whole and how far it reaches beside
+// them, worked out when one of them is first asked for: a caption is such a
+// run too and asks for none, and every letter costs two more questions to
+// whatever draws the run.
 const withLettersWhenAsked = (layout, lettersOfRun) => {
-  let letters = null;
-  return Object.defineProperty(layout, 'letters', {
-    enumerable: true,
-    get: () => (letters ??= lettersOfRun()),
-  });
+  for (const field of ['letters', 'lead', 'trail']) {
+    Object.defineProperty(layout, field, { enumerable: true, get: () => lettersOfRun()[field] });
+  }
+  return layout;
 };
 
 // What draws each run that was laid out here, kept beside the layout: the
@@ -341,26 +355,50 @@ const layoutOf = (items, letters, descends, missing) => {
 // counted by its width, as it is among the built-in letters: the measured ink
 // edge lies past it. A run from right to left starts at its right end. Its
 // letters are those of the run as written, each placed by what the measurer
-// answers for a part of the run laid out as the run is. Where the measurer
-// measured the run with a letter spacing, the piece holds it for the element
-// and every part is asked for with it.
-const deviceLayout = (run, size, measured, descends, letters, measurer) => {
-  const { text = run, advance, lang = '', direction = 'ltr', spacing = 0 } = measured;
+// answers for a part of the run laid out as the run is.
+//
+// A letter spacing is added here, between the letters of a run from left to
+// right, as it is between built-in letters: every letter stands where the
+// font puts it, plus the spacing for each letter before it, under zero or
+// not. The device is asked for nothing with a spacing. The piece of such a
+// run holds each letter with where it is written from, and the run reaches
+// beside its first and last letter as it does with no spacing, so what
+// follows it moves with its last letter. Its right ink edge is moved with
+// the last letter too. Not spaced: a run of one letter, a run written from
+// right to left, and a run laid out where the device keeps its own spacing.
+const deviceLayout = (run, size, measured, descends, letters, env, letterSpace) => {
+  const { text = run, advance, lang = '', direction = 'ltr' } = measured;
+  const scale = size / TEXT_EM_SIZE;
   const spaceFirst = /^\s/.test(text);
   const spaceLast = /\s$/.test(text);
   const [spaceLeft, spaceRight] = direction === 'rtl' ? [spaceLast, spaceFirst] : [spaceFirst, spaceLast];
   const inkLeft = spaceLeft ? 0 : measured.inkLeft;
   const inkRight = spaceRight ? advance : measured.inkRight;
-  const lengthOf = (part) => measurer.advanceOf?.(part, size, direction, spacing) ?? null;
-  return withLettersWhenAsked({
-    pieces: [{ kind: 'device', text, x: 0, length: advance, size, lang, direction, ...(spacing !== 0 && { spacing }) }],
-    letters: [],
-    advance,
-    inkLeft,
-    inkRight,
-    descends,
-    missing: [],
-  }, () => lettersInWhole(letters, advance, lengthOf, direction, size / TEXT_EM_SIZE, spacing));
+  const lengthOf = (part) => env.measurer.advanceOf?.(part, size, direction) ?? null;
+  const inWhole = once(() => lettersInWhole(letters, advance, lengthOf, direction, scale));
+  const spacing = direction === 'rtl' || env.deviceOwnSpacing || letters.length < 2 ? 0 : letterSpace * scale;
+  const piece = { kind: 'device', text, x: 0, length: advance, size, lang, direction };
+  const layout = { pieces: [piece], advance, inkLeft, inkRight, descends, missing: [] };
+  if (spacing === 0) return withLettersWhenAsked(layout, inWhole);
+
+  const wider = (letters.length - 1) * spacing;
+  const written = once(() => inWhole().starts.map((start, index) => ({ text: asXmlText(letters[index]), x: start + index * spacing })));
+  piece.length = advance + wider;
+  Object.defineProperty(piece, 'letters', { enumerable: true, get: written });
+  layout.advance = advance + wider;
+  layout.inkRight = inkRight + wider;
+  return withLettersWhenAsked(layout, once(() => {
+    const { letters: places, lead, trail } = inWhole();
+    return {
+      letters: places.map((place, index) => ({
+        ...place,
+        x: place.x + index * spacing,
+        advance: index + 1 < places.length ? place.advance + spacing : place.advance,
+      })),
+      lead,
+      trail,
+    };
+  }));
 };
 
 /**
@@ -381,22 +419,24 @@ const deviceLayout = (run, size, measured, descends, letters, measurer) => {
  * @param {(text: string, size: number) => ({path: string, advance: number} | null)} [env.drawer]
  *   Draws a text in the app's font, or answers null. Its path follows the
  *   conventions above.
- * @param {(text: string, size: number, spacing: number) => ({advance: number, inkLeft: number,
- *   inkRight: number, text?: string, lang?: string, direction?: 'ltr' | 'rtl', spacing?: number} | null)} [env.measurer]
+ * @param {(text: string, size: number) => ({advance: number, inkLeft: number,
+ *   inkRight: number, text?: string, lang?: string, direction?: 'ltr' | 'rtl'} | null)} [env.measurer]
  *   Measures a text as the device's own font draws it: its length and its
  *   ink edges from the left end of the run, with the text as it was measured
- *   where that is not the text asked for. Null where it cannot. It is asked
- *   with the letter spacing at the run's size and answers the `spacing` it
- *   measured with, where it measured with one. Its
- *   `advanceOf(part, size, direction, spacing)`, where it has one, answers
- *   how long a part of the run is when drawn alone, laid out in that
- *   direction with that letter spacing.
+ *   where that is not the text asked for. Null where it cannot. It is never
+ *   asked with a letter spacing. Its `advanceOf(part, size, direction)`,
+ *   where it has one, answers how long a part of the run is when drawn
+ *   alone, laid out in that direction.
+ * @param {boolean} [env.deviceOwnSpacing] - True where a run the device's
+ *   font draws keeps the font's own spacing whatever `letterSpace` is: a
+ *   caption, whose letter spacing is a rule for the boxes of built-in
+ *   letters.
  * @param {number} [letterSpace] - The letter spacing: how much wider than the
  *   font's own spacing the letters stand, in grid units at the built-in size
- *   (negative: narrower). See letterGap. A run the device's font draws
- *   carries it as the letter spacing of its text element, where the measurer
- *   measured with it; a run the app's drawer draws comes back as one
- *   finished outline and does not take it.
+ *   (negative: narrower). See letterGap. In a run the device's font draws
+ *   from left to right it is added between the letters, each of which is
+ *   then written at its own place (see deviceLayout); a run the app's drawer
+ *   draws comes back as one finished outline and does not take it.
  * @param {'drawer' | 'device' | 'letters' | null} [source] - For a stretch of
  *   a longer run: what draws that run (see textRunSourceOf), so the stretch
  *   is drawn by the same, whatever its own letters are. A stretch the source
@@ -405,12 +445,14 @@ const deviceLayout = (run, size, measured, descends, letters, measurer) => {
  *   pieces: Array<{kind: 'path', d: string, x: number}
  *     | {kind: 'box', x: number, width: number, height: number}
  *     | {kind: 'device', text: string, x: number, length: number, size: number,
- *       lang: string, direction: 'ltr' | 'rtl', spacing?: number}>,
+ *       lang: string, direction: 'ltr' | 'rtl', letters?: Array<{text: string, x: number}>}>,
  *   letters: Array<{letter: string, x: number, width: number, advance: number}>,
  *   advance: number, inkLeft: number, inkRight: number,
- *   descends: boolean, missing: string[]
+ *   descends: boolean, missing: string[], lead?: number, trail?: number
  * }} `pieces`: what to draw, each from its own origin at `x`; a box stands on
- *   the baseline. `letters`: one entry for each letter, in reading order:
+ *   the baseline. A device piece whose letters stand a letter spacing apart
+ *   holds them (`letters`): each as it is written and where it is written
+ *   from, from the piece's own origin. `letters`: one entry for each letter, in reading order:
  *   the letter as it is drawn (a no-break space, like a tab or a line break,
  *   as a space), where its box starts, how wide its box is and how far the
  *   next letter's starts from there (its own box's width for the last). In a
@@ -425,6 +467,9 @@ const deviceLayout = (run, size, measured, descends, letters, measurer) => {
  *   reaches under the baseline, from the built-in data alone (a letter with
  *   no built-in shape counts as descending), so the answer is the same
  *   whatever draws the run. `missing`: the letters drawn as boxes, each once.
+ *   `lead` and `trail`, of a run a drawer or the device's font draws whole:
+ *   how far the run reaches left of its first letter's box and right of its
+ *   last letter's, taken with no letter spacing.
  */
 export function layoutTextRun(text, size, env = {}, letterSpace = 0, source = null) {
   const scale = size / TEXT_EM_SIZE;
@@ -450,10 +495,10 @@ export function layoutTextRun(text, size, env = {}, letterSpace = 0, source = nu
       const item = { ...drawnItem(drawn), x: 0 };
       const lengthOf = (part) => drawerFor(part)?.advance ?? null;
       return drawnBy(withLettersWhenAsked(layoutOf([item], [], descends, []),
-        () => lettersInWhole(letters, drawn.advance, lengthOf, textDirection(run), scale)), 'drawer');
+        once(() => lettersInWhole(letters, drawn.advance, lengthOf, textDirection(run), scale))), 'drawer');
     }
-    const measured = env.measurer?.(run, size, letterSpace * scale) ?? null;
-    if (measured !== null) return drawnBy(deviceLayout(run, size, measured, descends, letters, env.measurer), 'device');
+    const measured = env.measurer?.(run, size) ?? null;
+    if (measured !== null) return drawnBy(deviceLayout(run, size, measured, descends, letters, env, letterSpace), 'device');
   }
 
   const missing = new Set();
@@ -541,6 +586,6 @@ export function textRunDeviceText(layout, left, baseline, { fill, outline }) {
   return layout.pieces.filter((piece) => piece.kind === 'device')
     .map((piece) => deviceTextElement({
       text: piece.text, x: left + piece.x, y: baseline, size: piece.size,
-      lang: piece.lang, direction: piece.direction, advance: piece.length, fill, outline, spacing: piece.spacing,
+      lang: piece.lang, direction: piece.direction, advance: piece.length, fill, outline, letters: piece.letters,
     })).join('');
 }

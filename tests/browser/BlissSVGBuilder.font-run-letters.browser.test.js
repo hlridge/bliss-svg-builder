@@ -17,18 +17,22 @@ import {
  *   own at its place, the screen shows the picture of the text drawn whole.
  * - A letter as a later part of a character stands by its box, as the same
  *   letter does as a character, and is written from one cut before its place.
- * - `letter-space`: the letters stand the number further apart on the screen
- *   as in the layout; a text from right to left is drawn as without it.
+ * - `letter-space`: the text is written letter by letter, and the letters
+ *   stand the number further apart on the screen as in the layout, also in
+ *   the texts an engine spaces wrongly when it is told a letter spacing (a
+ *   mark written apart from its letter, an emoji joined from several, pairs
+ *   a font kerns or joins, Thai, Hindi); every letter is drawn where the
+ *   layout has it; a number under zero; a text from right to left is drawn
+ *   as without it.
  *
  * Does NOT cover:
  * - Where the text stands among symbols, captions, style rules of the page,
  *   workers, see `BlissSVGBuilder.device-text.browser.test.js`.
  * - A joined script (Arabic) letter by letter: written apart its letters
  *   lose their joins, and their places are near, not exact.
- * - `letter-space` in WebKit on a text with an accent mark written apart
- *   from its letter, or with an emoji joined from several: the screen spaces
- *   each of them, the layout does not (measured 0.5 wider for each mark at
- *   `letter-space=0.5`). Open: a gate for the release, with Safari itself.
+ * - Safari itself: Playwright's WebKit is not it. The way a spaced text is
+ *   written here was measured exact in real Safari on a page of its own
+ *   (2026-12-12, nine texts).
  * - The same rules on a fake device, see
  *   `tests/BlissSVGBuilder.font-run-letters.test.js` and
  *   `tests/BlissSVGBuilder.font-run-letter-space.test.js`.
@@ -56,6 +60,18 @@ const DEVICE_TEXTS = [
 // Arabic joins its letters, so it is not one of the texts read letter by letter.
 const SEPARATE_LETTER_TEXTS = DEVICE_TEXTS.map(([text]) => text).filter((text) => text !== 'مرحبا');
 const textsWritten = (direction) => DEVICE_TEXTS.filter(([, way]) => way === direction).map(([text]) => text);
+// Texts that an engine told a letter spacing draws wider than its canvas
+// measures them: marks written apart from their letters, an emoji joined
+// from three, pairs a font kerns, a pair a font may join, Thai and Hindi.
+const HARD_TO_SPACE_TEXTS = [
+  'Việt Nam'.normalize('NFD'),
+  'étéλ'.normalize('NFD'),
+  `a${String.fromCodePoint(0x1F468, 0x200D, 0x1F469, 0x200D, 0x1F467)}b`,
+  'AVAVAVệ',
+  'officeλ',
+  'ที่นี่',
+  'हिंदी',
+];
 
 const lettersOf = (built) => built.characters.slice(1, -1);
 const spanOf = (letters) =>
@@ -154,16 +170,45 @@ describe.each([
       return (edges[1] - edges[0]) / (built.pixelOf(1) - built.pixelOf(0));
     };
 
-    it.each(textsWritten('ltr'))('stands the letters of %s the number further apart, on the screen as in the layout', async (text) => {
+    it.each([...textsWritten('ltr'), ...HARD_TO_SPACE_TEXTS])('stands the letters of %s the number further apart, on the screen as in the layout', async (text) => {
       const plain = await builtInPage(`B313/!${text}!/B313`);
       const spaced = await builtInPage(`[letter-space=${NUMBER}]||B313/!${text}!/B313`);
       const gaps = lettersOf(plain).length - 1;
-      expect(spaced.svg).toContain(`letter-spacing:${NUMBER}px`);
+      expect(spaced.svg).toContain(';letter-spacing:0;');
       expect(spaced.svg.split('<text')).toHaveLength(2);
+      expect(spaced.svg.split('<tspan')).toHaveLength(gaps + 2);
       // to the four decimals a picture is written with: a canvas answers a
       // length as a single-precision number
       expect(spanOf(lettersOf(spaced)) - spanOf(lettersOf(plain))).toBeCloseTo(NUMBER * gaps, 4);
       expect(Math.abs((await inkWidthOf(spaced)) - (await inkWidthOf(plain)) - NUMBER * gaps)).toBeLessThan(TOLERANCE);
+    });
+
+    // note: a bracket written before a text is on every letter, and a letter
+    // with something of its own is drawn apart, as a text element of its own
+    it.each(textsWritten('ltr'))('draws every spaced letter of %s where the layout has it: written apart, the letters give the same picture', async (text) => {
+      const whole = await builtInPage(`[letter-space=${NUMBER}]||B313/!${text}!/B313`);
+      const apart = await builtInPage(`[letter-space=${NUMBER}]||B313/[color=#000000]!${text}!/B313`);
+      expect(apart.svg.split('<text')).toHaveLength(lettersOf(whole).length + 1);
+      expect(apart.characters).toEqual(whole.characters);
+      expect(await largestPixelDifferenceOf(apart.png, whole.png)).toBeLessThan(SAME_PICTURE);
+    });
+
+    // a symbol, the letters, a symbol: the first letter stays, each later
+    // letter moves by the number for each letter before it, and the symbol
+    // after the text moves with the last letter
+    it.each([
+      ['Γι', -1.2], ['Γι', -1.3], ['Kιμ', -1.5], ['Γεια', -3], ['Γεια', -5], ['Γεια', -10],
+    ])('moves every letter of %s by %s for each letter before it, and draws each where it stands', async (text, number) => {
+      const plain = await builtInPage(`B313/!${text}!/B291`);
+      const whole = await builtInPage(`[letter-space=${number}]||B313/!${text}!/B291`);
+      const apart = await builtInPage(`[letter-space=${number}]||B313/[color=#000000]!${text}!/B291`);
+      const count = lettersOf(plain).length;
+      const moved = whole.characters.map((character, index) => character.x - plain.characters[index].x);
+      const wanted = [0, ...lettersOf(plain).map((_, index) => index * number), (count - 1) * number];
+      moved.forEach((distance, index) => expect(distance).toBeCloseTo(wanted[index], 4));
+      expect(whole.svg.split('<tspan')).toHaveLength(count + 1);
+      expect(apart.characters).toEqual(whole.characters);
+      expect(await largestPixelDifferenceOf(apart.png, whole.png)).toBeLessThan(SAME_PICTURE);
     });
 
     it.each(textsWritten('rtl'))('draws %s, written from right to left, as with nothing written', async (text) => {

@@ -747,6 +747,21 @@ describe('deviceRunMeasurer', () => {
       expect(seen).toEqual(['Ka', 'Ka']);
     });
 
+    // pins the limit on the lengths kept: without it they grow without end
+    it('starts its memory over once it has kept as many lengths as it keeps answers', async () => {
+      const seen = [];
+      const font = (text, em) => { seen.push(text); return plainFont(text, em); };
+      const { deviceRunMeasurer, MEASURE_MEMORY_LIMIT } = await load(fakeDocument({ font }));
+      const measurer = deviceRunMeasurer();
+      measurer.advanceOf('first', 5, 'ltr');
+      for (let index = 1; index < MEASURE_MEMORY_LIMIT; index += 1) measurer.advanceOf(`t${index}`, 5, 'ltr');
+      measurer.advanceOf('first', 5, 'ltr');
+      expect(seen).toHaveLength(MEASURE_MEMORY_LIMIT);
+      measurer.advanceOf('one more', 5, 'ltr');
+      measurer.advanceOf('first', 5, 'ltr');
+      expect(seen).toHaveLength(MEASURE_MEMORY_LIMIT + 2);
+    });
+
     it('answers null where there is no canvas to measure on', async () => {
       const { deviceRunMeasurer } = await load(fakeDocument({ font: plainFont, noContext: true }));
       expect(deviceRunMeasurer().advanceOf('Ka', 5, 'ltr')).toBeNull();

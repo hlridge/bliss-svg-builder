@@ -6,27 +6,30 @@ import { letterBoxCuts } from '../src/external-font-data/liberation-sans-svg-pat
 
 /**
  * Pins what the option `letter-space` does to a text that a font draws as
- * one run: the device's font carries it as the letter spacing of the text
- * element, and a run the app's text drawer draws does not take it.
+ * one run: a text the device's font draws is written letter by letter, each
+ * letter at its own place and with no letter spacing, and a run the app's
+ * text drawer draws does not take the option.
  *
  * Covers:
  * - A text the device draws: where its letters stand, the element written,
- *   what stands after it, a negative number, `default` and 0.
+ *   what the device is asked, what stands after the text, `default` and 0.
+ * - A number under zero, also by more than the letters are wide: every
+ *   letter moves by the number for each letter before it, and none is lost.
  * - The same picture from the bracket, the options argument, the older name
  *   `external-glyph-space` and the X spelling of the text.
  * - A letter drawn apart inside a spaced run.
  * - A text the app's text drawer draws: unchanged by the option.
- * - A caption the device draws: unchanged by the option.
+ * - A caption the device draws: unchanged by the option, and never spaced.
  * - The save.
  *
  * Does NOT cover:
  * - The option among built-in letters, its values and its refusals, see
  *   `BlissSVGBuilder.letter-space.test.js`.
- * - How the run routine places the letters of a spaced run, see
- *   `bliss-text-run.whole-run-letter-space.test.js`.
- * - The canvas a spaced run is measured on, a run from right to left and a
- *   canvas that does not space, see
- *   `bliss-text-measure.letter-spacing.test.js`. The device here is a fake.
+ * - How the run routine places the letters of a spaced run, and a run from
+ *   right to left, see `bliss-text-run.whole-run-letter-space.test.js`.
+ * - How the text element writes its letters, and that the device measures
+ *   with no spacing, see `bliss-text-measure.letter-spacing.test.js`. The
+ *   device here is a fake.
  * - Real browsers, see `tests/browser/`.
  */
 
@@ -40,15 +43,14 @@ const CUT = letterBoxCuts / 2;
 const ROOM = 2;
 const BOX = ROOM - letterBoxCuts;
 
-// A font that gives every letter a room of 2, with the letter spacing it is
-// asked for between every two letters.
-const lengthOf = (text, spacing = 0) => [...text].length * ROOM + ([...text].length - 1) * spacing;
-const spacingDevice = () => Object.assign(
-  vi.fn((run, size, spacing = 0) => ({
-    text: run, lang: 'el', direction: 'ltr', trusted: true, spacing,
-    advance: lengthOf(run, spacing), inkLeft: 0.25, inkRight: lengthOf(run, spacing) - 0.25,
+// A font that gives every letter a room of 2. It knows no letter spacing.
+const lengthOf = (text) => [...text].length * ROOM;
+const fontDevice = () => Object.assign(
+  vi.fn((run) => ({
+    text: run, lang: 'el', direction: 'ltr', trusted: true,
+    advance: lengthOf(run), inkLeft: 0.25, inkRight: lengthOf(run) - 0.25,
   })),
-  { advanceOf: vi.fn((part, size, direction, spacing = 0) => lengthOf(part, spacing)) },
+  { advanceOf: vi.fn((part) => lengthOf(part)) },
 );
 // A text drawer of the same font: every letter a bar 1.5 wide, 0.25 into its room.
 const barDrawer = (text) => ({
@@ -57,17 +59,23 @@ const barDrawer = (text) => ({
 });
 
 const measured = (input, options) => {
-  device.measurer = spacingDevice();
+  device.measurer = fontDevice();
   return new BlissSVGBuilder(input, options);
 };
 const charactersOf = (builder) => builder.elements.children[0].children;
 const startsOf = (builder) => charactersOf(builder).map((character) => character.x);
 const widthsOf = (builder) => charactersOf(builder).map((character) => character.width);
 const close = (numbers) => numbers.map((number) => expect.closeTo(number, 4));
-const textAt = (text, x, spacing, more = {}) => deviceTextElement({
-  text, x, y: 16, size: TEXT_EM_SIZE, lang: 'el', direction: 'ltr', advance: lengthOf(text, spacing), fill: '#000000', spacing, ...more,
+// The element of a text written whole at x, and of one written letter by
+// letter with a spacing between its letters.
+const textAt = (text, x, more = {}) => deviceTextElement({
+  text, x, y: 16, size: TEXT_EM_SIZE, lang: 'el', direction: 'ltr', advance: lengthOf(text), fill: '#000000', ...more,
 });
-const textElementsOf = (builder) => builder.svgCode.match(/<text [^>]*>[^<]*<\/text>/g) ?? [];
+const spacedTextAt = (text, x, spacing, more = {}) => textAt(text, x, {
+  letters: [...text].map((letter, index) => ({ text: letter, x: index * (ROOM + spacing) })), ...more,
+});
+const textElementsOf = (builder) => builder.svgCode.match(/<text [^>]*>.*?<\/text>/g) ?? [];
+const tspanLettersOf = (builder) => Array.from(builder.svgCode.matchAll(/<tspan x="[^"]*">([^<]*)<\/tspan>/g), (match) => match[1]);
 
 afterEach(() => {
   device.measurer = null;
@@ -82,26 +90,32 @@ describe('BlissSVGBuilder font run letter space', () => {
       expect(widthsOf(builder)).toEqual(close([BOX, BOX, BOX]));
     });
 
-    it('writes the text once, with the number as the letter spacing of its element', () => {
+    it('writes the text once, one tspan a letter, each at its letter\'s place less the cut', () => {
       const builder = measured('[letter-space=0.5]||!λμν!');
-      expect(textElementsOf(builder)).toEqual([textAt('λμν', -CUT, 0.5)]);
-      expect(builder.svgCode).toContain(';letter-spacing:0.5px;');
+      expect(textElementsOf(builder)).toEqual([spacedTextAt('λμν', -CUT, 0.5)]);
+      expect(builder.svgCode).toContain('><tspan x="-0.382">λ</tspan><tspan x="2.118">μ</tspan><tspan x="4.618">ν</tspan></text>');
     });
 
-    it('asks the device for the run with the number', () => {
+    it('writes no letter spacing on the element', () => {
+      const svg = measured('[letter-space=0.5]||!λμν!').svgCode;
+      expect(svg).toContain(';letter-spacing:0;');
+      expect(svg).not.toContain('letter-spacing:0.5');
+    });
+
+    it('asks the device for the run and for its parts with no spacing', () => {
       measured('[letter-space=0.5]||!λμν!');
       expect(device.measurer.mock.calls.length).toBeGreaterThan(0);
-      expect(device.measurer.mock.calls.filter(([run]) => run === 'λμν').every(([, size, spacing]) =>
-        size === TEXT_EM_SIZE && spacing === 0.5)).toBe(true);
+      expect(device.measurer.mock.calls.every((call) => call.length === 2 && call[1] === TEXT_EM_SIZE)).toBe(true);
+      expect(device.measurer.advanceOf.mock.calls.length).toBeGreaterThan(0);
+      expect(device.measurer.advanceOf.mock.calls.every((call) => call.length === 3)).toBe(true);
     });
 
     // pins the document's number against a bracket written on a word before
-    // the text: only the document sets the spacing a run is measured with
-    it('asks with the document\'s number for a text that follows a word with a bracket of its own', () => {
-      measured('[letter-space=0.5]||[color=red]|B313//!νξ!');
-      const asked = device.measurer.mock.calls.filter(([run]) => run === 'νξ');
-      expect(asked.length).toBeGreaterThan(0);
-      expect(asked.every(([, , spacing]) => spacing === 0.5)).toBe(true);
+    // the text: only the document sets the spacing of a run
+    it('spaces a text that follows a word with a bracket of its own by the document\'s number', () => {
+      const builder = measured('[letter-space=0.5]||[color=red]|B313//!νξ!');
+      const [first, second] = builder.elements.children.at(-1).children;
+      expect(second.x - first.x).toBeCloseTo(2.5, 4);
     });
 
     it('stands what follows the text after its last letter, the wider run counted', () => {
@@ -114,14 +128,10 @@ describe('BlissSVGBuilder font run letter space', () => {
       expect(widthOf('[letter-space=0.5]||!λμν!') - widthOf('!λμν!')).toBeCloseTo(1, 4);
     });
 
-    it('narrows every gap by a negative number', () => {
-      const builder = measured('[letter-space=-0.2]||!λμν!');
-      expect(startsOf(builder)).toEqual(close([0, 1.8, 3.6]));
-      expect(textElementsOf(builder)).toEqual([textAt('λμν', -CUT, -0.2)]);
-    });
-
-    it.each([['default'], ['0']])('keeps the font\'s own spacing for %s', (value) => {
-      expect(measured(`[letter-space=${value}]||!λμν!`).svgCode).toBe(measured('!λμν!').svgCode);
+    it.each([['default'], ['0']])('keeps the font\'s own spacing for %s, and writes the text whole', (value) => {
+      const builder = measured(`[letter-space=${value}]||!λμν!`);
+      expect(builder.svgCode).toBe(measured('!λμν!').svgCode);
+      expect(textElementsOf(builder)).toEqual([textAt('λμν', -CUT)]);
     });
 
     it('leaves the gap between the text and a Bliss character alone', () => {
@@ -130,6 +140,30 @@ describe('BlissSVGBuilder font run letter space', () => {
         return letter.x - symbol.x - symbol.width;
       };
       expect(gapOf('[letter-space=0.5]||B313/!λμ!')).toBeCloseTo(gapOf('B313/!λμ!'), 10);
+    });
+  });
+
+  describe('when the number is under zero', () => {
+    it('narrows every gap', () => {
+      const builder = measured('[letter-space=-0.2]||!λμν!');
+      expect(startsOf(builder)).toEqual(close([0, 1.8, 3.6]));
+      expect(textElementsOf(builder)).toEqual([spacedTextAt('λμν', -CUT, -0.2)]);
+    });
+
+    // a symbol, the letters, a symbol: the first symbol and the first letter
+    // stay, each later letter moves by the number for each letter before it,
+    // and what follows the text moves with the last letter, as it does after
+    // built-in letters
+    it.each([
+      ['Γι', -1.2], ['Γι', -1.3], ['Kιμ', -1.5], ['Γεια', -3], ['Γεια', -5], ['Γεια', -10],
+    ])('moves every letter of %s by %s for each letter before it, and loses none', (text, number) => {
+      const spaced = measured(`[letter-space=${number}]||B313/!${text}!/B291`);
+      const plain = measured(`B313/!${text}!/B291`);
+      const count = [...text].length;
+      const moved = startsOf(spaced).map((x, index) => x - startsOf(plain)[index]);
+      expect(moved).toEqual(close([0, ...[...text].map((_, index) => index * number), (count - 1) * number]));
+      expect(tspanLettersOf(spaced)).toEqual([...text]);
+      expect(textElementsOf(spaced)).toHaveLength(1);
     });
   });
 
@@ -153,11 +187,11 @@ describe('BlissSVGBuilder font run letter space', () => {
       expect(startsOf(measured('[letter-space=0.5]||!λ!/[color=red]!μ!/!ν!'))).toEqual(close([0, 2.5, 5]));
     });
 
-    it('writes each piece with the letter spacing, at its letter\'s place', () => {
+    it('writes a lone letter whole and a stretch of several letter by letter, each at its place', () => {
       expect(textElementsOf(measured('[letter-space=0.5]||!λ!/[color=red]!μ!/!νξ!'))).toEqual([
-        textAt('λ', -CUT, 0.5),
-        textAt('μ', 2.5 - CUT, 0.5, { fill: 'red' }),
-        textAt('νξ', 5 - CUT, 0.5),
+        textAt('λ', -CUT),
+        textAt('μ', 2.5 - CUT, { fill: 'red' }),
+        spacedTextAt('νξ', 5 - CUT, 0.5),
       ]);
     });
   });
@@ -173,11 +207,12 @@ describe('BlissSVGBuilder font run letter space', () => {
   });
 
   describe('when the device draws a caption', () => {
-    it('measures the caption with no spacing', () => {
-      measured('[letter-space=0.5]||B313{λμ}');
-      const asked = device.measurer.mock.calls.filter(([run]) => run === 'λμ');
-      expect(asked.length).toBeGreaterThan(0);
-      expect(asked.every(([, , spacing]) => (spacing ?? 0) === 0)).toBe(true);
+    // a caption's fixed letter gap is a rule for the boxes of built-in
+    // letters: one the device draws keeps the font's own spacing
+    it('writes the caption whole, in no tspan', () => {
+      const svg = measured('B313{λμ}').svgCode;
+      expect(svg).toContain('>λμ</text>');
+      expect(svg).not.toContain('<tspan');
     });
 
     it('draws the picture it draws with nothing written', () => {
