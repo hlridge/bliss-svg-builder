@@ -340,6 +340,11 @@ export interface ElementSnapshot {
    * Whether this character is an inline text (`!Karl!`): true on the
    * character, false on its parts and on every other element. Such a
    * character has no code, so `codeName` and `char` are empty strings.
+   *
+   * Where a text drawer or the device's font draws a text as one run, `x`
+   * and `width` of each letter say where the font puts that letter in the
+   * run. In a script whose letters join (Arabic) that place is approximate;
+   * the drawing is not affected.
    */
   readonly isText: boolean;
   readonly isHeadGlyph: boolean;
