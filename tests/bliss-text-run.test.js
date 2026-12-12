@@ -319,7 +319,7 @@ describe('layoutTextRun', () => {
     it('hands the run to the device as one piece of the measured length', () => {
       const measurer = vi.fn(() => measured(9.5));
       const layout = run('Γεια', { measurer });
-      expect(measurer).toHaveBeenCalledExactlyOnceWith('Γεια', TEXT_EM_SIZE);
+      expect(measurer).toHaveBeenCalledExactlyOnceWith('Γεια', TEXT_EM_SIZE, 0);
       expect(layout.pieces).toEqual([{ kind: 'device', text: 'Γεια', x: 0, length: 9.5, size: TEXT_EM_SIZE, lang: '', direction: 'ltr' }]);
       expect(layout.advance).toBe(9.5);
       expect(layout.inkLeft).toBe(0);
@@ -330,7 +330,7 @@ describe('layoutTextRun', () => {
     it('hands the device tabs and line breaks as spaces', () => {
       const measurer = vi.fn(() => measured(9.5));
       expect(run('Γ\tε\nα', { measurer }).pieces[0].text).toBe('Γ ε α');
-      expect(measurer).toHaveBeenCalledExactlyOnceWith('Γ ε α', TEXT_EM_SIZE);
+      expect(measurer).toHaveBeenCalledExactlyOnceWith('Γ ε α', TEXT_EM_SIZE, 0);
     });
 
     it('comes after a drawer that answers', () => {
@@ -473,7 +473,7 @@ describe('layoutTextRun', () => {
     it('asks the measurer for that size', () => {
       const measurer = vi.fn(() => measured(2));
       layoutTextRun('Γ', 3, { measurer });
-      expect(measurer).toHaveBeenCalledExactlyOnceWith('Γ', 3);
+      expect(measurer).toHaveBeenCalledExactlyOnceWith('Γ', 3, 0);
     });
   });
 });

@@ -452,6 +452,8 @@ class BlissSVGBuilder {
   // What can draw a letter with no built-in shape, for this build: the app's
   // text drawer, wrapped so that it is asked once for a text (#rebuild).
   #textEnv = {};
+  #captionEnv = {};
+  #letterSpace = 0; // The document's letter spacing, once its options are read
 
   // One options bag with every refused text value reported and removed. The bag
   // is copied rather than edited, and only when something was actually refused,
@@ -1068,6 +1070,7 @@ class BlissSVGBuilder {
       }
       const { processed, authored } = this.#processOptions(obj.options, isTopLevel);
       obj.options = processed;
+      if (isTopLevel) this.#letterSpace = processed.letterSpace ?? 0;
       // Below the global bracket, where the split loop does not reach, an
       // element background's keys leave the element's own attributes for the
       // backgrounds inside it (#takeBackgroundKeys).
@@ -1087,7 +1090,9 @@ class BlissSVGBuilder {
   #reportText(text) {
     const written = '!' + text + '!';
     this.#reportLineBreak(text, written, 'an inline text');
-    this.#reportMissingLetters(layoutTextRun(text, TEXT_EM_SIZE, this.#textEnv).missing, written, 'an inline text');
+    // Laid out as the tree lays it out, with the document's letter spacing: a
+    // run the device measures is then measured once.
+    this.#reportMissingLetters(layoutTextRun(text, TEXT_EM_SIZE, this.#textEnv, this.#letterSpace).missing, written, 'an inline text');
   }
 
   // Where each caption key is at home: a caption belongs to a word, or to the
@@ -1269,7 +1274,7 @@ class BlissSVGBuilder {
       const written = BlissSVGBuilder.#writtenCaption(options);
       const text = written === undefined ? '' : withoutEndSpaces(textOfValue(options.caption));
       if (text === '') return null;
-      const layout = layoutTextRun(text, size, this.#textEnv, CAPTION_LETTER_SPACE);
+      const layout = layoutTextRun(text, size, this.#captionEnv, CAPTION_LETTER_SPACE);
       if (measured) this.#reportMissingLetters(layout.missing, written, 'a caption');
       // Path data holds an N or an I only where a number ran past what a
       // double carries (NaN, Infinity). A run too wide for one needs no test
@@ -2370,6 +2375,14 @@ class BlissSVGBuilder {
       ...(BlissSVGBuilder.#textDrawer !== null && { drawer: guardedTextDrawer(BlissSVGBuilder.#textDrawer) }),
       ...(measurer !== null && { measurer }),
     };
+    // A caption's fixed gap is a rule for the boxes of built-in letters: a
+    // caption the device's font draws keeps the font's own spacing, so the
+    // device is never asked to space one.
+    this.#captionEnv = {
+      ...this.#textEnv,
+      ...(measurer !== null && { measurer: Object.assign((run, size) => measurer(run, size), { advanceOf: measurer.advanceOf }) }),
+    };
+    this.#letterSpace = 0;
 
     this.#normalizeMalformedPartInvariant();
     this.#normalizeFailedWordInvariant();

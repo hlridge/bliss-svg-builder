@@ -245,7 +245,7 @@ describe('layoutTextRun letter places', () => {
     it('measures the run itself once', () => {
       const measurer = fontMeasurer();
       expect(layoutTextRun('Γαι', TEXT_EM_SIZE, { measurer }).letters).toHaveLength(3);
-      expect(measurer).toHaveBeenCalledExactlyOnceWith('Γαι', TEXT_EM_SIZE);
+      expect(measurer).toHaveBeenCalledExactlyOnceWith('Γαι', TEXT_EM_SIZE, 0);
     });
 
     it('asks for no length until a letter\'s place is asked for', () => {
