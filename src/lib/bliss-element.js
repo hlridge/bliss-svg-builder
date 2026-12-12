@@ -40,6 +40,13 @@ const letterPartOf = (glyph) => {
  * one before it into one letter (a mark written apart from its base) starts
  * a run of its own, so a run is always the letters its text is read as.
  *
+ * A letter is read with the last letter of the text before it, and that text
+ * is not read again: what a letter joins is the letter before it, and the
+ * letters before that one stay as they were read. So a run is read once,
+ * however long it is. The last letter is the last the text is read as, which
+ * is not always the character as it was written: a half flag and a whole
+ * flag are read as a whole and a half.
+ *
  * @param {object[]} glyphs - The characters of a word, as composition data.
  * @returns {Array<Array<{glyph: object, part: object}>>} For each run, its
  *   letters in order: the character and the inline text that leads it.
@@ -47,7 +54,10 @@ const letterPartOf = (glyph) => {
 export const letterRunsOf = (glyphs) => {
   const runs = [];
   let run = null;
-  let text = '';
+  // The text of the run so far: how many letters it is read as before its
+  // last, and its last letter.
+  let before = 0;
+  let last = '';
   for (const glyph of glyphs) {
     if (glyph.parts?.length === 0) continue;
     const part = letterPartOf(glyph);
@@ -55,12 +65,15 @@ export const letterRunsOf = (glyphs) => {
       run = null;
       continue;
     }
-    if (run === null || lettersOf(text + part.text).length !== run.length + 1) {
+    let ending = lettersOf(last + part.text);
+    if (run === null || before + ending.length !== run.length + 1) {
       runs.push(run = []);
-      text = '';
+      before = 0;
+      ending = lettersOf(part.text);
     }
     run.push({ glyph, part });
-    text += part.text;
+    before += ending.length - 1;
+    last = ending.at(-1) ?? '';
   }
   return runs;
 };
