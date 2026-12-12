@@ -30,6 +30,12 @@ import { letterBoxCuts } from '../src/external-font-data/liberation-sans-svg-pat
  * - A letter a font draws that stands in no run (a later part, the letter of
  *   a character with a second base part): its box is the font's, as where it
  *   is a character.
+ * - A letter with an attribute of its own (a link, an id, an opacity, a
+ *   class) is drawn apart, inside what the attribute writes around it; a
+ *   letter moved left by an x of its own is drawn apart from the letters
+ *   after it, which stay.
+ * - A letter drawn apart that the drawer draws in the run and not alone is
+ *   reported as the box it is drawn as.
  * - The reports and the saves of such a text.
  *
  * Does NOT cover:
@@ -81,6 +87,11 @@ const filledPathsOf = (builder) => builder.svgCode.match(/<path [^>]*fill="[^"]*
 const barStartsOf = (path) => [...path.matchAll(/M(-?[\d.]+),/g)].map((match) => Number(match[1]));
 const codesOf = (builder) => builder.warnings.map((warning) => warning.code);
 const textsOf = (builder) => [...builder.svgCode.matchAll(/<text [^>]*>([^<]*)<\/text>/g)].map((match) => match[1]);
+// The texts written inside the element that `opening` starts.
+const textsInside = (builder, opening) => {
+  const inside = builder.svgCode.split(opening)[1].split(/<\/[ga]>/)[0];
+  return [...inside.matchAll(/<text [^>]*>([^<]*)<\/text>/g)].map((match) => match[1]);
+};
 const textAt = (text, x, more = {}) => deviceTextElement({
   text, x, y: 16, size: TEXT_EM_SIZE, lang: 'el', direction: 'ltr', advance: [...text].length * ROOM, fill: '#000000', ...more,
 });
@@ -134,6 +145,13 @@ describe('BlissSVGBuilder font run letters', () => {
       const [k] = placesOf(new BlissSVGBuilder('!K!'));
       expectPlaces(builder, [[0, k[1]], [k[1] + letterBoxCuts, 2]]);
       expect(filledPathsOf(builder)).toHaveLength(1);
+    });
+
+    // pins that a built-in letter of such a run is drawn by the writer of a
+    // letter: K ends on the baseline, the box reaches under it
+    it('gives a built-in letter of the run the bottom it has alone', () => {
+      const [k, lambda] = charactersOf(new BlissSVGBuilder('!Kλ!'));
+      expect([k.bounds.maxY, lambda.bounds.maxY]).toEqual([16, 17.18]);
     });
 
     it('reports the missing shapes once, for the run', () => {
@@ -212,6 +230,38 @@ describe('BlissSVGBuilder font run letters', () => {
       expect(paths.map((path) => barStartsOf(path).length)).toEqual([1, 1, 2]);
       [0.25, 2.25, 4.25].forEach((start, index) => expect(barStartsOf(paths[index])[0]).toBeCloseTo(start - CUT, 4));
       expect(barDrawer.mock.calls.map(([text]) => text)).toEqual(expect.arrayContaining(['Kλμν', 'K', 'λ', 'μν']));
+    });
+
+    it('draws a letter with an attribute of its own apart, inside what that writes around it', () => {
+      const builder = drawn('!K!/[id=one]!λ!/!μν!');
+      const inside = builder.svgCode.split('<g id="one">')[1].split('</g>')[0];
+      expect(barStartsOf(inside)).toHaveLength(1);
+      expect(barStartsOf(inside)[0]).toBeCloseTo(ROOM + 0.25 - CUT, 4);
+      expect(filledPathsOf(builder).map((path) => barStartsOf(path).length)).toEqual([1, 1, 2]);
+    });
+
+    // note: an x under zero moves a letter's ink and nothing else, as it does for a built-in letter
+    it('draws a letter moved left by an x of its own apart from the letters after it, which stay', () => {
+      const builder = drawn('[x=-2]!λ!/!μν!');
+      expectPlaces(builder, [[0, BOX], [ROOM, BOX], [2 * ROOM, BOX]]);
+      const starts = filledPathsOf(builder).flatMap(barStartsOf);
+      expect(starts).toHaveLength(3);
+      [0.25 - 2, 2.25, 4.25].forEach((start, index) => expect(starts[index]).toBeCloseTo(start - CUT, 4));
+    });
+
+    it('reports a letter drawn apart that the drawer draws in the run and not alone, once', () => {
+      BlissSVGBuilder.setTextDrawer((text) => (text === 'λ' ? null : barDrawer(text)));
+      const builder = new BlissSVGBuilder('!K!/[color=red]!λ!/!μν!');
+      expect(builder.svgCode).toBe(builder.svgCode);
+      expect(builder.warnings).toEqual([{
+        code: WARNING_CODES.MISSING_LETTER_SHAPES,
+        message: 'No letter shape for "λ" in an inline text: each is drawn as an empty box.',
+        source: '!Kλμν!',
+      }]);
+    });
+
+    it('reports nothing for a letter drawn apart that the drawer draws alone', () => {
+      expect(drawn('!K!/[color=red]!λ!/!μν!').warnings).toEqual([]);
     });
 
     it('ends the run at a symbol between two letters', () => {
@@ -341,6 +391,37 @@ describe('BlissSVGBuilder font run letters', () => {
       const builder = measured(written);
       expect(textsOf(builder)).toEqual(['Γ', 'ε']);
       expect(builder.svgCode).toContain(textAt('ε', ROOM - CUT, { y: 17 }));
+    });
+
+    it.each([
+      ['a link', '[href=https://example.com]', '<a href="https://example.com"'],
+      ['an id', '[id=one]', '<g id="one"'],
+      ['an opacity', '[opacity=0.5]', '<g opacity="0.5"'],
+      ['a class', '[class=mark]', '<g class="mark"'],
+      ['a data attribute', '[data-x=1]', '<g data-x="1"'],
+      ['an attribute on its part', '[opacity=0.5]>', '<g opacity="0.5"'],
+    ])('writes a letter that holds %s apart, inside what that writes around it', (_, bracket, opening) => {
+      const builder = measured(`!Γ!/${bracket}!ε!/!ια!`);
+      expect(textsOf(builder)).toEqual(['Γ', 'ε', 'ια']);
+      expect(textsInside(builder, opening)).toEqual(['ε']);
+    });
+
+    it('keeps the letters after a letter with an attribute of its own out of what that writes around it', () => {
+      const builder = measured('[id=one]!Γ!/!εια!');
+      expect(textsOf(builder)).toEqual(['Γ', 'εια']);
+      expect(textsInside(builder, '<g id="one"')).toEqual(['Γ']);
+    });
+
+    it('writes a letter moved left by an x of its own apart from the letters after it, which stay', () => {
+      const builder = measured('!Γ!/[x=-2]!ε!/!ια!');
+      expect(textsOf(builder)).toEqual(['Γ', 'ε', 'ια']);
+      expect(builder.svgCode).toContain(textAt('ε', ROOM - 2 - CUT));
+      expect(builder.svgCode).toContain(textAt('ια', 2 * ROOM - CUT));
+    });
+
+    // pins the boundary: only an x under zero leaves the letters after it behind
+    it('keeps a letter with an x of zero in one element with the letter after it', () => {
+      expect(textsOf(measured('[x=0]!Γ!/!ε!'))).toEqual(['Γε']);
     });
 
     it('keeps a text that is moved as a block in one element', () => {

@@ -303,17 +303,19 @@ describe('BlissSVGBuilder text fallback', () => {
       expect(builder.toJSON().groups[0].glyphs).toEqual([{ parts: [{ text: 'p' }] }, { parts: [{ text: 'i' }] }, { parts: [{ text: 'ǎ' }] }]);
       // p and i in one filled path, then the box of ǎ
       expect(externalGlyphPaths(builder.svgCode)).toHaveLength(1);
+      expect(letterStartsIn(externalGlyphPathDs(builder.svgCode)[0][1], 'pi').filter(Boolean)).toHaveLength(2);
       expect(builder.svgCode.match(/h2v4h-2z/g)).toHaveLength(1);
       expect(builder.toString()).toBe('!piǎ!');
     });
 
-    it('renders Xhello//Xpiǎ as paths for the hardcoded word and one character for the fallback word', () => {
+    it('renders Xhello//Xpiǎ as paths for the hardcoded word and three characters for the fallback word', () => {
       const builder = new BlissSVGBuilder('Xhello//Xpiǎ');
       expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['MISSING_LETTER_SHAPES', '!piǎ!']]);
       // one path: the five letters of the outlined word, then p and i of the other
       expect(externalGlyphPaths(builder.svgCode)).toHaveLength(1);
       expect(letterStartsIn(externalGlyphPathDs(builder.svgCode)[0][1], 'hellopi').filter(Boolean)).toHaveLength(7);
-      expect(builder.toJSON().groups[1].glyphs).toHaveLength(1);
+      // note: the word space between the two words is a group of its own
+      expect(builder.toJSON().groups[2].glyphs).toEqual([{ parts: [{ text: 'p' }] }, { parts: [{ text: 'i' }] }, { parts: [{ text: 'ǎ' }] }]);
       expect(builder.svgCode.match(/h2v4h-2z/g)).toHaveLength(1);
       expect(builder.toString()).toBe('!hello!//!piǎ!');
       expect(new BlissSVGBuilder(builder.toString()).svgCode).toBe(builder.svgCode);

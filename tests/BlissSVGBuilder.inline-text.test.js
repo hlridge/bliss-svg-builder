@@ -200,7 +200,7 @@ describe('BlissSVGBuilder inline text', () => {
     });
 
     it('fills the letters black by default', () => {
-      expect(letterPaths('!Karl!')[0].fill).toBe('#000000');
+      expect(letterPaths('!Karl!').map((path) => path.fill)).toEqual(['#000000']);
     });
 
     it('draws the same letters whatever the line width', () => {

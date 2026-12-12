@@ -2497,6 +2497,7 @@ class BlissSVGBuilder {
       letterSpace: letterSpace ?? 0,
       warnings: this.#warnings,
       textEnv: this.#textEnv,
+      reportMissingLetters: (missing, text) => this.#reportMissingLetters(missing, '!' + text + '!', 'an inline text'),
       errorPlaceholder: errorPlaceholder === true,
       // Parsed once at module load and injected into the tree at RENDER time,
       // which is after the options pass has run over everything else, so it

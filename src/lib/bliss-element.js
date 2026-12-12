@@ -65,7 +65,11 @@ export const letterRunsOf = (glyphs) => {
   return runs;
 };
 
-const ownsNothing = (node) => Object.keys(node.options ?? {}).length === 0;
+// Whether nothing was written on a character or a part: no option, and no
+// attribute written through to its element (a link, an id, an opacity), which
+// the options pass keeps apart from the options.
+const ownsNothing = (node) => Object.keys(node.options ?? {}).length === 0
+  && Object.keys(node.authoredOptions ?? {}).length === 0;
 const isPlainLetter = ({ glyph, part }) => (glyph.parts ?? [glyph]).length === 1 && ownsNothing(glyph) && ownsNothing(part);
 
 // Whether a letter of a run a font draws is drawn in one piece with the
@@ -73,9 +77,11 @@ const isPlainLetter = ({ glyph, part }) => (glyph.parts ?? [glyph]).length === 1
 // indicator) and nothing moves the second away from the first. A piece is
 // written inside the character of its first letter, so whatever that
 // character writes around its ink (a group, a filter, a link) would take in
-// the letters after it.
+// the letters after it. An x under zero moves a character's ink and leaves
+// its box, so the letters after it stay where they stand and are drawn apart
+// from it.
 const drawnWithPrevious = (previous, letter) => isPlainLetter(previous) && isPlainLetter(letter)
-  && !letter.glyph.x && !letter.part.x
+  && !letter.glyph.x && !letter.part.x && !(previous.glyph.x < 0)
   && (letter.glyph.y ?? 0) === (previous.glyph.y ?? 0) && (letter.part.y ?? 0) === (previous.part.y ?? 0);
 
 // What each letter character of a word needs from the run it stands in,
@@ -91,7 +97,9 @@ const drawnWithPrevious = (previous, letter) => isPlainLetter(previous) && isPla
 //   drawing - the layout of the piece this letter draws: the stretch of
 //             letters drawn with it, laid out alone; null for a letter that
 //             a letter before it draws
-const letterPlansOf = (glyphs, { textEnv, letterSpace }) => {
+// A stretch that what draws the run does not draw alone is drawn letter by
+// letter, and its letters with no shape are reported for the run.
+const letterPlansOf = (glyphs, { textEnv, letterSpace, reportMissingLetters }) => {
   const plans = new Map();
   for (const run of letterRunsOf(glyphs)) {
     const textOf = (letters) => letters.map(({ part }) => part.text).join('');
@@ -115,6 +123,7 @@ const letterPlansOf = (glyphs, { textEnv, letterSpace }) => {
       const drawing = stretch.length === run.length
         ? layout
         : layoutTextRun(textOf(stretch), TEXT_EM_SIZE, textEnv, letterSpace, source);
+      reportMissingLetters?.(drawing.missing, textOf(run));
       for (const [at, { glyph }] of stretch.entries()) {
         const place = places[index];
         plans.set(glyph, {

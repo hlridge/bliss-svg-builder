@@ -152,6 +152,12 @@ describe('layoutTextRun letter places', () => {
       expect(startsOf(lettersOf('Γαι', { drawer }))).toEqual(close([CUT, 3 + CUT, 4.5 + CUT]));
     });
 
+    // pins that a text before a letter that is no length long is still a
+    // length: a first letter with no room (a mark) and a second with none alone
+    it('starts a letter where a text of no length before it ends', () => {
+      expect(startsOf(lettersOf('Γι', { drawer: tableDrawer({ Γι: 3, Γ: 0 }) }))).toEqual(close([CUT, CUT]));
+    });
+
     it('gives a letter with no length of its own the room up to the next letter', () => {
       const drawer = tableDrawer({ Γαι: 5.5, Γ: 3, Γα: 4.5, ι: 1 });
       expect(lettersOf('Γαι', { drawer })[1].width).toBeCloseTo(1.5 - 2 * CUT, 10);
@@ -182,15 +188,30 @@ describe('layoutTextRun letter places', () => {
     });
 
     it('never starts a letter past the end of the run', () => {
-      // the text through α is longer than the whole run
+      // the text through α is longer than the whole run: α and ι are left no
+      // room, and their boxes start one cut before the run ends, as its last box ends
       const long = tableDrawer({ Γαι: 4, Γ: 2, Γα: 7, α: 2, ι: 1 });
-      expect(startsOf(lettersOf('Γαι', { drawer: long }))).toEqual(close([CUT, 4 + CUT, 4 + CUT]));
+      expect(startsOf(lettersOf('Γαι', { drawer: long }))).toEqual(close([CUT, 4 - CUT, 4 - CUT]));
     });
 
     it('ends the last letter\'s box one cut before the run ends, however wide the letter is alone', () => {
       const wide = tableDrawer({ Γα: 5, Γ: 3, α: 6 });
       const [, last] = lettersOf('Γα', { drawer: wide });
       expect(last.x + last.width).toBeCloseTo(5 - CUT, 10);
+    });
+
+    // pins that the boxes of a run end one cut before it does: a last letter
+    // with no room of its own (a zero-width space) widens nothing
+    it('starts the box of a last letter narrower than the two cuts no later than one cut before the run ends', () => {
+      const thin = tableDrawer({ Γι: 3.5, Γ: 3, ι: 0.5 });
+      const [, last] = lettersOf('Γι', { drawer: thin });
+      expect([last.x, last.width]).toEqual(close([3.5 - CUT, 0]));
+      const none = tableDrawer({ Γι: 3, Γ: 3, ι: 0 });
+      expect(lettersOf('Γι', { drawer: none })[1].x).toBeCloseTo(3 - CUT, 10);
+    });
+
+    it('starts the box of a lone letter narrower than the two cuts one cut in', () => {
+      expect(lettersOf('ι', { drawer: tableDrawer({ ι: 0.5 }) })[0].x).toBeCloseTo(CUT, 10);
     });
 
     it('answers no width under zero for a letter narrower than the two cuts', () => {

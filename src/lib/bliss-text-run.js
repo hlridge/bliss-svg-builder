@@ -233,8 +233,10 @@ const LETTER_BOX_CUT = letterBoxCuts / 2;
 //
 // A letter's box is its own width less the cut at each end, as a built-in
 // letter's is, and ends no later than the next letter's box starts (the last
-// one's: one cut before the run ends). So the boxes of the run reach from one
-// cut after its start to one cut before its end. Places are counted along the
+// one's: one cut before the run ends). A letter narrower than the two cuts
+// has a box of no width, which starts no later than one cut before the run
+// ends. So the boxes of the run reach from one cut after its start to one cut
+// before its end. Places are counted along the
 // run from its start edge, which is the right end of a run written from right
 // to left; `x` is the left edge of the box from the left end of the run.
 //
@@ -271,7 +273,7 @@ const lettersInWhole = (letters, advance, lengthOf, direction, scale, spacing = 
     const isLast = index + 1 === count;
     const next = isLast ? advance : starts[index + 1];
     const own = alone[index] ?? next - starts[index];
-    const start = starts[index] + cut;
+    const start = Math.min(starts[index] + cut, Math.max(cut, advance - cut));
     const end = Math.min(starts[index] + own - cut, isLast ? next - cut : next + cut);
     const width = Math.max(0, end - start);
     return { x: direction === 'rtl' ? advance - start - width : start, width };
