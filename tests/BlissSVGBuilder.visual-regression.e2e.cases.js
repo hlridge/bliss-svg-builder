@@ -694,6 +694,72 @@ const curatedCaseSpecs = [
   { code: '[crop=compact;caption-position=top;caption-offset=-4;caption-fallback=flip-push]||B355;B86{divine}', file: 'opt-crop-compact-caption-position-top-caption-offset-minus-4-caption-fallback-flip-push-B355+B86{divine}.svg' },
   { code: '[background=yellow]|B313{hi}', file: 'opt-word-background-yellow-B313{hi}.svg' },
   { code: '[margin-bottom=0]||B313{gypsy}', file: 'opt-margin-bottom-0-B313{gypsy}.svg' },
+  // a text is its letters however it is written: the X spelling, the X
+  // letters one by one and the text letters one by one are the picture of
+  // `!Karl!`; an X run with a hyphen; letters with no built-in shape, a box
+  // each; marks inside a text
+  { code: 'XKarl', same: true },
+  { code: 'XK/Xa/Xr/Xl', same: true },
+  { code: '!K!/!a!/!r!/!l!', same: true },
+  { code: 'XAnna-Karin' },
+  { code: 'Xλμ' },
+  { code: '!λμ!', same: true },
+  { code: "!don't!" },
+  { code: '!a.b!' },
+  // an X followed by what no X run holds is an unknown code: nothing drawn
+  { code: 'Xa5' },
+  { code: 'X-', same: true },
+  { code: "Xdon't", same: true },
+  // an indicator as a part: refused after a word of letters (nothing
+  // drawn), drawn over one letter. A word-level indicator: over the first
+  // letter, or over the letter marked as head
+  { code: 'XKarl;B81', same: true },
+  { code: 'Xa;B81' },
+  { code: '!a!;B81', same: true },
+  { code: '!Karl!;;B81' },
+  { code: 'XKarl;;B81', same: true },
+  { code: '!Ka!^/!rl!;;B81' },
+  // texts beside symbols: a word of letters between two symbols, letters
+  // and symbols by turns (each its own path), two words of letters, and one
+  // letter between two symbols for a wide, a round and a pointed shape (the
+  // same distance to the symbol on either side); a kerning between letters
+  { code: 'B313/!Karl!/B291' },
+  { code: 'B313/!K!/B291/!a!' },
+  { code: '!Karl!//!Anna!' },
+  { code: 'B313/!H!/B313' },
+  { code: 'B313/!o!/B313' },
+  { code: 'B313/!A!/B313' },
+  { code: '!A!/RK:-1/!V!' },
+  // the space between letters: the font's own, wider, narrower; the older
+  // name of the option, whose number is the gap between the letters' boxes;
+  // a caption keeps its own spacing under a spaced word; letters with no
+  // shape are spaced as any
+  { code: '[letter-space=default]||B313/!Karl!/B291', file: 'opt-letter-space-default-B313_!Karl!_B291.svg', same: true },
+  { code: '[letter-space=0.5]||B313/!Karl!/B291', file: 'opt-letter-space-0.5-B313_!Karl!_B291.svg' },
+  { code: '[letter-space=-0.2]||B313/!Karl!/B291', file: 'opt-letter-space-minus-0.2-B313_!Karl!_B291.svg' },
+  { code: '[external-glyph-space=1]||B313/XKarl/B291', file: 'opt-external-glyph-space-1-B313_XKarl_B291.svg' },
+  { code: '[letter-space=0.5]||!Karl!{name}', file: 'opt-letter-space-0.5-!Karl!{name}.svg' },
+  { code: '[letter-space=0.5]||!aΓ!', file: 'opt-letter-space-0.5-!aΓ!.svg' },
+  // a styled letter inside a word: one red letter in either spelling, one
+  // letter on a background. A bracket before an X run reaches its first
+  // letter only, and a place after it moves its last letter only; a part's
+  // bracket before a text reaches every letter
+  { code: '!K!/[color=red]!a!/!rl!', file: 'opt-char-color-red-!K!_!a!_!rl!.svg' },
+  { code: 'XK/[color=red]Xa/Xrl', file: 'opt-char-color-red-XK_Xa_Xrl.svg', same: true },
+  { code: '!K!/[background=yellow]!a!/!rl!', file: 'opt-char-background-yellow-!K!_!a!_!rl!.svg' },
+  { code: '[color=red]XKarl', file: 'opt-char-color-red-XKarl.svg' },
+  { code: '[color=red]>XKarl', file: 'opt-part-color-red-XKarl.svg', same: true },
+  { code: '[color=red]>!Karl!', file: 'opt-part-color-red-!Karl!.svg', same: true },
+  { code: 'XKarl:2,3' },
+  // a letter as a part of a character: under a shape, at a place over a
+  // character's own part, two letters in one character; each in either
+  // spelling
+  { code: 'H;!a!' },
+  { code: 'H;Xa', same: true },
+  { code: 'B313;!a!:3,0' },
+  { code: 'B313;Xa:3,0', same: true },
+  { code: '!a!;!b!:3,0' },
+  { code: 'Xa;Xb:3,0', same: true },
 ];
 
 // filename DERIVED from code + curatedDefs so it is byte-identical to the

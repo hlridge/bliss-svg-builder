@@ -24,7 +24,11 @@
  *   native filters (each colour function, a length in mm, chains, colours
  *   with alpha, thin elements, nested and layered filters, an ink copy past
  *   a crop; how a blur or a shadow compares with its CSS form, see
- *   `BlissSVGBuilder.native-filters.e2e.test.js`).
+ *   `BlissSVGBuilder.native-filters.e2e.test.js`), inline texts and
+ *   captions, and letters (a text in each of its spellings as one picture,
+ *   texts beside symbols, the space between letters, a styled letter inside
+ *   a word, a letter as a part of a character; built-in letter shapes and
+ *   boxes only, since no device draws here).
  *   Filenames are DERIVED from the code via `tests/utils/case-filename.js`
  *   (an option case keeps a curated `opt-…` name); defs are registered in
  *   `beforeAll`. See the `curatedTests`/`curatedDefs` exports.
