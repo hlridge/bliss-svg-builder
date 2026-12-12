@@ -28,6 +28,10 @@ import { TEXT_EM_SIZE, WARNING_CODES } from '../src/lib/bliss-constants.js';
  *   `bliss-text-measure.test.js`. The measurer here is a fake.
  * - Real browsers, see `tests/browser/`.
  * - The order of the four steps in the layout, see `bliss-text-run.test.js`.
+ * - What ends a run, what draws a letter apart and a letter that stands in
+ *   no run, see `BlissSVGBuilder.font-run-letters.test.js`.
+ * - `letter-space` on a text the device draws, see
+ *   `BlissSVGBuilder.font-run-letter-space.test.js`.
  */
 
 const device = vi.hoisted(() => ({ measurer: null }));

@@ -18,6 +18,8 @@ import { textDrawerFrom } from './fixtures/text-drawer-recipe.js';
  *   the size of the built-in ones and stand where they stand.
  * - A text with no built-in shapes drawn whole by the recipe, in an inline
  *   text and in a caption, with no box and no warning.
+ * - The letters of a text the recipe draws whole stand where the built-in
+ *   letters stand in a text of their own: both are the font's own spacing.
  * - A text in a script the font lacks: the recipe answers null, and the
  *   picture keeps its boxes and its warning.
  * - The recipe answers only path commands a drawer may use.
@@ -27,8 +29,10 @@ import { textDrawerFrom } from './fixtures/text-drawer-recipe.js';
  *   `BlissSVGBuilder.text-drawer.test.js`.
  * - What counts as a sound answer, see
  *   `bliss-text-run.guarded-drawer.test.js`.
- * - Letter spacing against the built-in letters: a font spaces its own run,
- *   and the builder spaces its own letters by rules of its own.
+ * - Pairs the builder kerns by a rule of its own and the font does not
+ *   kern (a capital before an accented letter, as in "Tö"), and pairs the
+ *   font kerns and the builder does not (Cyrillic): such letters stand
+ *   apart by the pair's kerning in the two drawings. Open, in the backlog.
  */
 
 const FONT_FILE = fileURLToPath(new URL('./fixtures/fonts/LiberationSans-Regular.ttf', import.meta.url));
@@ -113,6 +117,21 @@ describe('BlissSVGBuilder text drawer fontkit', () => {
       expect(starts[2]).toBeCloseTo(throughLess(3, 'ι'), 10);
       expect(starts[3]).toBeCloseTo(throughLess(4, 'α'), 10);
       expect([...starts].sort((a, b) => a - b)).toEqual(starts);
+    });
+
+    // The text is drawn by the recipe once it holds a letter with no
+    // built-in shape (λ, which the font has), and by the built-in letters
+    // without it.
+    it.each(['Karl', 'AVATAR', 'fjord', 'my name', 'To Wy.'])('stands the letters of %s where the built-in letters of the same text stand', (word) => {
+      const boxesOf = (builder) => builder.elements.children[0].children.map(({ x, width }) => [x, width]);
+      const builtIn = boxesOf(new BlissSVGBuilder(`!${word}!`));
+      const drawer = vi.fn(drawText);
+      const drawn = boxesOf(builtWith(drawer, `!${word}λ!`)).slice(0, builtIn.length);
+      expect(drawer).toHaveBeenCalledWith(`${word}λ`, TEXT_EM_SIZE);
+      builtIn.forEach(([x, width], index) => {
+        expect(drawn[index][0]).toBeCloseTo(x, 6);
+        expect(drawn[index][1]).toBeCloseTo(width, 6);
+      });
     });
 
     it('lays the letters of a run side by side', () => {

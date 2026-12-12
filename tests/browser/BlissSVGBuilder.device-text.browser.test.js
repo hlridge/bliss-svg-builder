@@ -1,22 +1,22 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import fs from 'node:fs';
-import http from 'node:http';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright';
-import { loadImage, createCanvas } from 'canvas';
 import { BlissSVGBuilder } from '../../src/lib/bliss-svg-builder.js';
+import {
+  SCALE, TOLERANCE, startSourceServer, originOf, inkColumnsOf, inkEdgesOf, inkBoxOf, pictureBuiltIn,
+} from '../utils/browser-pictures.js';
 
 /**
  * Pins, in real browsers, what a build does with a text the built-in letter
- * shapes cannot draw: the device's own font draws it, and its ink stands
- * where the layout says it does. Run by `pnpm run test:browser`, in Chromium,
+ * shapes cannot draw: the device's own font draws it, and it stands where
+ * the layout says it does. Run by `pnpm run test:browser`, in Chromium,
  * Firefox and WebKit as Playwright ships them.
  *
  * Covers:
- * - An inline text between two symbols: read from a screenshot, its ink
- *   starts the character gap (2) after the symbol before it and ends the
- *   character gap before the symbol after it, within 0.05.
+ * - An inline text between two symbols: one text element, its first letter's
+ *   box the character gap (2) after the symbol before it and its last
+ *   letter's box the character gap before the symbol after it. Read from a
+ *   screenshot, its ink lies in the room the font gives the run: the boxes
+ *   and the cut at each end.
  * - A caption: its ink is centred under its symbol, within 0.05.
  * - Style rules of the page that name text elements or reach them move no
  *   edge of a device text, inline or caption, by 0.05.
@@ -30,6 +30,8 @@ import { BlissSVGBuilder } from '../../src/lib/bliss-svg-builder.js';
  *   measures the text again.
  *
  * Does NOT cover:
+ * - Where each letter of such a text stands, a letter as a part and
+ *   `letter-space`, see `BlissSVGBuilder.font-run-letters.browser.test.js`.
  * - The measuring step by step on a fake canvas, see
  *   `tests/bliss-text-measure.test.js`.
  * - What the build does with a measured run, see
@@ -39,121 +41,17 @@ import { BlissSVGBuilder } from '../../src/lib/bliss-svg-builder.js';
  * - Safari itself: WebKit as Playwright builds it is not Safari.
  */
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-// Screen pixels to one unit of the picture, and how far the ink read from a
-// screenshot may stand from where the layout says it is.
-const SCALE = 60;
-const TOLERANCE = 0.05;
 const CHARACTER_GAP = 2;
-// Under this share of a pixel a column counts as empty.
-const NOISE = 0.1;
+// What every letter's box is cut by at each end of the room its font gives it.
+const CUT = 136 / 356;
+// How far a font may draw past the room it gives a run (measured: 0.10, a
+// Devanagari text, at either end).
+const OVERHANG = 0.2;
 
 // Texts no built-in letter shape draws whole, so the device's font does.
 const DEVICE_TEXTS = ['Việt Nam', 'Γεια σου', '日本語', 'مرحبا', 'שלום', 'नमस्ते'];
 // Texts the built-in letters draw: no browser is asked.
 const BUILT_IN_TEXTS = ['Karl', 'fjord', 'Töff', 'my name is'];
-
-const PAGE = `<!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"></head>
-<body style="margin:0;background:#ffffff">
-<div id="out"></div>
-<script type="module">
-import { BlissSVGBuilder } from '/src/index.js';
-window.BlissSVGBuilder = BlissSVGBuilder;
-</script>
-</body>
-</html>`;
-
-const WORKER = `import { BlissSVGBuilder } from '/src/index.js';
-self.onmessage = ({ data }) => {
-  const builder = new BlissSVGBuilder(data);
-  self.postMessage({ svg: builder.svgCode, warnings: builder.warnings });
-};`;
-
-// Serves the library's own source files, one page and one worker script.
-const startServer = () => new Promise((resolve) => {
-  const server = http.createServer((request, response) => {
-    const { pathname } = new URL(request.url, 'http://localhost');
-    const send = (type, body) => {
-      response.writeHead(200, { 'Content-Type': `${type}; charset=utf-8`, 'Cache-Control': 'no-store' });
-      response.end(body);
-    };
-    if (pathname === '/page.html') return send('text/html', PAGE);
-    if (pathname === '/worker.js') return send('text/javascript', WORKER);
-    if (pathname === '/arriving.ttf') {
-      response.writeHead(200, { 'Content-Type': 'font/ttf', 'Cache-Control': 'no-store' });
-      return response.end(fs.readFileSync(path.join(ROOT, 'tests/fixtures/fonts/LiberationSans-Regular.ttf')));
-    }
-    const file = path.join(ROOT, pathname);
-    if (pathname.startsWith('/src/') && pathname.endsWith('.js') && fs.existsSync(file)) {
-      return send('text/javascript', fs.readFileSync(file));
-    }
-    response.writeHead(404);
-    return response.end();
-  });
-  server.listen(0, '127.0.0.1', () => resolve(server));
-});
-
-// The darkest pixel of each column of a screenshot between two rows, as a
-// share of black: what is inked there, on a white page.
-const inkColumnsOf = async (png, top, bottom) => {
-  const image = await loadImage(png);
-  const canvas = createCanvas(image.width, image.height);
-  const context = canvas.getContext('2d');
-  context.drawImage(image, 0, 0);
-  const first = Math.max(0, Math.floor(top));
-  const last = Math.min(image.height, Math.ceil(bottom));
-  const { data } = context.getImageData(0, first, image.width, last - first);
-  const columns = new Float64Array(image.width);
-  for (let i = 0; i < data.length; i += 4) {
-    const column = (i / 4) % image.width;
-    const ink = 1 - (data[i] + data[i + 1] + data[i + 2]) / 765;
-    if (ink > columns[column]) columns[column] = ink;
-  }
-  return columns;
-};
-
-// Where the ink between two columns starts and ends, in pixels: the first
-// and the last inked column, each taken as far in as it is inked.
-const inkEdgesOf = (columns, from, to) => {
-  let first = -1;
-  let last = -1;
-  for (let column = Math.max(0, Math.ceil(from)); column <= Math.min(columns.length - 1, Math.floor(to)); column += 1) {
-    if (columns[column] > NOISE) {
-      if (first < 0) first = column;
-      last = column;
-    }
-  }
-  return first < 0 ? null : [first + 1 - columns[first], last + columns[last]];
-};
-
-// The ink inside a window of a screenshot: its four edges in pixels, each
-// edge pixel taken as far in as it is inked; null where the window is empty.
-const inkBoxOf = async (png, { left = 0, right = Infinity, top = 0, bottom = Infinity }) => {
-  const image = await loadImage(png);
-  const canvas = createCanvas(image.width, image.height);
-  const context = canvas.getContext('2d');
-  context.drawImage(image, 0, 0);
-  const firstColumn = Math.max(0, Math.ceil(left));
-  const firstRow = Math.max(0, Math.ceil(top));
-  const width = Math.min(image.width, Math.floor(right)) - firstColumn;
-  const height = Math.min(image.height, Math.floor(bottom)) - firstRow;
-  const { data } = context.getImageData(firstColumn, firstRow, width, height);
-  const columns = new Float64Array(width);
-  const rows = new Float64Array(height);
-  for (let i = 0; i < data.length; i += 4) {
-    const column = (i / 4) % width;
-    const row = Math.floor(i / 4 / width);
-    const ink = 1 - (data[i] + data[i + 1] + data[i + 2]) / 765;
-    if (ink > columns[column]) columns[column] = ink;
-    if (ink > rows[row]) rows[row] = ink;
-  }
-  const across = inkEdgesOf(columns, 0, Infinity);
-  const down = inkEdgesOf(rows, 0, Infinity);
-  if (across === null) return null;
-  return { left: firstColumn + across[0], right: firstColumn + across[1], top: firstRow + down[0], bottom: firstRow + down[1] };
-};
 
 // Style rules an ordinary page may carry that name text elements or reach
 // them. None of them may move a text the device draws.
@@ -182,15 +80,13 @@ describe.each([
   let server;
   let browser;
   let page;
-  let origin;
 
   beforeAll(async () => {
-    server = await startServer();
-    origin = `http://127.0.0.1:${server.address().port}`;
+    server = await startSourceServer();
     browser = await engine.launch();
     const context = await browser.newContext({ deviceScaleFactor: 1 });
     page = await context.newPage();
-    await page.goto(`${origin}/page.html`);
+    await page.goto(`${originOf(server)}/page.html`);
     await page.waitForFunction(() => typeof window.BlissSVGBuilder === 'function');
   });
 
@@ -199,35 +95,7 @@ describe.each([
     await new Promise((resolve) => { server.close(resolve); });
   });
 
-  // Builds the input in the page, shows the picture at SCALE and answers what
-  // was built with a screenshot of it.
-  const builtInPage = async (input) => {
-    const built = await page.evaluate(({ code, scale }) => {
-      const builder = new window.BlissSVGBuilder(code);
-      const holder = document.getElementById('out');
-      holder.innerHTML = builder.svgCode;
-      const svg = holder.firstElementChild;
-      const viewBox = svg.getAttribute('viewBox').split(' ').map(Number);
-      svg.setAttribute('width', viewBox[2] * scale);
-      svg.setAttribute('height', viewBox[3] * scale);
-      svg.style.display = 'block';
-      return {
-        svg: builder.svgCode,
-        warnings: builder.warnings,
-        viewBox,
-        characters: builder.elements.children[0].children.map(({ x, width }) => ({ x, width })),
-      };
-    }, { code: input, scale: SCALE });
-    await page.setViewportSize({
-      width: Math.ceil(built.viewBox[2] * SCALE) + 16,
-      height: Math.ceil(built.viewBox[3] * SCALE) + 16,
-    });
-    const png = await page.locator('#out svg').screenshot({ type: 'png' });
-    const pixelOf = (x) => (x - built.viewBox[0]) * SCALE;
-    const rowOf = (y) => (y - built.viewBox[1]) * SCALE;
-    const unitOf = (pixel) => built.viewBox[0] + pixel / SCALE;
-    return { ...built, png, pixelOf, rowOf, unitOf };
-  };
+  const builtInPage = (input) => pictureBuiltIn(page, input);
 
   const builtInWorker = (input) => page.evaluate((code) => new Promise((resolve, reject) => {
     const worker = new Worker('/worker.js', { type: 'module' });
@@ -237,13 +105,21 @@ describe.each([
   }), input);
 
   describe('when the device draws an inline text between two symbols', () => {
-    it.each(DEVICE_TEXTS)('stands the ink of %s the character gap from each symbol', async (text) => {
+    it.each(DEVICE_TEXTS)('stands the boxes of %s the character gap from each symbol, its ink in the room the font gives the run', async (text) => {
       const built = await builtInPage(`B313/!${text}!/B313`);
       expect(built.warnings).toEqual([]);
       expect(built.svg.split('<text')).toHaveLength(2);
       expect(built.svg).not.toContain('h2v4h-2z');
 
-      const [before, run, after] = built.characters;
+      const before = built.characters[0];
+      const after = built.characters.at(-1);
+      // from left to right, whichever way the text is written
+      const letters = built.characters.slice(1, -1).sort((a, b) => a.x - b.x);
+      const boxLeft = letters[0].x;
+      const boxRight = letters.at(-1).x + letters.at(-1).width;
+      expect(boxLeft - (before.x + before.width)).toBeCloseTo(CHARACTER_GAP, 6);
+      expect(after.x - boxRight).toBeCloseTo(CHARACTER_GAP, 6);
+
       const lineHalf = 0.25;
       const columns = await inkColumnsOf(built.png, 0, Infinity);
       const edges = inkEdgesOf(
@@ -253,12 +129,14 @@ describe.each([
       );
       expect(edges, 'no ink between the two symbols').not.toBeNull();
       const [inkLeft, inkRight] = edges.map(built.unitOf);
-      expect(Math.abs(inkLeft - (before.x + before.width) - CHARACTER_GAP)).toBeLessThan(TOLERANCE);
-      expect(Math.abs(after.x - inkRight - CHARACTER_GAP)).toBeLessThan(TOLERANCE);
-      // the room the layout gave the text is the room of that ink
-      expect(Math.abs(inkLeft - run.x)).toBeLessThan(TOLERANCE);
-      expect(Math.abs(inkRight - (run.x + run.width))).toBeLessThan(TOLERANCE);
+      expect(inkLeft).toBeGreaterThan(boxLeft - CUT - OVERHANG);
+      expect(inkRight).toBeLessThan(boxRight + CUT + OVERHANG);
+      // the ink reaches into the leftmost box and into the rightmost: no end
+      // of the run is left empty
+      expect(inkLeft).toBeLessThan(letters[0].x + letters[0].width);
+      expect(inkRight).toBeGreaterThan(letters.at(-1).x);
     });
+
 
     it.each(DEVICE_TEXTS)('builds %s as high as Node does', async (text) => {
       const here = await builtInPage(`B313/!${text}!/B313`);
