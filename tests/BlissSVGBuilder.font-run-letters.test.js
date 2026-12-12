@@ -27,6 +27,9 @@ import { letterBoxCuts } from '../src/external-font-data/liberation-sans-svg-pat
  * - One source for a run nothing draws whole: the device is not asked for a
  *   letter of it.
  * - Each letter's own bottom in a run a font draws.
+ * - A letter a font draws that stands in no run (a later part, the letter of
+ *   a character with a second base part): its box is the font's, as where it
+ *   is a character.
  * - The reports and the saves of such a text.
  *
  * Does NOT cover:
@@ -361,6 +364,39 @@ describe('BlissSVGBuilder font run letters', () => {
       const builder = measured('!Γ!/[color=red]/!ε!');
       expect(textsOf(builder)).toEqual(['Γε']);
       expectPlaces(builder, [[0, BOX], [BOX + 2, 0], [ROOM, BOX]]);
+    });
+  });
+
+  describe('when a letter a font draws stands in no run', () => {
+    it('starts the letter\'s box, not its ink, where a later part is placed', () => {
+      expect(barStartsOf(filledPathsOf(drawn('H;!λ!:3,0'))[0])[0]).toBeCloseTo(3 + 0.25 - CUT, 4);
+    });
+
+    it('writes the device\'s letter from one cut before where a later part is placed', () => {
+      expect(measured('H;!λ!:3,0').svgCode).toContain(textAt('λ', 3 - CUT));
+    });
+
+    it.each([['a text drawer', drawn], ['the device', measured]])('gives the part the room of the letter\'s box where %s draws it', (_, built) => {
+      expect(charactersOf(built('H;!λ!:10,0'))[0].width).toBeCloseTo(10 + BOX, 4);
+    });
+
+    it('draws the letter of a character with a second base part where it is drawn alone', () => {
+      const alone = barStartsOf(filledPathsOf(drawn('!λ!'))[0])[0];
+      expect(alone).toBeCloseTo(0.25 - CUT, 4);
+      expect(barStartsOf(filledPathsOf(drawn('!λ!;H'))[0])[0]).toBeCloseTo(alone, 4);
+    });
+
+    // a letter with no built-in shape is given the room of a letter that descends, to 17.18
+    it('gives the letter the room under the baseline that it has as a character', () => {
+      const asCharacter = charactersOf(drawn('!λ!'))[0].bounds.maxY;
+      expect(asCharacter).toBe(17.18);
+      expect(charactersOf(drawn('H;!λ!'))[0].bounds.maxY).toBe(asCharacter);
+    });
+
+    it('ends a run at a refused text between two letters', () => {
+      const builder = drawn('!λ!/!μν!;B81/!ξ!');
+      expect(codesOf(builder)).toEqual([WARNING_CODES.WORD_AS_PART]);
+      expect(barDrawer.mock.calls.map(([text]) => text).sort()).toEqual(['λ', 'ξ']);
     });
   });
 

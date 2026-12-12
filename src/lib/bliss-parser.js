@@ -455,9 +455,10 @@ export function refuseTextAsWord(part) {
   part.errorSource = '!' + part.text + '!';
 }
 
-// The layout data of a character whose first part is the inline text `text`.
+// The layout data of a character whose first part is the inline text `text`:
+// one letter, since a text of several is written out as its letters or
+// refused before a character holds it.
 function letterLayoutOf(text) {
-  if (lettersOf(text).length !== 1) return { isExternalGlyph: true };
   const kerningRules = letterKerningRulesOf(text);
   return { isExternalGlyph: true, char: text, ...(kerningRules !== null && { kerningRules }) };
 }
@@ -831,10 +832,8 @@ export class BlissParser {
   //
   // A part is ink inside one character, and a text of several letters is a
   // word, so it is refused where it stands in a part: in a later slot, in a
-  // definition's code string read as parts, and in the first slot where its
-  // letters all have a built-in shape (a slot the letters pass left whole
-  // because a part follows the text). A text with a letter that has no
-  // built-in shape is one character where it leads one, drawn as one run.
+  // definition's code string read as parts, and in the first slot (a slot
+  // the letters pass left whole because a part follows the text).
   static #readTextPart(partString, { textOf, restore, asWord }) {
     const matched = partString.match(TEXT_PART_PATTERN);
     if (!matched) {

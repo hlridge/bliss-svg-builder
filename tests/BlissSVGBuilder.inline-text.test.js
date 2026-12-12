@@ -51,7 +51,7 @@ const alignedPoints = (input) => {
 const run = (text) => layoutTextRun(text, TEXT_EM_SIZE);
 // What a text of built-in letters stands by: the font's width of the run
 // less one cut at each end, as the same X letters do.
-const boxWidth = (text) => run(text).box.right - run(text).box.left;
+const boxWidth = (text) => run(text).letters.at(-1).x + run(text).letters.at(-1).width - run(text).letters[0].x;
 const wordWidth = (input) => build(input).groups[0].width;
 const missingWarnings = (input) => build(input).warnings.filter((warning) => warning.code === 'MISSING_LETTER_SHAPES');
 

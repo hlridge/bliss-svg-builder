@@ -5,7 +5,7 @@
  */
 
 import { TEXT_BOX_TOP, TEXT_BASELINE, TEXT_EM_SIZE, TEXT_DESCENT_SHARE, LETTER_OUTLINE_LIFT, descendsBelowTextBaseline } from "./bliss-constants.js";
-import { builtInLetterShapeOf, layoutTextRun, textRunPaths, textRunDeviceText } from "./bliss-text-run.js";
+import { builtInLetterShapeOf, layoutTextRun, textRunPaths, textRunDeviceText, textRunSourceOf } from "./bliss-text-run.js";
 
 /**
  * Create an invisible zero-sized anchor element with zero width and height.
@@ -608,32 +608,35 @@ function letterGlyphOf(aObj) {
 }
 
 /**
- * The shape of an inline text: the whole run as one shape, at the size of the
- * built-in letters.
+ * The shape of an inline text, which is one letter: a text of several
+ * letters is one character for each, and each holds its own letter.
  *
- * Its box is the run's (see layoutTextRun). A run of built-in letters
- * stands by the font's width of the run less one cut at each end, so its
- * ink may reach out of its box or stop short of it. Any other run stands by
- * its ink: x runs from 0 at the first ink to the last, so a neighbour stands
- * a character gap from what is seen. Its top is the letters' top. Its bottom
- * is the earthline, or one descender line for any run with a letter that
- * descends, whichever letter: the same text then takes the same room
- * whatever draws it.
+ * A letter stands by its box: the font's width of it less one cut at each
+ * end, so its ink may reach out of its box or stop short of it. That is so
+ * for a built-in letter and for one a font draws (the app's text drawer or
+ * the device's own), in a run and where it stands in none (a later part, the
+ * letter of a character with a second base part). Only a letter drawn in a
+ * run that nothing draws whole stands by what is seen of it: its ink where
+ * the drawer draws that one letter, else the box that stands for it. Its top
+ * is the letters' top. Its bottom is the earthline, or one descender line
+ * for a letter that reaches under the baseline by the built-in data, which a
+ * letter with no built-in shape is counted as doing: the same letter then
+ * takes the same room whatever draws it.
  *
  * Letters are filled in the colour, also where the device's own font draws
  * them as a text element. A box that stands for a letter nothing can draw is
  * a line like any Bliss line, so it follows the colour and the line width,
  * and is never filled.
  *
- * @param {string} text - The text as written.
+ * @param {string} text - The letter as written.
  * @param {object} [env] - What can draw a letter with no built-in shape; see
  *   layoutTextRun.
  * @param {number} [letterSpace] - The letter spacing of the document; see
  *   layoutTextRun.
  * @param {object | null} [plan] - For the letter of a letter character that
  *   stands in a run not drawn by the built-in shapes: what it takes from the
- *   run (the element file's letterPlansOf). Null for a text that is a run of
- *   its own.
+ *   run (the element file's letterPlansOf). Null for a letter that stands in
+ *   no run, and for one in a run of built-in shapes.
  * @return {object} What a part needs to be drawn: getPath, width, y, height.
  */
 export function createTextShape(text, env, letterSpace, plan = null) {
@@ -642,8 +645,14 @@ export function createTextShape(text, env, letterSpace, plan = null) {
     // One built-in letter is drawn by the writer of a letter, so a letter
     // character is the same picture however it was written.
     if (letterShape !== null) return letterGlyphOf(letterShape);
+    // A letter that stands in no run is a run of one, drawn by what draws
+    // such a run; one in a run drawn letter by letter is drawn that way too.
     const layout = layoutTextRun(text, TEXT_EM_SIZE, env, letterSpace, plan?.source ?? null);
-    return drawnTextShape(layout, layout.box.left, layout.box.right - layout.box.left, layout.descends);
+    if (textRunSourceOf(layout) === 'letters') {
+      return drawnTextShape(layout, layout.inkLeft, layout.inkRight - layout.inkLeft, true);
+    }
+    const [place] = layout.letters;
+    return drawnTextShape(layout, place.x, place.width, true);
   }
   // A letter of a run a font draws stands by its box in the run. The first
   // letter of a piece draws the piece, from where its own box starts in the

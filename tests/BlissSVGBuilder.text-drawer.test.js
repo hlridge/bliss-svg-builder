@@ -300,7 +300,7 @@ describe('BlissSVGBuilder text drawer', () => {
       const builder = builtWith(drawGamma, '!aΓa!');
       const [letter, drawn] = charactersOf(builder);
       expect(drawn.x - endOf(letter)).toBeCloseTo(LETTER_GAP, 10);
-      expect(letter.width).toBeCloseTo(layoutTextRun('a', TEXT_EM_SIZE).box.right - layoutTextRun('a', TEXT_EM_SIZE).box.left, 10);
+      expect(letter.width).toBeCloseTo(layoutTextRun('a', TEXT_EM_SIZE).letters[0].width, 10);
       expect(builder.svgCode).toContain(`M${parseFloat(drawn.x.toFixed(4))},14h3v2h-3z`);
     });
 

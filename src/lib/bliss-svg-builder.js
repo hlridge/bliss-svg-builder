@@ -3811,8 +3811,8 @@ class BlissSVGBuilder {
   }
 
   // Each inline text among `parts` that is a word where it stands, refused:
-  // only the part that leads a character can hold a text of several letters,
-  // and only one a font draws as one run.
+  // a part is ink inside one character, and a text of several letters is a
+  // word.
   static #refuseWordTexts(parts, depth) {
     for (const [index, part] of parts.entries()) {
       if (part.codeName === TEXT_PART_CODE && textIsWordInPart(part.text)) {
@@ -5178,21 +5178,15 @@ class BlissSVGBuilder {
   // asked for: the inline text of several letters it writes, which is one
   // character for each, or the `/` it writes.
   static #wordReasonOf(codeString) {
-    const text = BlissSVGBuilder.#typedWordTextOf(codeString);
+    const text = BlissSVGBuilder.#wordTextOf(codeString);
     return text ? `"${text}" is one character for each of its letters` : 'its codeString contains "/"';
   }
 
   // The first inline text a code string writes that is a word, as written:
-  // a text read as several characters.
-  static #wordTextOf(codeString, countOf = characterCountOfText) {
-    return textsOf(codeString).find(({ content }) => countOf(content) > 1)?.written;
-  }
-
-  // The same for a typed definition, where a text of several letters is a
-  // word whatever draws them: a run a font draws as one piece is one character
-  // only under a bare name, and could never be drawn as a glyph's part.
-  static #typedWordTextOf(codeString) {
-    return BlissSVGBuilder.#wordTextOf(codeString, (text) => lettersOf(text).length);
+  // a text of several letters, which is one character for each whatever
+  // draws them.
+  static #wordTextOf(codeString) {
+    return textsOf(codeString).find(({ content }) => characterCountOfText(content) > 1)?.written;
   }
 
   // Resolve a custom glyph code to its underlying built-in code (for toJSON).
@@ -6548,7 +6542,7 @@ class BlissSVGBuilder {
     // A glyph is a single character; `/` and `//` are word separators, so a
     // `/`-bearing codeString is a word, not a glyph. Define a word as a bare
     // alias (omit type:"glyph"). (Strict Indicator Separation.)
-    if (judgedCodeString(codeString).includes('/') || BlissSVGBuilder.#typedWordTextOf(codeString)) {
+    if (judgedCodeString(codeString).includes('/') || BlissSVGBuilder.#wordTextOf(codeString)) {
       throw new Error(`define("${code}"): a glyph definition cannot be a multi-character word (${BlissSVGBuilder.#wordReasonOf(codeString)}). Define a word as a bare alias (omit type:"glyph").`);
     }
 
@@ -7162,7 +7156,7 @@ class BlissSVGBuilder {
       // refused for its letters however many it holds.
       const refError = BlissSVGBuilder.#validateReferences(code, newCodeString, allowedRefTypes);
       if (type === 'shape' && refError) throw new Error(`patchDefinition(${refError})`);
-      if ((type === 'glyph' || type === 'shape') && (judged.includes('/') || BlissSVGBuilder.#typedWordTextOf(newCodeString))) {
+      if ((type === 'glyph' || type === 'shape') && (judged.includes('/') || BlissSVGBuilder.#wordTextOf(newCodeString))) {
         throw new Error(`patchDefinition("${code}"): a ${type} definition cannot be a multi-character word (${BlissSVGBuilder.#wordReasonOf(newCodeString)}). Define a word as a bare alias (omit type:"${type}").`);
       }
       if (refError) throw new Error(`patchDefinition(${refError})`);

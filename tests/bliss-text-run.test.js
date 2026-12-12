@@ -436,7 +436,7 @@ describe('layoutTextRun', () => {
   describe('when the text is empty', () => {
     it('draws nothing and takes no room', () => {
       expect(run('')).toEqual({
-        pieces: [], letters: [], box: { left: 0, right: 0 }, advance: 0, inkLeft: 0, inkRight: 0, descends: false, missing: [],
+        pieces: [], letters: [], advance: 0, inkLeft: 0, inkRight: 0, descends: false, missing: [],
       });
     });
   });

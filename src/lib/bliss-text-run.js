@@ -315,11 +315,7 @@ const drawnBy = (layout, source) => {
  */
 export const textRunSourceOf = (layout) => layoutSources.get(layout);
 
-// The box of a run of built-in letters is the font's width of the run less
-// one cut at each end: from where its first letter's box starts to where its
-// last one's ends. A run with anything else in it stands by its ink.
 const layoutOf = (items, letters, descends, missing) => {
-  const last = items[items.length - 1];
   const advance = items.length === 0 ? 0 : items[items.length - 1].x + items[items.length - 1].width;
   const inkLeft = items.length === 0 ? 0 : Math.min(...items.map((item) => item.x + item.left));
   const inkRight = items.length === 0 ? 0 : Math.max(...items.map((item) => item.x + item.right));
@@ -331,9 +327,6 @@ const layoutOf = (items, letters, descends, missing) => {
       width: items[index].width,
       advance: index + 1 < items.length ? boxStart(items[index + 1]) - boxStart(items[index]) : items[index].width,
     })),
-    box: items.length > 0 && items.every((item) => item.shape)
-      ? { left: boxStart(items[0]), right: boxStart(last) + last.width }
-      : { left: inkLeft, right: inkRight },
     advance,
     inkLeft,
     inkRight,
@@ -360,7 +353,6 @@ const deviceLayout = (run, size, measured, descends, letters, measurer) => {
   return withLettersWhenAsked({
     pieces: [{ kind: 'device', text, x: 0, length: advance, size, lang, direction, ...(spacing !== 0 && { spacing }) }],
     letters: [],
-    box: { left: inkLeft, right: inkRight },
     advance,
     inkLeft,
     inkRight,
@@ -413,7 +405,6 @@ const deviceLayout = (run, size, measured, descends, letters, measurer) => {
  *     | {kind: 'device', text: string, x: number, length: number, size: number,
  *       lang: string, direction: 'ltr' | 'rtl', spacing?: number}>,
  *   letters: Array<{letter: string, x: number, width: number, advance: number}>,
- *   box: {left: number, right: number},
  *   advance: number, inkLeft: number, inkRight: number,
  *   descends: boolean, missing: string[]
  * }} `pieces`: what to draw, each from its own origin at `x`; a box stands on
@@ -425,11 +416,10 @@ const deviceLayout = (run, size, measured, descends, letters, measurer) => {
  *   worked out from the lengths of parts of the run (see lettersInWhole) the
  *   first time `letters` is read; a letter of a run written from right to
  *   left stands to the left of the one before it, so the way to the next is
- *   under zero there. `box`: what a neighbour of the run stands by: for a
- *   run of built-in letters the font's width of the run less one cut at each
- *   end (it starts where the first letter's box does, which is not x 0), for
- *   any other run its ink edges. `inkLeft` and `inkRight`: the edges of what is drawn, a
- *   space at either end counted by its width. `descends`: whether a letter
+ *   under zero there. A neighbour of the run stands by the boxes of its
+ *   letters: the first one's starts one cut after the run does, which is not
+ *   x 0. `inkLeft` and `inkRight`: the edges of what is drawn, a space at
+ *   either end counted by its width. `descends`: whether a letter
  *   reaches under the baseline, from the built-in data alone (a letter with
  *   no built-in shape counts as descending), so the answer is the same
  *   whatever draws the run. `missing`: the letters drawn as boxes, each once.

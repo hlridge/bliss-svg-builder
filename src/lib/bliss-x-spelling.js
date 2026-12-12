@@ -162,7 +162,7 @@ const placed = (codeString, regions, runs) => {
 // before the run is its first letter's and what follows it its last letter's.
 // Such a run with a part composed onto it is one piece (it is refused as the
 // word it is), and so is a run with a hyphen or with a letter that has no
-// built-in shape, which is drawn as one; a run in a part is written in place.
+// built-in shape, which is written as one text; a run in a part is written in place.
 //   alone - never in one text with a neighbour
 //   apart - the last letter of its run, where a text would not take what
 //           follows as that letter does
@@ -197,8 +197,8 @@ const rowsOf = (codeString, runs) => {
 };
 
 // The texts a row is written as. A row with a letter that has no built-in
-// shape is one text, however its letters were written, since they are drawn
-// as one piece. Any other row is one text for each run, less a last letter
+// shape is one text, however its letters were written, since one source
+// draws them all. Any other row is one text for each run, less a last letter
 // written apart.
 const textsOf = (row) => {
   if (row.some((piece) => builtInLettersOf(piece.text) === null)) return [row];

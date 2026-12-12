@@ -19,14 +19,16 @@ import { translateFilters, filterReach, splitDeclarations } from "./bliss-filter
 const INDICATOR_GAP = 1;
 
 // The inline text of a letter character, as a word's characters are read for
-// their runs: the first part of a character that holds one letter and no
+// their runs: the first part of a character that holds a letter and no
 // second base part (that one is another character, spaced as a Bliss
-// character is). Null for any other character.
+// character is). An inline text that leads a character is one letter, but
+// for a text of several that was refused as the word it is. Null for any
+// other character.
 const letterPartOf = (glyph) => {
   const parts = glyph.parts ?? [glyph];
   const [first] = parts;
   const isLetter = first?.codeName === TEXT_PART_CODE && first.error === undefined
-    && lettersOf(first.text).length === 1 && basePartCount(parts) === 1;
+    && basePartCount(parts) === 1;
   return isLetter ? first : null;
 };
 
