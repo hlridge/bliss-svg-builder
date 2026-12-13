@@ -948,6 +948,10 @@ export class BlissParser {
       return str.replace(/(?:\{|\[)PLACEHOLDER_(\d+)(?:\}|\])|\uFDD0(\d+)\uFDD1/g, (match, bracketed, text) => {
         const placeholder = placeholderMap[`PLACEHOLDER_${bracketed ?? text}`];
         if (placeholder) {
+          // A token that stands for caption blocks alone (withCaptionBlocks)
+          // is nothing the author wrote where it stands: the blocks were
+          // written behind the character, and a quote of the code is the code.
+          if (placeholder.isCaptionOnly) return '';
           const { content, openBracket, closeBracket } = placeholder;
           return openBracket + content + closeBracket;
         }

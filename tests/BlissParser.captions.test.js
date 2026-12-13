@@ -205,6 +205,16 @@ describe('BlissParser captions', () => {
       expect(reportsOf(plain).map(([code]) => code)).toEqual(['UNKNOWN_CODE']);
       expect(new BlissSVGBuilder(block).toString()).toBe(new BlissSVGBuilder(plain).toString());
     });
+
+    // regression: the block's stand-in sits in front of the code while the
+    // parser reads, and was quoted there (`>{a}B313`), where nobody wrote it
+    it.each([
+      ['>>B313{a}/B291', '>B313'],
+      ['>>!hi!{a}/B291', '>!hi!'],
+      ['>>B313{a}{b}/B291', '>B313'],
+    ])('quotes the failed code of %s as it is quoted without the block', (input, source) => {
+      expect(reportsOf(input)).toEqual([['UNKNOWN_CODE', source]]);
+    });
   });
 
   describe('when a block stands where a character belongs and none is written', () => {
