@@ -34,6 +34,11 @@ export default defineConfig({
     exclude: [
       'node_modules',
       'dist',
+      // Tests that drive real browsers are outside the lib project too
+      // (`vitest.browser.config.js`, `pnpm run test:browser`). With them in
+      // the run the dry run fails: a picture a page builds from the rewritten
+      // copy is not, byte for byte, the picture Node builds from it.
+      'tests/browser/**',
       'tests/**/*.e2e.{test,spec}.js',
       'tests/**/*.dist.{test,spec}.js',
       // The property project (fast-check, 2026-07-21) is its own gate and is
@@ -49,6 +54,13 @@ export default defineConfig({
       // that text no longer matches and the dry run fails; the copy is the
       // same for every mutant, so the scan could not kill one anyway.
       'tests/BlissSVGBuilder.option-admission-drift.test.js',
+      // Reads every source file line by line for a line that speaks of X
+      // codes: the same case, and the rewritten copy has lines it never held.
+      'tests/bliss-x-spelling.doors-only.test.js',
+      // Compares the docs' table of head glyph exclusions with the source
+      // lists. `docs` is not copied into the mutation run's sandbox
+      // (`ignorePatterns` in stryker.config.json), so the suite cannot load.
+      'tests/bliss-head-glyph-exclusions.docs-table.test.js',
     ],
   },
   resolve: {

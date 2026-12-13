@@ -1825,9 +1825,12 @@ export class BlissElement {
       // Their own frame does not count, since a space draws nothing. A space
       // that keeps another part (an error placeholder) ends at that part's
       // ink, as every word does. Only the root's words can hold spaces. A
-      // room reaches as far as it was given, past the words or not.
+      // room reaches as far as it was given, past the words or not. A line
+      // of rooms alone has no last child. (Written with && and not an
+      // optional chain: the mutation tool cannot parse one on a private
+      // field.)
       const lastChild = layoutChildren[layoutChildren.length - 1];
-      const trailingSpace = lastChild?.#holdsOnlySpaces ? lastChild : null;
+      const trailingSpace = lastChild && lastChild.#holdsOnlySpaces ? lastChild : null;
       // A word's width is counted from its leftmost character, which a
       // spacing under zero can carry left of the word's own start.
       maxRelativeXPlusWidth = Math.max(...layoutChildren.map(child =>
