@@ -157,6 +157,56 @@ describe('BlissParser captions', () => {
     });
   });
 
+  // regression: the block's stand-in was put before the bare `>`, read there as a
+  // part bracket, and the constructor threw on strings the last release drew
+  describe('when a block ends a character that starts with a bare > and does not end its word', () => {
+    it.each([
+      ['>B313{a}/B291', '>[caption=a]B313/B291'],
+      ['B972/>B313{a}/B291', 'B972/>[caption=a]B313/B291'],
+      ['>B313{}/B291', '>[caption=]B313/B291'],
+      ['>B313^{a}/B291', '>[caption=a]B313^/B291'],
+      ['>B313:1,2{a}/B291', '>[caption=a]B313:1,2/B291'],
+      ['>[color=red]B313{a}/B291', '>[color=red;caption=a]B313/B291'],
+      ['>[color=red]>B313{a}/B291', '>[caption=a][color=red]>B313/B291'],
+      ['>!é!^{hi}/B972', '>[caption=hi]!é!^/B972'],
+      ['>!ab!{hi}/B972', '>[caption=hi]!ab!/B972'],
+    ])('reads %s as %s', (block, bracket) => {
+      expect(groupsOf(block)).toEqual(groupsOf(bracket));
+    });
+
+    it('keeps the caption in the options of that character, not of its part or its word', () => {
+      const [word] = groupsOf('>B313{a}/B291');
+
+      // note: a bare `>` is an option region that carries nothing, so the block is no part option
+      expect(word.options).toBeUndefined();
+      expect(word.glyphs.map((glyph) => glyph.options)).toEqual([{ caption: 'a' }, undefined]);
+      expect(word.glyphs[0].parts.map((part) => [part.codeName, part.options])).toEqual([['B313', undefined]]);
+    });
+
+    it('adds the caption to the options a character bracket behind the mark writes', () => {
+      expect(groupsOf('>[color=red]B313{a}/B291')[0].glyphs[0].options).toEqual({ color: 'red', caption: 'a' });
+    });
+
+    it.each([
+      ['>B313{a}/B291', 'caption=a'],
+      ['>B313{}/B291', 'caption='],
+      ['[crop=auto]||>!é!^{hi}/B972', 'caption=hi'],
+    ])('is reported by the build of %s as a misplaced caption and nothing else', (input, source) => {
+      expect(reportsOf(input)).toEqual([['MISPLACED_CAPTION', source]]);
+    });
+
+    // pins that every leading mark stays in front of the block's stand-in: one
+    // mark fewer and the character behind a doubled mark would be read
+    it.each([
+      ['>>B313{a}/B291', '>>B313/B291'],
+      ['>>[color=red]B313{a}/B291', '>>[color=red]B313/B291'],
+    ])('fails the character of %s as it fails without the block', (block, plain) => {
+      expect(reportsOf(block).map(([code]) => code)).toEqual(['UNKNOWN_CODE']);
+      expect(reportsOf(plain).map(([code]) => code)).toEqual(['UNKNOWN_CODE']);
+      expect(new BlissSVGBuilder(block).toString()).toBe(new BlissSVGBuilder(plain).toString());
+    });
+  });
+
   describe('when a block stands where a character belongs and none is written', () => {
     it.each(['{hi}/B313', 'B313/{hi}'])('reads %s as if the block were not written', (input) => {
       expect(groupsOf(input)).toEqual(groupsOf('B313'));
@@ -263,6 +313,9 @@ describe('BlissParser captions', () => {
       CAPTIONED: { codeString: 'B291{a/b}' },
       CAPTIONEDWORD: { codeString: 'B313{a}/B291' },
       CAPTIONEDEND: { codeString: 'B313/B291{a}' },
+      CAPTIONEDMARKED: { codeString: '>B313{a}/B291' },
+      CAPTIONEDMARKEDEND: { codeString: 'B313/>B291{a}' },
+      CAPTIONEDMARKEDONE: { codeString: '>B291{a/b}' },
       CAPTIONEDSTYLED: { codeString: '[color=red]B313{a}/B291' },
       CAPTIONEDTWICE: { codeString: '[caption=x]B313{a}/B291' },
       CAPTIONEDOWN: { codeString: '[caption=x]B291{a}' },
@@ -347,6 +400,19 @@ describe('BlissParser captions', () => {
 
       expect(word.options).toBeUndefined();
       expect(word.glyphs.map((glyph) => glyph.options)).toEqual([undefined, { caption: 'a' }]);
+    });
+
+    // regression: a bare `>` before the character made the constructor throw
+    it('reads a block on a character that starts with a bare > as the caption of that character', () => {
+      expect(groupsOf('CAPTIONEDMARKED')).toEqual(groupsOf('CAPTIONEDWORD'));
+      expect(groupsOf('CAPTIONEDMARKEDEND')).toEqual(groupsOf('CAPTIONEDEND'));
+      expect(reportsOf('CAPTIONEDMARKED')).toEqual([['MISPLACED_CAPTION', 'caption=a']]);
+    });
+
+    it('reads a block in a code string of one character behind a bare > as the own caption of the definition', () => {
+      expect(partsOf('CAPTIONEDMARKEDONE').map((part) => [part.codeName, part.options]))
+        .toEqual([['B291', { caption: 'a/b' }]]);
+      expect(reportsOf('CAPTIONEDMARKEDONE')).toEqual([['MISPLACED_CAPTION', 'caption=a/b']]);
     });
 
     it('keeps the block with the options of the bracket on its character', () => {

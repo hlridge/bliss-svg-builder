@@ -963,16 +963,21 @@ export class BlissParser {
     // Caption blocks kept with the character whose slot they end, as a
     // caption written in its option bracket would be: they ride on its
     // character bracket, or on a token standing where one would be. Returns
-    // the slot's code with that token leading it.
-    const withCaptionBlocks = (code, blocks) => {
+    // the slot's code with that token where the character bracket is read:
+    // behind every bare `>` that leads the slot (an option region carrying
+    // nothing, which the character's reader passes first). In front of one
+    // the token would wear the `>` and be read as a part bracket.
+    const withCaptionBlocks = (slotCode, blocks) => {
+      const [bareMarks] = slotCode.match(/^>*/);
+      const code = slotCode.slice(bareMarks.length);
       const bracket = code.match(/^\[(PLACEHOLDER_\d+)\](?!>)/)?.[1];
       if (bracket) {
         placeholderMap[bracket].captions = blocks;
-        return code;
+        return slotCode;
       }
       const token = 'PLACEHOLDER_' + placeholderCount++;
       placeholderMap[token] = { content: captionOf(blocks[0]), openBracket: '{', closeBracket: '}', captions: blocks, isCaptionOnly: true };
-      return '[' + token + ']' + code;
+      return bareMarks + '[' + token + ']' + code;
     };
 
     // A definition's code string, read as the input is: what the scanner finds
