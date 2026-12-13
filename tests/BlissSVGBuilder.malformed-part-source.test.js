@@ -14,6 +14,8 @@ import { BlissElement } from '../src/lib/bliss-element.js';
  * - Neither the written text nor the parser's description reaching a save.
  * - An element built from a part that carries its written text, and from one
  *   that does not.
+ * - A text part an object states an error on: quoted as `!...!`, never by
+ *   the library's internal mark for a text.
  *
  * Does NOT cover:
  * - The `source` of the other warning codes, see each code's own file.
@@ -24,6 +26,8 @@ import { BlissElement } from '../src/lib/bliss-element.js';
 
 // Each warning as `${code} ${source}`, so a row fails on either.
 const reported = (builder) => builder.warnings.map(w => `${w.code} ${w.source}`);
+
+const oneCharacterOf = (part) => ({ groups: [{ glyphs: [{ parts: [part] }] }] });
 
 const sharedOptions = () => ({
   charSpace: 2,
@@ -113,6 +117,26 @@ describe('BlissSVGBuilder malformed part source', () => {
       }, { level: 3, sharedOptions: shared });
 
       expect(shared.warnings.map(w => w.source)).toEqual(['Invalid format: B291:abc']);
+    });
+  });
+
+  describe('when an object states an error on a part that is a text', () => {
+    // note: a text part has no code name of its own; the library holds an
+    // internal mark there, which no report may show.
+    it('quotes the text between its marks, in the source and in the message', () => {
+      const builder = new BlissSVGBuilder(oneCharacterOf({ text: 'μ', error: 'x' }));
+
+      expect(builder.warnings).toEqual([{
+        code: 'UNKNOWN_CODE',
+        message: 'Unknown or invalid code: "!μ!"',
+        source: '!μ!'
+      }]);
+    });
+
+    it('quotes the written text where the part carries it', () => {
+      const builder = new BlissSVGBuilder(oneCharacterOf({ text: 'μ', error: 'x', errorSource: '!μ!:abc' }));
+
+      expect(reported(builder)).toEqual(['UNKNOWN_CODE !μ!:abc']);
     });
   });
 });

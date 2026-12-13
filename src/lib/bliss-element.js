@@ -1578,7 +1578,11 @@ export class BlissElement {
               source: written,
             });
           } else {
-            const failedCode = this.#blissObj.codeName || written || 'unknown';
+            // A text part has no code name to quote: what stands there is the
+            // library's own mark for a text. It is quoted as it is written.
+            const failedCode = this.#blissObj.codeName === TEXT_PART_CODE
+              ? this.#blissObj.errorSource ?? `!${this.#blissObj.text}!`
+              : this.#blissObj.codeName || written || 'unknown';
             this.#sharedOptions.warnings.push({
               code: WARNING_CODES.UNKNOWN_CODE,
               message: `Unknown or invalid code: "${failedCode}"`,
