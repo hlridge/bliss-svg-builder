@@ -141,13 +141,13 @@ new BlissSVGBuilder({ groups: [{ glyphs: [
 
 A `groups` or `glyphs` list that is missing, `null` or `undefined` is not reported: it is read as empty, so `{}` reads as an empty composition.
 
-A part holding a `text` is an [inline text](/handbook/writing/inline-text) (`{ text: 'Karl' }` is `!Karl!`, read as its four letters), and only a text the string form can write between its `!` marks is read. One that is empty, is not a string, or holds a `!` followed by `/`, `;`, `^`, `:` or `{` leaves its character out. A later part of a character can hold a text of one letter; a text of several letters there is a word in a part, reported with [`WORD_AS_PART`](#word-as-part). A word's `text` field, where an earlier `toJSON()` kept a `{...}` block, is read as the word's caption; one that is not a string is left out, and the word renders:
+A part holding a `text` is an [inline text](/handbook/writing/inline-text) (`{ text: 'Karl' }` is `!Karl!`, read as its four letters), and only a text the string form can write between its `!` marks is read. One that is empty, is not a string, or holds a `!` followed, after any spaces, by `/`, `;`, `^`, `:` or `{` leaves its character out. A later part of a character can hold a text of one letter; a text of several letters there is a word in a part, reported with [`WORD_AS_PART`](#word-as-part). A word's `text` field, where an earlier `toJSON()` kept a `{...}` block, is read as the word's caption; one that is not a string is left out, and the word renders:
 
 ```js
 new BlissSVGBuilder({ groups: [{ glyphs: [{ parts: [{ text: '' }] }] }] })
 // renders nothing, warns "groups[0].glyphs[0].parts[0]"
 
-new BlissSVGBuilder({ groups: [{ glyphs: [{ parts: [{ codeName: 'B313' }, { text: 'Karl' }] }] }] })
+new BlissSVGBuilder({ groups: [{ glyphs: [{ parts: [{ codeName: 'B313' }, { text: 42 }] }] }] })
 // renders nothing, warns "groups[0].glyphs[0].parts[1]"
 
 new BlissSVGBuilder({ groups: [{ text: 5, glyphs: [{ parts: [{ codeName: 'B313' }] }] }] })
@@ -623,7 +623,7 @@ B291;ZZ9               →  warns, toString() still returns 'B291;ZZ9'
 
 A token that is not even a valid code shape (for example `!B81`) cannot be represented. It is malformed syntax rather than content, so the **whole character** is dropped from render and from both `toString()` and `toJSON()`, also with `UNKNOWN_CODE`. (Only the *bad* part is not dropped in isolation: keeping the rest, `B291;!B81` -> `B291`, could silently form a different valid character.)
 
-An [inline text](/handbook/writing/inline-text) is read only where a character starts or, for a text of one letter, after `;`, and only with its closing `!`. Anywhere else a `!` token is one of these, and its whole character is dropped the same way:
+An [inline text](/handbook/writing/inline-text) is read only where a character starts or, for a text of one letter, after `;`, and only with its closing `!`. Right after `;;` a `!` belongs to the `;;!` form of a word-level indicator and opens no text: `B313;;!a!` keeps `B313;;!` and reports `a!` as an unknown indicator. Anywhere else a `!` token is one of these, and its whole character is dropped the same way:
 
 ```
 !Karl                  →  no closing "!": warns, the character is dropped

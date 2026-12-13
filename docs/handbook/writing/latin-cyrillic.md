@@ -85,15 +85,16 @@ Before there were inline texts, a run of letters was written with an `X` before 
 | `XKarl`, or `XK/Xa/Xr/Xl` | `!Karl!` |
 | `XAnna-Karin` | `!Anna-Karin!` |
 | `Xλόγος` | `!λόγος!` |
-| `[color=red]XKarl` | `[color=red]!K!/!arl!`: a bracket before an X run is on its first letter |
-| `XKarl:2,3` | `!Kar!/!l!:2,3`: a position after an X run is on its last letter |
+| `[color=red]XKarl` | `[color=red]!K!/!arl!`: a bracket before a run of built-in letters is on its first letter |
+| `XKarl:2,3` | `!Kar!/!l!:2,3`: a position after such a run is on its last letter |
+| `[color=red]XAnna-Karin` | `[color=red]!Anna-Karin!`: a run with a hyphen, or with a letter that has no built-in shape, takes a bracket and a position as its text does |
 | `XKarl^` | `!Karl!^` |
 
 What changed for a program that used X codes:
 
 - **A save writes the text spelling.** `toString()` and `toJSON()` never write an X code: `XKarl` is saved as `!Karl!`. Older saves that hold X codes are still read.
 - **A letter has no code name.** Its `codeName` is empty; `char` gives the letter, and `isText` is true.
-- **The X names are no definitions.** `getDefinition('Xa')` answers `null`. A name of that shape is still reserved: `define()` refuses it, because written input of that shape is always read as letters.
+- **The X names are no definitions.** `getDefinition('Xa')` answers `null`, `isDefined('Xa')` answers `false`, and `listDefinitions()` lists none of them. A name of that shape is still reserved: `define()` refuses it, because written input of that shape is read as letters.
 - **`external-glyph-space` is the older name of [`letter-space`](/handbook/writing/spacing#letter-spacing).** It is still read and keeps its meaning, and is saved as `letter-space`.
 
 An X run is `X` followed by letters, with a hyphen allowed between two letters. It reads letters from the Latin, Greek and Cyrillic ranges; for Latin that includes Latin Extended-B, IPA Extensions and Latin Extended Additional, so pinyin such as `Xnǐhǎo` and Vietnamese such as `Xviệt` are read as letters. Digits and other punctuation have no X form, and a run is read as one code: `XAnna1` holds a digit, so the whole of `XAnna1` is reported as an unknown code with an `UNKNOWN_CODE` warning, and nothing from it renders. An inline text takes them all:

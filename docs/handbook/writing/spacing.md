@@ -72,7 +72,7 @@ Unlike `char-space`, the number is a change and not the gap itself, because a le
 |--------|---------|-------|
 | `letter-space` | `default` | `default`, or any number |
 
-`letter-space` is set for the whole picture. It acts on the built-in letters, on a text the device's font draws in a browser, and on a text drawn letter by letter. A text your app's [text drawer](/handbook/writing/text-drawing#step-2-a-text-drawer) draws and a [caption](/handbook/writing/captions) keep the spacing of their font.
+`letter-space` is set for the whole picture. It acts on the built-in letters, on a text the device's font draws in a browser, and on a text drawn letter by letter. A text your app's [text drawer](/handbook/writing/text-drawing#step-2-a-text-drawer) draws, a [caption](/handbook/writing/captions) and a text read right to left (Arabic, Hebrew) keep the spacing of their font.
 
 Between a letter and a Bliss character stands the character gap, `char-space`, as between two Bliss characters.
 

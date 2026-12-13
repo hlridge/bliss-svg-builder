@@ -38,7 +38,7 @@ A text ends at the first `!` that is followed, after any spaces, by `/`, `;`, `^
 
 ## Letters are characters
 
-Each letter takes what a character takes. An option written before a text is on every letter of it, and a colour fills the letters, written on the text, its word or the picture:
+Each letter takes what a character takes. What is read as one letter is one character, also where it is stored as several code points (a letter with a combining accent, an emoji joined from several). An option written before a text is on every letter of it (an `x` and an `id`, which place or name one thing, stay on its first letter), and a colour fills the letters, written on the text, its word or the picture:
 
 <Demo code="B513/[color=red]!Karl!" title="A colour on the text" />
 
@@ -134,7 +134,7 @@ console.log(builder.glyph(3).char); // l
 
 ## A text with no spelling
 
-A text that holds a `!` followed by `/`, `;`, `^`, `:` or `{`, or an empty text, cannot be written between `!` marks: the first such `!` would end it. In the DSL it simply ends there (`!Hi!/Go!` is the text `Hi`, then the unknown code `Go!`). A program that hands one over in object input gets [`MALFORMED_ELEMENT`](/reference/warning-codes#malformed-element), and the character is left out:
+A text that holds a `!` followed, after any spaces, by `/`, `;`, `^`, `:` or `{`, or an empty text, cannot be written between `!` marks: the first such `!` would end it. In the DSL it simply ends there (`!Hi!/Go!` is the text `Hi`, then the unknown code `Go!`). A program that hands one over in object input gets [`MALFORMED_ELEMENT`](/reference/warning-codes#malformed-element), and the character is left out:
 
 ```js
 const builder = new BlissSVGBuilder({ groups: [{ glyphs: [{ parts: [{ text: 'Hi!/Go' }] }] }] });

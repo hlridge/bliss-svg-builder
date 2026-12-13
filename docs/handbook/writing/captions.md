@@ -132,9 +132,9 @@ The picture keeps the band the symbols are in (or what a crop keeps of it) and g
 
 <Demo code="B313{a long caption here}//B291" title="The caption is wider than its word" />
 
-A caption wider than the words it is for gives them room: half of what they lack goes before the first word, half after the last, and the next word follows after the room. A whole-line caption wider than the line moves every word in by half of what the line lacks and widens the picture by all of it.
+A caption wider than the words it is for gives them room: half of what they lack goes before the first word, half after the last, and the next word follows after the room. A whole-line caption wider than the line moves every word in by half of what the line lacks and widens the picture by all of it. On a picture with no word it gives the picture its width.
 
-The words themselves do not change. A word's `width`, `baseWidth`, `advanceX` and `bounds` are what they were without the caption; only its `x` moves. The picture's own `width` and `baseWidth` hold the rooms, so `min-width` and `center` act on them.
+The words themselves do not change. A word's `width`, `baseWidth` and `advanceX` are what they were without the caption, and so is the size of its `bounds`; only where it stands moves: its `x`, and with it the `minX` and `maxX` of its `bounds`. The picture's own `width` and `baseWidth` hold the rooms, so `min-width` and `center` act on them.
 
 ## Captions and crops
 

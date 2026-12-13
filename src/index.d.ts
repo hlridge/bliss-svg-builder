@@ -60,8 +60,8 @@ export interface BlissOptions {
    * font's own spacing. Set for the whole picture. It acts on the built-in
    * letters and on a text the device's font draws in a browser, which is
    * then written letter by letter (one `<tspan>` a letter, each at its own
-   * place); a text a {@link TextDrawer} draws and a caption keep their
-   * font's spacing.
+   * place); a text a {@link TextDrawer} draws, a caption and a text read
+   * right to left keep their font's spacing.
    */
   letterSpace?: number | 'default';
   /**
@@ -354,8 +354,9 @@ export interface ElementSnapshot {
    * letter character `B29`), also with further parts composed onto it
    * (`!a!;B86`, `!a!;C8`). True on the character, false on its parts and on
    * every other element, a character that holds a letter as a later part
-   * (`B313;!a!`) included. Such a character has no code; `char` gives its
-   * letter.
+   * (`B313;!a!`) included. A letter has no code and `char` gives it; a
+   * custom glyph of one letter has its own name as its code, and a second
+   * base part (`!a!;C8`) leaves `isText` true and `char` empty.
    *
    * Where a text drawer or the device's font draws a text as one run, `x`
    * and `width` of each letter say where the font puts that letter in the
@@ -1115,7 +1116,8 @@ export interface BlissJSON {
          * (`{ text: 'Karl' }` reads as `!Karl!`); in a later part it is one
          * letter (`B313;!a!:12,0`), since a word cannot be a part. The text
          * must be one the string form can write between its `!` marks: not
-         * empty, and with no `!` followed by `/`, `;`, `^`, `:` or `{`.
+         * empty, and with no `!` followed (after any spaces) by `/`, `;`,
+         * `^`, `:` or `{`.
          */
         text?: string;
         options?: Record<string, string | number | boolean>;
@@ -1134,6 +1136,11 @@ export interface BlissJSON {
          */
         error?: string;
         errorCode?: WarningCode;
+        /**
+         * With `error` on a text of several letters: the text as the string
+         * form writes it (`!Karl!`), which is the source its warning names.
+         */
+        errorSource?: string;
         parts?: Array<any>;
       }>;
     }>;
@@ -1156,7 +1163,8 @@ export interface BlissJSON {
  *   for each letter alone: their `advance` says where each letter stands.
  *   In a text of more than sixteen letters, a letter past the sixteenth is
  *   asked for with a part of the text that ends with it (from the last
- *   space before it), never more than sixteen letters.
+ *   space before it, where one is that near), never more than sixteen
+ *   letters.
  *   Where it answers `null`, it is asked for each letter with no built-in
  *   shape. Each of these texts is asked once at a size while one picture is
  *   built.

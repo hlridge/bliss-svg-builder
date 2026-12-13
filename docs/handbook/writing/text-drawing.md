@@ -76,7 +76,7 @@ console.log(asked); // [ 'aΓb', 'Γ' ]
 BlissSVGBuilder.setTextDrawer(null);
 ```
 
-Where it answers for an inline text, it is asked more: for the text through each letter, and for each letter alone. Their `advance` says where each letter stands, which is what gives every letter a box of its own. In a text of more than sixteen letters it is asked for shorter parts, never more than sixteen letters: for a letter past the sixteenth, the text from the last space through that letter. So a long text takes time by its length. A caption has no characters, so for a caption it is asked for the whole text only:
+Where it answers for an inline text, it is asked more: for the text through each letter, and for each letter alone. Their `advance` says where each letter stands, which is what gives every letter a box of its own. In a text of more than sixteen letters it is asked for shorter parts, never more than sixteen letters: for a letter past the sixteenth, the text from the last space through that letter, or the sixteen letters that end with it where no space is that near. So a long text takes time by its length. A caption has no characters, so for a caption it is asked for the whole text only:
 
 ```js
 const asked = [];
@@ -145,7 +145,7 @@ Where the library runs in a browser page, a text that neither the built-in shape
 
 Before the text is placed, the browser is asked how long it is and where its ink lies: the text is drawn on a canvas that is never shown, and the pixels are read back. An inline text stands by its length, as built-in letters stand by the room their font gives them, and each of its letters gets its place from the length of the text up to that letter. In a script whose letters join, such as Arabic, a letter's place is approximate; the drawing is not affected. A caption is centred by its ink and given its room by its ink.
 
-**One letter styled, or a letter spacing.** A text is written whole, in one `<text>` element, as long as nothing is written for a single letter. A letter with something of its own (a colour, a position, a link) is drawn apart from its neighbours, at its own place. With a `letter-space` other than 0 the text is written letter by letter, one `<tspan>` for each letter at its own place, so that every browser spaces it the same.
+**One letter styled, or a letter spacing.** A text is written whole, in one `<text>` element, as long as nothing is written for a single letter. A letter with something of its own (a colour, a position, a link) is drawn apart from its neighbours, at its own place. With a `letter-space` other than 0 the text is written letter by letter, one `<tspan>` for each letter at its own place, so that every browser spaces it the same. A text read right to left, such as Arabic or Hebrew, is not: it stays whole and keeps its font's spacing.
 
 **Only in a browser page.** The `<text>` is written only where the program that measures it is the one that draws it: a page in a browser, shown or not. Not in a web worker, not on a server or in Node, and not in a DOM made in JavaScript such as jsdom or happy-dom, with a canvas package or without. Those take step 4.
 

@@ -24,7 +24,7 @@ Within one character, indicators come last: `base;base;indicator;indicator`. An 
 
 A space (`TSP`, `QSP`, or the default `SP` that `//` expands to) separates words and is not a shape a character can be composed from: written in a `;`-slot it is dropped with a `MISPLACED_SPACE` warning (any coordinate or option on it drops too) and the rest of the character renders. For a positionable blank inside a character, use `ZSA` instead.
 
-A `;`-part must itself be a single part (a primitive or defined shape, or a defined glyph — a glyph is one atomic part even when its definition composes several). Composing a whole word or a plain multi-part alias into a `;`-slot fails that character with a `WORD_AS_PART` / `COMPOSITE_AS_PART` warning. An inline text of several letters is a word too (`B291;!Karl!`); a text of one letter is a single part (`B291;!a!`). See [Warning Codes](/reference/warning-codes).
+A `;`-part must itself be a single part (a primitive or defined shape, or a defined glyph: a glyph is one atomic part even when its definition composes several). Composing a whole word or a plain multi-part alias into a `;`-slot fails that character with a `WORD_AS_PART` / `COMPOSITE_AS_PART` warning. An inline text of several letters is a word too (`B291;!Karl!`); a text of one letter is a single part (`B291;!a!`). See [Warning Codes](/reference/warning-codes).
 
 ### `;;` applies word grammar
 
@@ -76,7 +76,7 @@ There is no character-level strip form. `;` composes literally, so there is noth
 | `Xtext` | `XKarl` | The older spelling of a text of letters, read as `!Karl!` and saved so (see [Latin & Cyrillic](/handbook/writing/latin-cyrillic#the-x-spelling)) |
 | `{caption}` | `B313{hi}` | A [caption](/handbook/writing/captions) for the word it ends, the same as `[caption=hi]\|B313` |
 
-An option before a text is on every letter of it, and a position after it moves the whole text (`[color=red]!Karl!`, `!Karl!:2,0`). A text of one letter takes further parts and can be a part itself (`!a!;B81`, `B313;!a!:3,0`); a text of several letters is a word, so `!Karl!;B81` is refused with `WORD_AS_PART`. A caption block goes at the end of its word, after any `;;` indicator (`B313;;B86{hi}`); a caption for the whole line is written `[caption=hi]||B313//B291`.
+An option before a text is on every letter of it (an `x` or an `id` on its first), and a position after it moves the whole text (`[color=red]!Karl!`, `!Karl!:2,0`). A text of one letter takes further parts and can be a part itself (`!a!;B81`, `B313;!a!:3,0`); a text of several letters is a word, so `!Karl!;B81` is refused with `WORD_AS_PART`. A caption block goes at the end of its word, after any `;;` indicator (`B313;;B86{hi}`); a caption for the whole line is written `[caption=hi]||B313//B291`.
 
 ## Option Scope Separators
 
