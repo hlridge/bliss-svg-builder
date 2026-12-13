@@ -256,6 +256,12 @@ describe('BlissSVGBuilder caption storage', () => {
       expect(report.message).toBe('"caption-span" counts 5 words from the word it is written on, and the line has 2 from there, so the caption covers those 2.');
     });
 
+    it('says it in the singular where the word it is written on is the only one left', () => {
+      const report = new BlissSVGBuilder('[caption-span=3]|B313{hi}').warnings
+        .find((warning) => warning.code === 'OUT_OF_RANGE_CAPTION_SPAN');
+      expect(report.message).toBe('"caption-span" counts 3 words from the word it is written on, and the line has 1 from there, so the caption covers that one.');
+    });
+
     it.each([
       ['[caption-span=2]|B313{a}//B291'],
       ['[caption-span=1]|B313{a}'],

@@ -1207,7 +1207,7 @@ class BlissSVGBuilder {
       if (reach.length < count) {
         this.#warnings.push({
           code: WARNING_CODES.OUT_OF_RANGE_CAPTION_SPAN,
-          message: `"caption-span" counts ${count} words from the word it is written on, and the line has ${reach.length} from there, so the caption covers those ${reach.length}.`,
+          message: `"caption-span" counts ${count} words from the word it is written on, and the line has ${reach.length} from there, so the caption covers ${reach.length === 1 ? 'that one' : `those ${reach.length}`}.`,
           source: `caption-span=${textOfValue(word.captionOptions['caption-span'])}`,
         });
       }
