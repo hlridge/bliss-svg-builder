@@ -8,6 +8,9 @@ export const exclusions = {
   B401: { name: 'intensity', why: 'Pragmatic marker, not core meaning' },
   B699: { name: 'what, question mark (small)', why: 'Pragmatic marker (interrogative), not core meaning' },
 
+  // Register markers
+  B970: { name: 'slang', why: 'Marks the word as slang, not core meaning' },
+
   // Scalar degree operators
   B937: { name: 'more (comparative)', why: 'Modifies degree, not meaning' },
   B968: { name: 'most (superlative)', why: 'Modifies degree, not meaning' },
@@ -116,6 +119,10 @@ export const exclusionGroups = [
     name: 'Pragmatic Lexical Markers',
     description: 'Low-priority exclusions',
     codes: ['B401', 'B699']
+  },
+  {
+    name: 'Register Markers',
+    codes: ['B970']
   },
   {
     name: 'Scalar Degree Operators',

@@ -125,6 +125,7 @@ The following types of concepts are skipped from the start of the word when find
 |----------|------------------|--------------|
 | **Structural markers** | combine marker | Technical, not semantic |
 | **Pragmatic markers** | intensity, what (small question mark) | Pragmatic, not core meaning |
+| **Register markers** | slang | Mark the word as slang, not core meaning |
 | **Scalar operators** | more, most, less, least | Modify degree, not meaning |
 | **Identity operators** | not, opposite | Negate or invert the concept |
 | **Concept transformers** | similar to, looks like, sounds like | Compare or relate concepts |

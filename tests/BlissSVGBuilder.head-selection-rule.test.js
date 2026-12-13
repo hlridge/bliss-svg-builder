@@ -15,6 +15,10 @@ import * as exclusions from '../src/lib/bliss-head-glyph-exclusions.js';
  *   names the skip-list code and holds the second part.
  * - B402 and B491 head a word (kept in the list of codes deliberately not
  *   excluded); the six other "into" and "out of" characters are skipped.
+ * - B970 ("slang") is skipped at the start of a word, as a regular skip-list
+ *   character: it heads a word it stands alone in, and outranks "intensity"
+ *   where the two are the whole word. B971 ("coarse slang, swear word") is
+ *   not on the list and heads its word.
  * - The parser's scan before a predefined word that marks its own head
  *   reads such a character as the drawing does, nested too; an unknown code
  *   in a `;` slot is the boundary. A lone skip-list character behind a
@@ -133,6 +137,48 @@ describe('BlissSVGBuilder head selection rule', () => {
       expect(exclusions.blissHeadGlyphExclusions).not.toContain('B402');
       expect(exclusions.blissHeadGlyphExclusions).not.toContain('B491');
       expect(exclusions.blissHeadGlyphExclusions).toEqual(expect.arrayContaining(['B492', 'B977', 'B976', 'B1124', 'B1125', 'B1123']));
+    });
+  });
+
+  describe('when a word starts with a slang character', () => {
+    it.each([
+      ['the next character', 'B970/B356;;B81', 1, 'B970/B356;B81'],
+      // "shove off!": B401 ("intensity") is skipped too, so the head is B428
+      // ("line, stripe"); a head on B335 ("forward") takes a ^
+      ['the first character that is not skipped', 'B970/B401/B428/B335;;B81', 2, 'B970/B401/B428;B81/B335'],
+    ])('skips B970 ("slang") and heads %s (%s), on every surface', (_label, input, head, flattened) => {
+      expectHeadEverywhere(new BlissSVGBuilder(input), head, input, flattened);
+    });
+
+    it('heads the character a ^ marks after B970 (B970/B401/B428/B335^;;B81)', () => {
+      expectHeadEverywhere(
+        new BlissSVGBuilder('B970/B401/B428/B335^;;B81'), 3,
+        'B970/B401/B428/B335^;;B81', 'B970/B401/B428/B335;B81^',
+      );
+    });
+
+    it.each([
+      ['standing alone', 'B970;;B81', 'B970;B81'],
+      // pins B970 as a regular skip-list character: a low-priority one would
+      // tie with B401 ("intensity") and lose the head to it, the later of the two
+      ['before "intensity" only', 'B970/B401;;B81', 'B970;B81/B401'],
+    ])('heads the word with B970 %s (%s)', (_label, input, flattened) => {
+      expectHeadEverywhere(new BlissSVGBuilder(input), 0, input, flattened);
+    });
+
+    it.each([
+      ['B971/B356;;B81', 'B971;B81/B356'],
+      ['B971/B401/B428/B335;;B81', 'B971;B81/B401/B428/B335'],
+    ])('heads the word with B971 ("coarse slang, swear word") in %s', (input, flattened) => {
+      expectHeadEverywhere(new BlissSVGBuilder(input), 0, input, flattened);
+    });
+
+    it('keeps B970 in the skip list as a regular entry, and B971 out of it', () => {
+      // B971 is left off on purpose: only "slang" is skipped
+      expect(exclusions.blissHeadGlyphExclusions).toContain('B970');
+      expect(exclusions.lowPriorityExclusions).not.toContain('B970');
+      expect(exclusions.absoluteNeverHead).not.toContain('B970');
+      expect(exclusions.blissHeadGlyphExclusions).not.toContain('B971');
     });
   });
 

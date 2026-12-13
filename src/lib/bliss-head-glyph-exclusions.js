@@ -70,6 +70,9 @@ export const blissHeadGlyphExclusions = [
   'B401', // intensity
   'B699', // interrogative when used as a prefix, otherwise a specifier
 
+  // Register markers
+  'B970', // slang
+
   // Scalar degree operators
   'B937', // more (comparative)
   'B968', // most (superlative)
