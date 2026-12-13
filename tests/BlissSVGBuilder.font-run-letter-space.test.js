@@ -153,14 +153,17 @@ describe('BlissSVGBuilder font run letter space', () => {
     // a symbol, the letters, a symbol: the first symbol and the first letter
     // stay, each later letter moves by the number for each letter before it,
     // and what follows the text moves with the last letter, as it does after
-    // built-in letters
+    // built-in letters. Counted from the first symbol: where a letter is
+    // carried left of it the whole line moves right to make room, see
+    // `BlissSVGBuilder.room-left-of-start.test.js`.
     it.each([
       ['Γι', -1.2], ['Γι', -1.3], ['Kιμ', -1.5], ['Γεια', -3], ['Γεια', -5], ['Γεια', -10],
     ])('moves every letter of %s by %s for each letter before it, and loses none', (text, number) => {
       const spaced = measured(`[letter-space=${number}]||B313/!${text}!/B291`);
       const plain = measured(`B313/!${text}!/B291`);
       const count = [...text].length;
-      const moved = startsOf(spaced).map((x, index) => x - startsOf(plain)[index]);
+      const fromFirst = (builder) => startsOf(builder).map((x, _, starts) => x - starts[0]);
+      const moved = fromFirst(spaced).map((x, index) => x - fromFirst(plain)[index]);
       expect(moved).toEqual(close([0, ...[...text].map((_, index) => index * number), (count - 1) * number]));
       expect(tspanLettersOf(spaced)).toEqual([...text]);
       expect(textElementsOf(spaced)).toHaveLength(1);

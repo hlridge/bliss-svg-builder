@@ -17,6 +17,9 @@ import {
  *   own at its place, the screen shows the picture of the text drawn whole.
  * - A letter as a later part of a character stands by its box, as the same
  *   letter does as a character, and is written from one cut before its place.
+ * - A `letter-space` far under zero, on a text the device draws and on
+ *   built-in letters: the picture shows every letter, none cut off at its
+ *   left edge.
  * - `letter-space`: the text is written letter by letter, and the letters
  *   stand the number further apart on the screen as in the layout, also in
  *   the texts an engine spaces wrongly when it is told a letter spacing (a
@@ -195,7 +198,9 @@ describe.each([
 
     // a symbol, the letters, a symbol: the first letter stays, each later
     // letter moves by the number for each letter before it, and the symbol
-    // after the text moves with the last letter
+    // after the text moves with the last letter. Counted from the first
+    // symbol: where a letter is carried left of it, the whole line moves
+    // right to make room.
     it.each([
       ['Γι', -1.2], ['Γι', -1.3], ['Kιμ', -1.5], ['Γεια', -3], ['Γεια', -5], ['Γεια', -10],
     ])('moves every letter of %s by %s for each letter before it, and draws each where it stands', async (text, number) => {
@@ -203,12 +208,34 @@ describe.each([
       const whole = await builtInPage(`[letter-space=${number}]||B313/!${text}!/B291`);
       const apart = await builtInPage(`[letter-space=${number}]||B313/[color=#000000]!${text}!/B291`);
       const count = lettersOf(plain).length;
-      const moved = whole.characters.map((character, index) => character.x - plain.characters[index].x);
+      const fromFirst = (built) => built.characters.map((character) => character.x - built.characters[0].x);
+      const moved = fromFirst(whole).map((x, index) => x - fromFirst(plain)[index]);
       const wanted = [0, ...lettersOf(plain).map((_, index) => index * number), (count - 1) * number];
       moved.forEach((distance, index) => expect(distance).toBeCloseTo(wanted[index], 4));
       expect(whole.svg.split('<tspan')).toHaveLength(count + 1);
       expect(apart.characters).toEqual(whole.characters);
       expect(await largestPixelDifferenceOf(apart.png, whole.png)).toBeLessThan(SAME_PICTURE);
+    });
+
+    // letters carried left of the first symbol: the line makes room for
+    // them, so the picture starts at its leftmost letter and ends at its
+    // rightmost. The picture has a margin of 0.75 at each side, and a
+    // letter's ink may reach past its box into it (a K by 0.3): ink that was
+    // cut off would start at the picture's very edge, -0.75.
+    it.each([
+      ['Γεια', -10], ['Karl', -10], ['Γεια', -50],
+    ])('shows every letter of %s at %s: none cut off at the left, no empty stretch at the right', async (text, number) => {
+      const built = await builtInPage(`[letter-space=${number}]||B313/!${text}!/B291`);
+      const [inkStart, inkEnd] = inkEdgesOf(await inkColumnsOf(built.png, 0, Infinity), 0, Infinity).map(built.unitOf);
+      const start = Math.min(...built.characters.map((character) => character.x));
+      const end = Math.max(...built.characters.map((character) => character.x + character.width));
+      expect(start).toBeCloseTo(0, 4);
+      expect(built.viewBox[0]).toBe(-0.75);
+      expect(built.viewBox[0] + built.viewBox[2]).toBeCloseTo(end + 0.75, 3);
+      expect(inkStart).toBeGreaterThan(-0.2);
+      expect(inkStart).toBeLessThan(1);
+      expect(inkEnd).toBeGreaterThan(end - 1);
+      expect(inkEnd).toBeLessThan(end + 0.75);
     });
 
     it.each(textsWritten('rtl'))('draws %s, written from right to left, as with nothing written', async (text) => {

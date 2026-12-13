@@ -75,7 +75,8 @@ describe('BlissSVGBuilder element link area', () => {
       ['in the previous word, 1 unit away', '[word-space=1]||B313//[href=#x]B291', hitRect(8, -1, 10, 22)],
       ['in the next word, 1 unit away', '[word-space=1]||[href=#x]B313//B291', hitRect(-1, -1, 10, 22)],
       ['0.7 units away', '[char-space=0.7]||B313/B291/[href=#x]B291', hitRect(16.4, -1, 10, 22)],
-      ['overlapping it on both sides', 'B313/AK:-6/[href=#x]B1/AK:-4/B291', hitRect(1, -1, 2, 22)],
+      // B291 stands 2 left of B313, so the line makes room for it: B1 at 4
+      ['overlapping it on both sides', 'B313/AK:-6/[href=#x]B1/AK:-4/B291', hitRect(3, -1, 2, 22)],
     ])('takes the full unit toward an unlinked neighbour %s', (_case, input, rect) => {
       // pins the full margin beside an unlinked neighbour: no other link
       // collides there, so nothing cuts the area short (half the gap whatever
@@ -137,12 +138,13 @@ describe('BlissSVGBuilder element link area', () => {
     });
 
     it('leaves a character overlapped from both sides by linked neighbours an area of no width', () => {
-      // B313 ends at 8 and B291 starts at -2 around B1 at 2, so halfway on each
-      // side crosses over (5 on the left, 0 on the right); pins the width
-      // stopping at 0 rather than going negative
+      // B291 stands 2 left of B313, so the line makes room for it: B313 ends
+      // at 10 and B291 starts at 0 around B1 at 4, so halfway on each side
+      // crosses over (7 on the left, 2 on the right); pins the width stopping
+      // at 0 rather than going negative
       const svg = new BlissSVGBuilder('[href=#a]B313/AK:-6/[href=#x]B1/AK:-4/[href=#b]B291').svgCode;
 
-      expect(hitRects(svg)).toEqual([hitRect(-1, -1, 6, 22), hitRect(5, -1, 0, 22), hitRect(0, -1, 7, 22)]);
+      expect(hitRects(svg)).toEqual([hitRect(1, -1, 6, 22), hitRect(7, -1, 0, 22), hitRect(2, -1, 7, 22)]);
     });
 
     it('rounds the rect to 4 decimals, as the picture rounds its own numbers', () => {

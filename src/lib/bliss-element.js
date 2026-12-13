@@ -972,27 +972,6 @@ export class BlissElement {
   #sharedOptions;
 
   /**
-   * Gets the first character element of the first group (level 2 element).
-   * Returns null if the structure doesn't have the expected depth.
-   * @returns {BlissElement|null}
-   */
-  #getFirstCharacterElement() {
-    // Content-empty groups are invisible to layout: the reparse of toString()
-    // (which omits them) computes indicator overhang from the first
-    // content-bearing group, so the live render must skip empties too.
-    const firstGroup = this.#children?.find(g => !g.#isEmptyGroup);
-    if (!firstGroup) return null;
-
-    // Empty-parts glyphs are invisible to layout: the reparse of toString()
-    // (which omits them) computes indicator overhang from the first
-    // content-bearing character, so the live render must too.
-    const firstCharacter = firstGroup.#children?.find(c => !c.#isEmptyGlyph);
-    if (!firstCharacter || !firstCharacter.#children) return null;
-
-    return firstCharacter;
-  }
-
-  /**
    * Gets inherited options by walking up the parent chain.
    * Child options take precedence over parent options.
    * @param {string} optionName - The option name to look for
@@ -1658,8 +1637,43 @@ export class BlissElement {
   }
 
   /**
+   * How far the first indicator of a character (level 2) reaches left of the
+   * character's start: 0, or under it. Its ink, not its frame: a compound
+   * indicator's parts can start away from its own origin. A character with
+   * no base part, or one that is an indicator itself, has no such reach.
+   */
+  get #indicatorReach() {
+    const { glyphParts, indicatorParts } = this.#classifiedParts;
+    if (glyphParts.length === 0 || indicatorParts.length === 0 || this.isIndicator) return 0;
+    return Math.min(0, indicatorParts[0].#relativeToParentX + indicatorParts[0].#inkStartX);
+  }
+
+  /**
+   * Where the width of a word (level 1) is counted from: its own start (0),
+   * or under it where a spacing under zero carries one of its characters
+   * left of that start.
+   */
+  get #wordStart() {
+    const characters = this.#children.filter(character => !character.#isEmptyGlyph);
+    return Math.min(0, ...characters.map(character => character.#relativeToParentX));
+  }
+
+  /**
+   * Where the leftmost character of a word (level 1) reaches, counted from
+   * the word's own start: each character's start, read with the reach of
+   * its first indicator. A character with no parts is invisible to layout,
+   * as it is to the save, which omits it: the save must draw as the live
+   * picture does.
+   */
+  get #leftmostReach() {
+    const characters = this.#children.filter(character => !character.#isEmptyGlyph);
+    return Math.min(...characters.map(character => character.#relativeToParentX + character.#indicatorReach));
+  }
+
+  /**
    * Places the line (root only): gives the rooms asked for, sets the room
-   * the first character's indicator needs left of it, and assigns every
+   * the line needs left of its start (for the first character's indicator,
+   * or for a character a spacing carries there), and assigns every
    * area. Run again for other rooms, it starts from where the words alone
    * place themselves.
    */
@@ -1667,27 +1681,20 @@ export class BlissElement {
     this.#children.forEach((group, index) => { group.#relativeToParentX = this.#unroomedX[index]; });
     this.#childStartOffset = 0;
     this.#roomSpans = [];
-    const firstGroup = this.#children.find(group => !group.#isEmptyGroup);
-    const unroomedStart = firstGroup?.#relativeToParentX;
     this.#makeRooms(spans, line);
 
-    // Calculate indicator overhang for first character
-    const firstCharacter = this.#getFirstCharacterElement();
-    if (firstCharacter && firstCharacter.#classifiedParts) {
-      const { glyphParts, indicatorParts } = firstCharacter.#classifiedParts;
-
-      // Only calculate overhang if we have both glyph parts and indicator parts
-      if (glyphParts.length > 0 && indicatorParts.length > 0 && !firstCharacter.isIndicator) {
-        // Find how far the first indicator's ink (the leftmost in the default
-        // layout) extends left of x=0, the glyph start. Its ink, not its frame:
-        // a compound indicator's parts can start away from its own origin.
-        // A room that moved the word in already holds that much of it.
-        const indicatorLeftX = indicatorParts[0].#relativeToParentX + indicatorParts[0].#inkStartX
-          + (firstGroup.#relativeToParentX - unroomedStart);
-        if (indicatorLeftX < 0) {
-          this.#childStartOffset = -indicatorLeftX;
-        }
-      }
+    // The room the line needs left of where it starts: as far as its
+    // leftmost character reaches left of that start. That is the indicator
+    // of the first character where it is wider than its character, or a
+    // character that a spacing under zero carries there (a kerning marker, a
+    // letter spacing). A room that moved a word in already holds that much
+    // of it. A word with no content is invisible to layout, as it is to the
+    // save, which omits it.
+    const groups = this.#children.filter(group => !group.#isEmptyGroup);
+    if (groups.length > 0) {
+      const lineStart = Math.min(...groups.map(group => group.#relativeToParentX), ...this.#roomSpans.map(room => room.left));
+      const leftmost = Math.min(...groups.map(group => group.#relativeToParentX + group.#leftmostReach));
+      this.#childStartOffset = Math.max(0, lineStart - leftmost);
     }
     this.#relativeToParentX = this.#childStartOffset + (this.#blissObj.x ?? 0);
     this.#relativeToParentY = this.#blissObj.y ?? 0;
@@ -1821,8 +1828,10 @@ export class BlissElement {
       // room reaches as far as it was given, past the words or not.
       const lastChild = layoutChildren[layoutChildren.length - 1];
       const trailingSpace = lastChild?.#holdsOnlySpaces ? lastChild : null;
+      // A word's width is counted from its leftmost character, which a
+      // spacing under zero can carry left of the word's own start.
       maxRelativeXPlusWidth = Math.max(...layoutChildren.map(child =>
-        child.#relativeToParentX + (child === trailingSpace ? child.#advanceX : child.width)),
+        child.#relativeToParentX + (child === trailingSpace ? child.#advanceX : child.#wordStart + child.width)),
         ...this.#roomSpans.map(room => room.right));
     }
 
