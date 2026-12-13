@@ -20,7 +20,9 @@ import { BlissSVGBuilder } from '../src/index.js';
  * - A marker already written: the gap is added to an `RK:`, a sum of nothing
  *   writes no marker, and an `AK:` stands as written.
  * - The object save of a character it writes without a code: the table of
- *   the built-in code that leads it, never the definition's.
+ *   the built-in code that leads it, never the definition's; written also
+ *   where a hand-made object gave the character no table, so that the save
+ *   stays the same over any number of trips.
  * - Where nothing is written: a `preserve` save, a pair the own table has no
  *   rule for, a letter beside a Bliss character, the next word, built-in
  *   codes alone, two letters a font places in its run, a builder merged into
@@ -52,6 +54,13 @@ const DEFINITIONS = {
   KTSLETTERFORBLISS: { type: 'glyph', codeString: '!A!', kerningRules: { B313: -2 } },
   KTSFONTLETTER: { type: 'glyph', codeString: '!λ!', kerningRules: { μ: -2 } },
 };
+
+// Two digits as an app writes them by hand: parts only, no code and no
+// layout data on the character, so the builder kerns them by no table.
+const HAND_MADE_DIGITS = { groups: [{ glyphs: [
+  { parts: [{ codeName: 'B9' }] },
+  { parts: [{ codeName: 'B10' }] },
+] }] };
 
 const build = (input) => new BlissSVGBuilder(input);
 const edited = (input, edit) => {
@@ -236,6 +245,37 @@ describe('BlissSVGBuilder kerning table save', () => {
 
       expect(BlissSVGBuilder.getDefinition('B9').kerningRules.B10).not.toBe(99);
       expect(glyphsOf(build('KTSPLACEDDIGIT/B10'))[0].kerningRules.B10).not.toBe(99);
+    });
+
+    it('writes that table where an object gave the character none, so the gap beside it redraws', () => {
+      const builder = build(HAND_MADE_DIGITS);
+      const [digit, next] = glyphsOf(builder);
+
+      expect(builder.toString()).toBe('B9/RK:1/B10');
+      expect(digit.kerningRules).toEqual(BlissSVGBuilder.getDefinition('B9').kerningRules);
+      expect(next.options).toEqual({ relativeKerning: 1 });
+      expectSavesToRedraw(builder);
+    });
+
+    it('writes the same object again from its own save, trip after trip', () => {
+      const builder = build(HAND_MADE_DIGITS);
+      const twice = build(build(builder.toJSON()).toJSON());
+
+      // regression: each trip added the gap once more (7.5 wide, then 8.5, 9.5)
+      expect(twice.toJSON()).toEqual(builder.toJSON());
+      expect(twice.svgCode).toBe(builder.svgCode);
+    });
+
+    it('writes no table on a hand-made character whose code brings none', () => {
+      const builder = build({ groups: [{ glyphs: [
+        { parts: [{ codeName: 'B313' }] },
+        { parts: [{ codeName: 'B291' }] },
+      ] }] });
+
+      expect(glyphsOf(builder)).toEqual([
+        { parts: [{ codeName: 'B313' }] },
+        { parts: [{ codeName: 'B291' }] },
+      ]);
     });
   });
 

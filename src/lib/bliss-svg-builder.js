@@ -5061,8 +5061,13 @@ class BlissSVGBuilder {
             // the character kerned by a table of its own, the save writes
             // the one its spelling brings, as the string's reload reads it:
             // the gap the own table made is in the marker (#writeOwnKerning).
+            // A character an object gave neither a code nor a table kerned
+            // by none, which is a table of its own as well: without the
+            // spelled one beside the marker, a reload adds the marker to a
+            // gap that never closed, once more on every trip.
             const spelled = spelledRules?.get(glyph);
-            if (spelled !== undefined && !options.deep && glyph.kerningRules !== undefined) {
+            const hasNoCode = glyph.codeName === undefined && !BlissSVGBuilder.#isTextCharacter(glyph);
+            if (spelled !== undefined && !options.deep && (glyph.kerningRules !== undefined || hasNoCode)) {
               if (Object.keys(spelled).length > 0) glyph.kerningRules = { ...spelled };
               else delete glyph.kerningRules;
             }
