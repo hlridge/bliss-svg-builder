@@ -7,8 +7,10 @@
  * module writes it as that text (`bliss-x-spelling.js`), called where a
  * written string is read (door 1, the parser), where a composition object is
  * read (door 2, the builder) and where a definition is stored (door 3, the
- * builder, with the refusal of a definition named as an X run). Past those
- * calls nothing reads, names or explains an X code. Behavioural tests cannot
+ * builder, with the refusal of a definition named as an X run). At door 1 the
+ * parser also asks the module whether a name it is about to read as a code is
+ * a run the module left unread (one written where no text can open), which is
+ * no code. Past those calls nothing reads, names or explains an X code. Behavioural tests cannot
  * state that: they show that X strings still read, not that one reader does it.
  *
  * A line "speaks of X" when a capital X starts a word in it (`Xa`, `'X'`,
@@ -101,9 +103,11 @@ const WHOLE_FILES = [
 const AT_A_DOOR = {
   // Door 1: a written string.
   'lib/bliss-parser.js': [
-    'import { textSpellingOf } from "./bliss-x-spelling.js";',
+    'import { textOfXCode, textSpellingOf } from "./bliss-x-spelling.js";',
     '* every X run is written as the inline text that means the same, so that what',
     'export const writtenAsRead = (inputString) => textSpellingOf(withoutReservedMarks(inputString.trim()));',
+    // A run the call above left unread, where no text can open: no code.
+    'const namesCode = matched !== null && textOfXCode(matched[1]) === null;',
   ],
   'lib/bliss-svg-builder.js': [
     'import { textOfXCode, textSpellingOf } from "./bliss-x-spelling.js";',

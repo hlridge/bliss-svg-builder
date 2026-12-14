@@ -11,7 +11,7 @@ import {
 import { basePartCount, resolveEffectiveDefinition, resolveWordIndicatorOverlay, SINGLE_CODE_TOKEN } from "./indicator-utils.js";
 import { TEXT_STAND_IN, aroundRegions, judgedCodeString, textsOf, withoutReservedMarks } from "./bliss-text-scanner.js";
 import { letterKerningRulesOf, lettersOf } from "./bliss-text-run.js";
-import { textSpellingOf } from "./bliss-x-spelling.js";
+import { textOfXCode, textSpellingOf } from "./bliss-x-spelling.js";
 import { TEXT_PART_CODE, KERNING_OPTION_KEYS, MAX_RECURSION_DEPTH, NUMBER_TEXT, OPTION_BRACKET_CONTENT, QUOTED_SPAN, WARNING_CODES, WRITTEN_COORDINATE_PATTERN, admitOptions, isFirstLetterOption, isScopeRefusal, peelCharacterBrackets, serializeOptionValue, textOfValue, withoutEmptyRegion, writtenNumber } from "./bliss-constants.js";
 
 // The coordinate-suffix grammar parsePartString accepts: ':' with EACH axis
@@ -863,8 +863,16 @@ export class BlissParser {
 
     if (codeString) {
       const matched = codeString.match(PART_STRING_PATTERN);
+      // A name in the older spelling of a text is read as that text before
+      // the code is parsed, wherever a text can open. One that reaches this
+      // point was written where none can (behind a `!` that closes nowhere),
+      // and it names no code either: no definition can take such a name, and
+      // written back in any save it would be read as its text, drawn. So it
+      // is the token that is no code, as a text written where none can stand
+      // is, and fails its character.
+      const namesCode = matched !== null && textOfXCode(matched[1]) === null;
 
-      if (matched) {
+      if (namesCode) {
         let [, code, x, y] = matched;
         part.codeName = code;
         x !== undefined && (part.x = axisValue(x));
@@ -887,7 +895,7 @@ export class BlissParser {
         // is reported before semantics, so an unknown code with a bad suffix
         // (ZZ:abc) is MALFORMED_COORDINATES too. The `:` (not `,`) is the
         // trigger: it is the marker that says "a coordinate follows".
-        if (CODE_THEN_COORDINATE_PATTERN.test(codeString)) {
+        if (!matched && CODE_THEN_COORDINATE_PATTERN.test(codeString)) {
           part.errorCode = WARNING_CODES.MALFORMED_COORDINATES;
         }
       }

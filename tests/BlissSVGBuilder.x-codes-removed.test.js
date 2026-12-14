@@ -17,8 +17,10 @@ import { BlissSVGBuilder } from '../src/index.js';
  * - The key in a composition object, in `addGlyph()` and `addPart()`, and in
  *   the code string of a definition: the same.
  * - A definition named with the key being reached by its name.
- * - An X code where no text opens (a `;;` list, behind a `!` that closes
- *   nowhere): an unknown code, in what is drawn, reported and held.
+ * - An X code where no text opens. In a `;;` list: an unknown code, in what
+ *   is drawn, reported and held. Behind a `!` that closes nowhere: no code at
+ *   all, reported and dropped with its character from the picture and from
+ *   every save, so each save reloads to the picture it was made from.
  *
  * Does NOT cover:
  * - X strings still being read, each as its text, see
@@ -29,10 +31,6 @@ import { BlissSVGBuilder } from '../src/index.js';
  * - The names an X run is written by staying refused as definition names,
  *   see `BlissSVGBuilder.x-stored-definitions.test.js`.
  * - Which source files may still name an X code, see the source gate.
- * - The saves of an X code behind a `!` that closes nowhere. Such a code is
- *   saved as written, and a reload reads what is written as the text it
- *   spells, so the save of this refused input does not reload refused (a
- *   backlog row holds it).
  *
  * Each unknown-code row is held to a twin: the same input with a name no
  * reader ever knew (`QTXT_hi` for `XTXT_hi`, `Qa` for `Xa`), compared in
@@ -212,8 +210,6 @@ describe('BlissSVGBuilder X codes removed', () => {
   });
 
   describe('when an X code is written where no text opens', () => {
-    it.todo('saves an X code behind a ! that closes nowhere so that the save reloads refused');
-
     it.each([
       ['B313;;Xa', 'B313;;Qa', 'Qa', 'Xa'],
       ['B313;;Xλ', 'B313;;Qλ', 'Qλ', 'Xλ'],
@@ -225,35 +221,53 @@ describe('BlissSVGBuilder X codes removed', () => {
       expect(shown(new BlissSVGBuilder(input))).toEqual(spelledBack(twin, standIn, name));
     });
 
+    // note: behind a "!" that closes nowhere an X code is no code at all. No
+    // definition can be named by an X run, and every save of the name would
+    // read back as its text, drawn, so it fails its character as "!B81" does.
     it.each([
-      ['!x/XKarl', '!x/QKarl', 'QKarl', 'XKarl'],
-      ['!x/Xa', '!x/Qa', 'Qa', 'Xa'],
-      ['!x/Xλ', '!x/Qλ', 'Qλ', 'Xλ'],
-      ['!x/Xa/B313', '!x/Qa/B313', 'Qa', 'Xa'],
-      ['B313/!x/XAnna-Karin', 'B313/!x/QAnna-Karin', 'QAnna-Karin', 'XAnna-Karin'],
-    ])('draws, reports and holds %s as it does %s', (input, twinInput, standIn, name) => {
-      const { svg, json, warnings } = shown(new BlissSVGBuilder(input));
-      const twin = spelledBack(shown(new BlissSVGBuilder(twinInput)), standIn, name);
+      ['!x/XKarl', ''],
+      ['!x/Xa', ''],
+      ['!x/Xλ', ''],
+      ['!x/Xa/B313', 'B313'],
+      ['B313/!x/XAnna-Karin', 'B313'],
+      ['!foo/B313/XKarl/Xa', 'B313'],
+      ['!Karl/XKarl/Xa', ''],
+      ['B313;!foo/XKarl/Xa', ''],
+    ])('draws and saves %s as what is left without its characters that are no code: "%s"', (input, left) => {
+      const { svg, string, preserveString, json, preserveJson } = shown(new BlissSVGBuilder(input));
 
-      expect({ svg, json, warnings }).toEqual({ svg: twin.svg, json: twin.json, warnings: twin.warnings });
+      expect([string, preserveString]).toEqual([left, left]);
+      expect(svg).toBe(new BlissSVGBuilder(left).svgCode);
+      expect(JSON.stringify([json, preserveJson])).not.toMatch(/"codeName":"X/);
+      for (const save of [json, preserveJson]) {
+        const reloaded = new BlissSVGBuilder(save);
+        expect([reloaded.svgCode, reloaded.warnings]).toEqual([svg, []]);
+      }
     });
 
     it.each([
       ['B313;;Xa', [['UNKNOWN_CODE', 'Xa']]],
-      ['!x/XKarl', [['UNKNOWN_CODE', 'XKarl'], ['UNKNOWN_CODE', '!x']]],
-      ['!foo/B313/XKarl/Xa', [['UNKNOWN_CODE', 'XKarl'], ['UNKNOWN_CODE', 'Xa'], ['UNKNOWN_CODE', '!foo']]],
-      ['!foo/Xa/Xa', [['UNKNOWN_CODE', 'Xa'], ['UNKNOWN_CODE', 'Xa'], ['UNKNOWN_CODE', '!foo']]],
-    ])('reports %s by unknown codes only', (input, expected) => {
+      ['!x/XKarl', [['UNKNOWN_CODE', '!x'], ['UNKNOWN_CODE', 'XKarl']]],
+      ['!foo/B313/XKarl/Xa', [['UNKNOWN_CODE', '!foo'], ['UNKNOWN_CODE', 'XKarl'], ['UNKNOWN_CODE', 'Xa']]],
+      ['!foo/Xa/Xa', [['UNKNOWN_CODE', '!foo'], ['UNKNOWN_CODE', 'Xa'], ['UNKNOWN_CODE', 'Xa']]],
+      ['!x/Xa:2,3', [['UNKNOWN_CODE', '!x'], ['UNKNOWN_CODE', 'Xa:2,3']]],
+    ])('reports %s by unknown codes only, each where it is written', (input, expected) => {
       expect(codesAndSources(new BlissSVGBuilder(input))).toEqual(expected);
     });
 
-    it.each([
-      ['!foo/B313/XKarl/Xa', '!foo/B313/QKarl/Qa'],
-      ['!Karl/XKarl/Xa', '!Karl/QKarl/Qa'],
-      ['B313;!foo/XKarl/Xa', 'B313;!foo/QKarl/Qa'],
-      ['B313/!foo/Xa//Xb/Xc', 'B313/!foo/Qa//Qb/Qc'],
-    ])('draws %s, with several X codes behind the mark, as it draws %s', (input, twinInput) => {
-      expect(new BlissSVGBuilder(input).svgCode).toBe(new BlissSVGBuilder(twinInput).svgCode);
+    it('keeps the space before a later word of X codes behind the mark, as before any word left empty', () => {
+      const builder = new BlissSVGBuilder('B313/!foo/Xa//Xb/Xc');
+
+      expect(builder.toString()).toBe('B313//');
+      expect(builder.svgCode).toBe(new BlissSVGBuilder('B313//!B81').svgCode);
+      expect(new BlissSVGBuilder(builder.toString()).svgCode).toBe(builder.svgCode);
+    });
+
+    it('keeps a name that only starts as an X run the unknown code it is', () => {
+      const builder = new BlissSVGBuilder('!x/Xa5');
+
+      expect(codesAndSources(builder)).toEqual([['UNKNOWN_CODE', 'Xa5'], ['UNKNOWN_CODE', '!x']]);
+      expect(builder.toString()).toBe('Xa5');
     });
 
     it('draws the letters written before the mark and none after it', () => {
