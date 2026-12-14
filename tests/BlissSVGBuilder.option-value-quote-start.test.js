@@ -2,11 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { BlissSVGBuilder } from '../src/index.js';
 
 /**
- * Pins where a quote opens in an option bracket: a quote mark opens a quote
- * only as the first character of a value (behind the first `=` of its entry,
- * whitespace skipped). Anywhere else it is an ordinary character, so an
- * apostrophe inside a value cannot pair with a later one and take what lies
- * between them.
+ * Pins what a quote is in an option bracket: a value is quoted when its first
+ * character is a quote mark (behind the first `=` of its entry, whitespace
+ * skipped) and the next mark of that kind ends the value. Any other quote
+ * mark is an ordinary character, so an apostrophe in a value, at its start or
+ * inside it, cannot pair with a later one and take what lies between them.
  *
  * Covers:
  * - An apostrophe or an inch mark inside an unquoted value at every scope
@@ -20,14 +20,17 @@ import { BlissSVGBuilder } from '../src/index.js';
  * - The `;` list given to `applyIndicators` is split as the string is, also
  *   around a quote mark that never closes, a second `[` inside a bracket and
  *   a `[` that opens no bracket.
- * - Controls: a quote mark that is the first character of a value still
- *   protects `;` and `]`, in the first entry and in a later one, with
- *   whitespace before it, in either kind of quote.
+ * - A value that starts with a quote mark whose partner does not end the
+ *   value: no quote, whether the partner stands in a later bracket or in the
+ *   value itself.
+ * - Controls: a value wrapped in a pair of quote marks still protects `;`
+ *   and `]`, in the first entry and in a later one, with whitespace around
+ *   it, in either kind of quote.
  *
  * Does NOT cover:
- * - A value that STARTS with an unpaired quote mark and meets a later one of
- *   its kind (`[caption='tis]|B313//[caption=don't]|B291`): the two still
- *   read as one quote, the edge the rule leaves (backlog).
+ * - A value that starts with a quote mark where a later value ENDS with one
+ *   of its kind (`[caption='tis]|B313//[caption=the dogs']|B291`): the two
+ *   still read as one quoted value, the edge this rule leaves (backlog).
  * - The round-trip of quoted values and what the writer quotes, see
  *   `BlissSVGBuilder.option-value-quoting.test.js`.
  * - The brackets the scanner finds on generated strings, see
@@ -156,6 +159,52 @@ describe('BlissSVGBuilder option-value quote start', () => {
     });
   });
 
+  describe('when a value starts with a quote mark that does not end it', () => {
+    it('reads a caption that starts with an apostrophe and the word behind it', () => {
+      // regression: the apostrophe that opens 'tis paired with the one in
+      // don't, the input was read as one word and B313 was lost with no warning
+      const options = new BlissSVGBuilder("[caption='tis]|B313//[caption=don't]|B291");
+      const blocks = new BlissSVGBuilder("B313{'tis}//B291{don't}");
+      expect(options.warnings).toEqual([]);
+      expect(options.toString()).toBe("B313{'tis}//B291{don't}");
+      expect(options.toJSON()).toEqual(blocks.toJSON());
+      expect(options.svgCode).toBe(blocks.svgCode);
+    });
+
+    it('reads one value on each of two characters', () => {
+      const builder = new BlissSVGBuilder(`[data-t="big]B313/[data-u=6' 2" wide]B291`);
+      expect(builder.warnings).toEqual([]);
+      expect(builder.toJSON().groups[0].glyphs.map((glyph) => glyph.options)).toEqual([
+        { 'data-t': '"big' },
+        { 'data-u': `6' 2" wide` },
+      ]);
+    });
+
+    it('ends the entry at a ; inside a pair that does not end the value', () => {
+      const builder = new BlissSVGBuilder('[svg-title="a;b"c]||B313');
+      expect(builder.toJSON().options.svgTitle).toBe('"a');
+      expect(sources(builder)).toEqual(['UNSAFE_ATTRIBUTE_NAME b"c']);
+    });
+
+    it('ends the bracket at a ] inside a pair that does not end the value', () => {
+      const builder = new BlissSVGBuilder(`[data-t='a]B313/[data-u=b'c]B291`);
+      expect(builder.warnings).toEqual([]);
+      expect(builder.toJSON().groups[0].glyphs.map((glyph) => glyph.options)).toEqual([
+        { 'data-t': "'a" },
+        { 'data-u': "b'c" },
+      ]);
+    });
+
+    it('splits an indicator list given to a word as the string is split', () => {
+      const api = new BlissSVGBuilder('B313');
+      api.group(0).applyIndicators("[data-t='tis]>B81;[data-t=don't]>B86");
+      const dsl = new BlissSVGBuilder("B313;;[data-t='tis]>B81;[data-t=don't]>B86");
+      expect(api.toJSON().groups[0].wordIndicators.codes)
+        .toEqual(["[data-t='tis]>B81", "[data-t=don't]>B86"]);
+      expect(api.toJSON()).toEqual(dsl.toJSON());
+    });
+  });
+
   describe('when two brackets with an apostrophe each stand at one scope', () => {
     it('reports the second bracket and applies the first', () => {
       const builder = new BlissSVGBuilder("[svg-title=it's][svg-desc=don't]||B313");
@@ -240,10 +289,10 @@ describe('BlissSVGBuilder option-value quote start', () => {
       expect(builder.toJSON().options.svgTitle).toBe(value);
     });
 
-    it('keeps the ; of a quote that closes before the value ends', () => {
-      const builder = new BlissSVGBuilder('[svg-title="a;b"c]||B313');
+    it('reads a quoted value with an entry behind it', () => {
+      const builder = new BlissSVGBuilder('[svg-title="a;b" ;color=red]||B313');
       expect(builder.warnings).toEqual([]);
-      expect(builder.toJSON().options.svgTitle).toBe('"a;b"c');
+      expect(builder.toJSON().options).toEqual({ svgTitle: 'a;b', color: 'red' });
     });
 
     it('reads a quote mark that never closes as an ordinary character', () => {

@@ -5,12 +5,13 @@
  * between the two is a bug in one of them, never a copy of the same mistake.
  *
  * The rule: a bracket opens at a `[` and ends at the first `]` outside a
- * quote. Its entries are parted by each `;` outside a quote. A quote mark
- * opens a quote only as the first character of a value, which is what stands
- * behind the first `=` of an entry, whitespace skipped; the quote runs to the
- * next quote mark of its kind, a backslash taking the character behind it
- * along. A quote mark anywhere else, and one that opens and never closes, is
- * an ordinary character. A `[` whose bracket never ends opens nothing.
+ * quote. Its entries are parted by each `;` outside a quote. A value is what
+ * stands behind the first `=` of an entry, whitespace skipped. It is quoted
+ * when its first character is a quote mark and the next quote mark of that
+ * kind, a backslash taking the character behind it along, ends the value:
+ * only whitespace stands between that mark and a `;`, a `]` or the end of the
+ * string. Every other quote mark is an ordinary character. A `[` whose
+ * bracket never ends opens nothing.
  *
  * The scanner also reads inline texts and caption blocks, which this reader
  * does not, so the comparison is made only on strings holding neither `{` nor
@@ -20,15 +21,24 @@
 // The characters a pattern's `.` does not match: LF, CR, U+2028 and U+2029.
 const LINE_BREAKS = new Set([10, 13, 0x2028, 0x2029].map((code) => String.fromCharCode(code)));
 
-// The index of the quote mark that closes the quote opened at `open`, or -1.
-// A backslash takes the next character along, a line break excepted.
+// Whether a value ends at `from`: only whitespace, then a `;`, a `]` or the
+// end of the string.
+const valueEndsAt = (text, from) => {
+  let i = from;
+  while (i < text.length && /\s/.test(text[i])) i++;
+  return i === text.length || text[i] === ';' || text[i] === ']';
+};
+
+// The index of the quote mark that closes the quote opened at `open`, or -1
+// when the next mark of its kind is missing or does not end the value. A
+// backslash takes the next character along, a line break excepted.
 const closingQuoteOf = (text, open) => {
   for (let i = open + 1; i < text.length; i++) {
     if (text[i] === '\\') {
       if (i + 1 >= text.length || LINE_BREAKS.has(text[i + 1])) return -1;
       i++;
     } else if (text[i] === text[open]) {
-      return i;
+      return valueEndsAt(text, i + 1) ? i : -1;
     }
   }
   return -1;

@@ -50,7 +50,7 @@ Inside matching quotes, `\"` and `\'` are unescaped so a literal quote of the sa
 
 A lone leading or trailing quote without its partner is treated as a literal character; only matching pairs are stripped.
 
-A quote mark opens a quote only as the first character of a value. One written later in the value is an ordinary character, so an apostrophe needs no quotes (`[svg-title=it's]||B313`). It also protects nothing: to keep a `;` or a `]` in a value, put the quotes around the whole value.
+A value is quoted only when its first character is a quote mark and the same mark ends it. Any other quote mark is an ordinary character, so an apostrophe needs no quotes (`[svg-title=it's]||B313`, `[svg-title='tis]||B313`). It also protects nothing: to keep a `;` or a `]` in a value, put the quotes around the whole value.
 
 | Input value | Parsed value |
 |---|---|

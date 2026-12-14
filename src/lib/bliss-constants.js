@@ -756,23 +756,26 @@ export const serializeOptionValue = (value) => {
 
 /**
  * One quoted span ("..." or '...', with \-escapes), a regex SOURCE fragment
- * with no group. It stands in one place only, behind the first `=` of an entry
- * (see OPTION_ENTRY), because that is the one place a quote mark opens a quote.
+ * with no group. It stands in one place only, as the whole value of an entry
+ * (see OPTION_ENTRY), because that is the one place a quote mark is a quote.
  */
 const QUOTED_SPAN = String.raw`"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'`;
 
 /**
  * One entry of an option bracket, a regex SOURCE fragment with no group: a key,
- * and behind its first `=` a value. A quote mark opens a quote only as the
- * first character of that value, whitespace skipped, and the quoted span may
- * then carry `;` `]` `|` `[`. Anywhere else (in a key, in a bare key, behind
- * another character of the value) a quote mark is an ordinary character, so an
- * apostrophe inside a value never pairs with a later one and takes what lies
- * between them. A quote mark that opens and never closes is an ordinary
- * character too. The entry ends before the next `;` or `]` outside the span;
- * it can be empty.
+ * and behind its first `=` a value. The value is quoted when its first
+ * character is a quote mark, whitespace skipped, and the next mark of that
+ * kind ends the value: nothing but whitespace stands between that mark and the
+ * `;` or `]` that ends the entry. The quoted span may then carry `;` `]` `|`
+ * `[`. This is the value the option parser unquotes, and the form a save
+ * writes. Any other quote mark is an ordinary character: one in a key or in a
+ * bare key, one behind another character of the value, one that opens and
+ * never closes, and one whose partner has more of the value behind it. So an
+ * apostrophe in a value, at its start or inside it, never pairs with a later
+ * one and takes what lies between them. The entry ends before the next `;` or
+ * `]` outside the span; it can be empty.
  */
-export const OPTION_ENTRY = String.raw`[^=;\]]*(?:=\s*(?:` + QUOTED_SPAN + String.raw`)?)?[^;\]]*`;
+export const OPTION_ENTRY = String.raw`[^=;\]]*(?:=\s*(?:(?:` + QUOTED_SPAN + String.raw`)(?=\s*(?:[;\]]|$)))?)?[^;\]]*`;
 
 /**
  * Bracket-content grammar (a regex SOURCE fragment) shared by every site

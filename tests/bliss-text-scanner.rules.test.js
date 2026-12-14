@@ -263,7 +263,10 @@ describe('bliss-text-scanner rules', () => {
 
     it('leaves an unclosed bracket as ordinary characters', () => {
       expect(scanRegions('[a=1/B313')).toEqual([]);
-      expect(scanRegions('[a="]"/B313')).toEqual([]);
+      // note: the pair is a quoted value only where it ends the value, so the
+      // `]` it holds ends no bracket here; `[a="]"/B313`, where it does not,
+      // is pinned with the fixed rows below
+      expect(scanRegions('[a="]";b/B313')).toEqual([]);
     });
   });
 
@@ -373,6 +376,9 @@ describe('bliss-text-scanner rules', () => {
       ["[']']B313", [[0, 3, "'"]]],
       ['[a= "]";b]B313', [[0, 10, 'a= "]";b']]],
       ['[a="x" "]"]B313', [[0, 9, 'a="x" "']]],
+      ['[a="]"/B313', [[0, 5, 'a="']]],
+      ["[a='tis]B313/[b=don't]B291", [[0, 8, "a='tis"], [13, 22, "b=don't"]]],
+      ['[a="]" ]B313', [[0, 8, 'a="]" ']]],
     ])('agrees with the rule written out by hand on %j', (input, brackets) => {
       expect(optionBracketsOf(input)).toEqual(brackets);
       expect(scannedBrackets(input)).toEqual(brackets.map((bracket) => ['options', ...bracket]));
