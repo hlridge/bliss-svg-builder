@@ -267,10 +267,12 @@ describe('ElementHandle text letters', () => {
 
     it('keeps the refusal once the part beside the text is removed, as on any word in a part', () => {
       // note: a part call takes parts away and makes no characters, so the
-      // text stays the one refused part it was read as (as `XKarl;B81` does)
+      // text stays the one refused part it was read as (as `XKarl;B81` does).
+      // It is saved in its slot: written bare, the text would read back as
+      // the word, drawn (see `BlissSVGBuilder.refused-part-saves.test.js`).
       const builder = edited('!Karl!;B81', (b) => b.glyph(0).removePart(1));
       expect(builder.warnings.map((warning) => [warning.code, warning.source])).toEqual([['WORD_AS_PART', '!Karl!']]);
-      expect(builder.toString()).toBe('!Karl!');
+      expect(builder.toString()).toBe(';!Karl!');
       expect(builder.groups[0].children).toHaveLength(1);
     });
   });

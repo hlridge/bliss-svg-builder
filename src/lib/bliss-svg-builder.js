@@ -3770,11 +3770,14 @@ class BlissSVGBuilder {
   // letter. Any other character is returned as it stands, with each text
   // that is a word where it stands in a part refused as a written one is. A
   // character that names a code is no text written alone, so its text is a
-  // part of what the code draws, and is judged as one.
+  // part of what the code draws, and is judged as one. A text that states a
+  // refusal was refused as a part (`;!AB!`), and is no text written alone
+  // either: it stays the one refused part it was saved as.
   static #lettersOfTextCharacter(glyph) {
     const parts = glyph.parts ?? [];
     const [part] = parts;
     const standsAlone = parts.length === 1 && part.codeName === TEXT_PART_CODE
+      && part.error === undefined && part.errorCode === undefined
       && glyph.codeName === undefined && glyph.glyphCode === undefined;
     const letters = standsAlone ? lettersOf(part.text) : [];
     if (letters.length < 2) {
@@ -4403,6 +4406,19 @@ class BlissSVGBuilder {
           ? BlissSVGBuilder.#preservedWrittenName(name, glyph, readings)
           : null;
         if (written) code = written;
+      }
+
+      // A character whose first part is refused where it stands (a word in
+      // a part slot, a code nothing defines) was read behind a `;`. Written
+      // without it, some of those read as something else: a text or the
+      // name of a word as the word, drawn, a kerning marker as kerning. Such
+      // a character keeps the `;` in every save, so the save reloads
+      // refused. Only a refused part is asked, since answering takes two
+      // builders.
+      const [firstPart] = glyph.parts ?? [];
+      if (firstPart && BlissSVGBuilder.#isRefusedPart(firstPart)
+          && !BlissSVGBuilder.#reloadsAloneAsInSlot(code, readings)) {
+        code = `;${code}`;
       }
 
       // A character whose one part is a name read in a `;` slot, written as
@@ -6145,6 +6161,30 @@ class BlissSVGBuilder {
     const memoKey = `alone:${name}`;
     if (!readings.has(memoKey)) {
       readings.set(memoKey, new BlissSVGBuilder(name).svgCode === new BlissSVGBuilder(`;${name}`).svgCode);
+    }
+    return readings.get(memoKey);
+  }
+
+  // Whether a part is refused where it stands: it states a refusal, or it
+  // names a code nothing defines.
+  static #isRefusedPart(part) {
+    return part.error !== undefined || part.errorCode !== undefined
+      || (part.codeName !== TEXT_PART_CODE && !Object.hasOwn(blissElementDefinitions, part.codeName));
+  }
+
+  // Whether `token`, the parts of a character as a save writes them, the first
+  // of them refused, reloads written alone as it does behind a `;`: the same
+  // picture and the same reports. A refused part draws nothing either way, so
+  // the reports are what tells a kerning marker from an unknown code. Read,
+  // not derived, as #readsAloneAsInSlot is.
+  static #reloadsAloneAsInSlot(token, readings) {
+    const memoKey = `refused:${token}`;
+    if (!readings.has(memoKey)) {
+      const shown = (input) => {
+        const builder = new BlissSVGBuilder(input);
+        return JSON.stringify([builder.svgCode, builder.warnings.map(({ code, source }) => [code, source])]);
+      };
+      readings.set(memoKey, shown(token) === shown(`;${token}`));
     }
     return readings.get(memoKey);
   }
