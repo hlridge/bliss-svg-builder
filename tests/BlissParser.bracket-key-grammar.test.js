@@ -180,23 +180,23 @@ describe('BlissParser bracket key grammar', () => {
   });
 
   describe('when a value is quoted', () => {
-    it('reads a quoted value followed by more text as one value', () => {
+    it('refuses a quoted value followed by more text', () => {
       const builder = new BlissSVGBuilder('[data-a="x"y]||B291');
 
-      expect(builder.warnings).toEqual([]);
-      expect(builder.svgCode).toContain('data-a="&quot;x&quot;y"');
+      expect(builder.warnings.map((warning) => `${warning.code} ${warning.source}`)).toEqual(['MALFORMED_QUOTED_VALUE data-a="x"y']);
+      expect(builder.svgCode).not.toContain('data-a');
     });
 
     it.each([
-      ['[data-a="x" "y"]||B291', 'data-a="&quot;x&quot; &quot;y&quot;"'],
-      ["[data-a='x' 'y']||B291", 'data-a="&#39;x&#39; &#39;y&#39;"'],
-    ])('reads %s, two quoted spans, as written', (input, attribute) => {
-      // pins that only ONE quoted span is unquoted: stripping the outer quotes
-      // of two would leave `x" "y`, a value nobody wrote
+      ['[data-a="x" "y"]||B291'],
+      ["[data-a='x' 'y']||B291"],
+    ])('refuses %s, two quoted spans, and unquotes neither', (input) => {
+      // pins that two quoted spans are not unquoted as one: stripping the outer
+      // quotes would leave `x" "y`, a value nobody wrote
       const builder = new BlissSVGBuilder(input);
 
-      expect(builder.warnings).toEqual([]);
-      expect(builder.svgCode).toContain(attribute);
+      expect(builder.warnings.map((warning) => `${warning.code} ${warning.source}`)).toEqual([`MALFORMED_QUOTED_VALUE ${input.slice(1, -7)}`]);
+      expect(builder.svgCode).not.toContain('data-a');
       expect(new BlissSVGBuilder(builder.toString()).svgCode).toBe(builder.svgCode);
     });
 

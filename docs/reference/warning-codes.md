@@ -38,6 +38,7 @@ The prefix tells you what kind of problem occurred:
 | `NOOP_` | A mutation call that had no effect |
 | `UNSAFE_` | Refused by a safety gate rather than by the grammar |
 | `RESERVED_` | Refused because the name belongs to the library |
+| `AMBIGUOUS_` | Read as written and kept, where the same characters have a second likely meaning |
 | `…_AS_…` | An illegal operand in a slot (e.g. a word used as a part) |
 
 ## Malformed Input
@@ -153,6 +154,20 @@ new BlissSVGBuilder({ groups: [{ glyphs: [{ parts: [{ codeName: 'B313' }, { text
 new BlissSVGBuilder({ groups: [{ text: 5, glyphs: [{ parts: [{ codeName: 'B313' }] }] }] })
 // renders B313, warns "groups[0].text"
 ```
+
+### `MALFORMED_QUOTED_VALUE`
+
+An [option value](/handbook/syntax-options/options-system#option-values) written in a bracket that starts with a quote mark and is not one value wrapped in a pair of that mark. The option is refused: it is left out of the picture and of both `toString()` and `toJSON()`, and everything else is drawn. Its `source` is the option as written:
+
+```
+[caption='tis]|B313            →  B313 with no caption; source "caption='tis"
+[svg-title="red]||B313         →  no title; source "svg-title="red"
+[color=red;caption='tis]|B313  →  a red B313 with no caption
+```
+
+A value that starts with a quote mark is a quoted value. Read as text, it would be right only until a later value ends with the same mark and the two pair up (see [`AMBIGUOUS_QUOTED_VALUE`](#ambiguous-quoted-value)). The message gives the spelling to write, the value wrapped in quote marks: `[caption="'tis"]`. A [caption](/handbook/writing/captions) can also be written as a block, which needs no quotes: `B313{'tis}`.
+
+A quote mark anywhere else in a value (`it's`, `the dogs'`) is an ordinary character. A value given as data, in an options object or with `setOptions()`, is never refused for its quote marks: a save writes it wrapped.
 
 ## Values Out of Range
 
@@ -721,6 +736,21 @@ new BlissSVGBuilder('!a\nb!').warnings[0].source;      // '!a\nb!'
 ```
 
 A tab or a no-break space in an inline text is drawn as a space too, and is not reported.
+
+## Ambiguous Input
+
+### `AMBIGUOUS_QUOTED_VALUE`
+
+A quoted [option value](/handbook/syntax-options/options-system#option-values) that holds a `]` and behind it the start of another bracket (`[`, a name, `=`). Two brackets read like that when the first value starts with a quote mark and a later value ends with the same mark: everything between the two marks is one quoted value. Nothing is refused or changed; the report says what was read. Its `source` is the option as written:
+
+```
+[caption='tis]|B313//[caption=the dogs']|B291
+→  one word, B291, with the caption  tis]|B313//[caption=the dogs
+```
+
+If two brackets were meant, wrap the first value, as the message spells out: `[caption="'tis"]|B313//[caption=the dogs']|B291`.
+
+A value that is meant to hold such text is reported as well, since the characters are the same. It is read and saved as one value, so the warning needs no action there.
 
 ## No-op Mutations
 

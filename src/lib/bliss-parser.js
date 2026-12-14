@@ -70,6 +70,31 @@ const BRACKET_EXTRACT_PATTERN = new RegExp(String.raw`\[(` + OPTION_BRACKET_CONT
 // empty string between two `;`, and nothing has to follow a match, so an
 // unclosed quote cannot make the scan backtrack.
 const BRACKET_ENTRY_PATTERN = new RegExp(OPTION_ENTRY, 'g');
+
+// In the text of a quoted value: the first `]`, and behind it the first `[`
+// that a name and a `=` follow, which is how another bracket's entry starts.
+// Group 1 is the text before that `]`, group 2 the start. Anchored, so a
+// value full of brackets is read once and not once from each of them.
+const BRACKET_START_BEHIND_BRACKET_END = /^([^\]]*)\][^]*?(\[[^[\]]*=)/;
+
+// The report on a value that starts with a quote mark and is not one value
+// wrapped in a pair of it: the option is refused, and the message writes the
+// spelling that makes the mark text.
+const malformedQuotedValueReport = (key, written) => ({
+  code: WARNING_CODES.MALFORMED_QUOTED_VALUE,
+  message: `The value of "${key}" starts with a quote mark that does not wrap it (${written}), so the option is refused. To write that text, wrap the value in quote marks: [${key}=${serializeOptionValue(written)}].`,
+  source: `${key}=${written}`,
+});
+
+// The report on a quoted value whose text runs over a `]` into the start of
+// another bracket (`bracketStart`): kept as the one value it reads as. If two
+// brackets were meant, the first value is the mark and the text up to that
+// `]` (`firstValue`), so that is the spelling the message wraps.
+const quotedBracketsReport = (key, written, firstValue, bracketStart) => ({
+  code: WARNING_CODES.AMBIGUOUS_QUOTED_VALUE,
+  message: `The value of "${key}" is read as one quoted value that holds a "]" and behind it the start of another bracket ("${bracketStart}"). If two brackets were meant, the first value starts with a quote mark and has to be wrapped in quote marks to say so: [${key}=${serializeOptionValue(firstValue)}].`,
+  source: `${key}=${written}`,
+});
 // Every option bracket of a restored string, as that grammar reads it,
 // emptied before the `[`s left are counted.
 const OPTION_BRACKETS_PATTERN = new RegExp(String.raw`\[` + OPTION_BRACKET_CONTENT + String.raw`\]`, 'g');
@@ -685,7 +710,7 @@ export class BlissParser {
   static #parseOptions(optionsString, warn, scope) {
     if (!optionsString) return;
 
-    const written = BlissParser.#writtenEntries(optionsString);
+    const written = BlissParser.#writtenEntries(optionsString, warn);
     if (!written) return;
 
     // Admitted HERE, where a bracket first becomes an options bag, so every
@@ -714,8 +739,11 @@ export class BlissParser {
   // The [key, value] pairs one option bracket writes, in order and as written,
   // before any spelling is resolved: the option grammar's one tokenizer, which
   // `define()` also reads a definition's own bracket with. Null for an empty
-  // bracket.
-  static #writtenEntries(optionsString) {
+  // bracket. A value that starts with a quote mark is one wrapped value or its
+  // entry is refused: reported to `warn` and left out. A wrapped value that
+  // holds what reads as the end of this bracket and the start of another is
+  // kept and reported.
+  static #writtenEntries(optionsString, warn) {
     const bracketMatch = optionsString.match(BRACKET_EXTRACT_PATTERN);
     // Stryker disable next-line all: internal invariant, unreachable from public API
     if (!bracketMatch) {
@@ -737,19 +765,32 @@ export class BlissParser {
         written.push([entry.trim(), true]);
         continue;
       }
-      let value = entry.slice(equals + 1).trim();
+      const key = entry.slice(0, equals).trim();
+      const asWritten = entry.slice(equals + 1).trim();
+      let value = asWritten;
 
       // Unquoted only when the value is wrapped in a pair of one quote and
       // every quote of that kind inside it is escaped, the form a save writes,
       // so a saved value reads back as itself. A value that merely starts with
-      // a quote, as `"x"y` and `"x" "y"` do, is read as written.
-      if (value.startsWith('"') && value.endsWith('"') && !/(?<!\\)"/.test(value.slice(1, -1))) {
+      // a quote, as `"x"y` and `"x" "y"` do, is no quoted value, and neither is
+      // one that is a single mark: a pair takes two.
+      if (value.length > 1 && value.startsWith('"') && value.endsWith('"') && !/(?<!\\)"/.test(value.slice(1, -1))) {
         value = value.slice(1, -1).replace(/\\"/g, '"');
-      } else if (value.startsWith("'") && value.endsWith("'") && !/(?<!\\)'/.test(value.slice(1, -1))) {
+      } else if (value.length > 1 && value.startsWith("'") && value.endsWith("'") && !/(?<!\\)'/.test(value.slice(1, -1))) {
         value = value.slice(1, -1).replace(/\\'/g, "'");
       }
 
-      written.push([entry.slice(0, equals).trim(), value]);
+      if (value !== asWritten) {
+        const twoBrackets = value.match(BRACKET_START_BEHIND_BRACKET_END);
+        if (twoBrackets) warn?.(quotedBracketsReport(key, asWritten, asWritten[0] + twoBrackets[1], twoBrackets[2]));
+      } else if (/^["']/.test(value)) {
+        // Refused, not read as text: as text it would read right only until
+        // a later value ends with a mark of its kind and the two pair up.
+        warn?.(malformedQuotedValueReport(key, value));
+        continue;
+      }
+
+      written.push([key, value]);
     }
     return written;
   }

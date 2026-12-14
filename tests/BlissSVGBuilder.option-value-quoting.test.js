@@ -148,7 +148,9 @@ describe('BlissSVGBuilder option-value quoting', () => {
       expect(emitted).toBe('[color="red;margin=2]||[color=blue"]B291');
 
       const reparsed = new BlissSVGBuilder(emitted);
-      expect(reparsed.warnings).toEqual([]);
+      // note: the value itself holds a `]` and the start of a bracket, which is
+      // reported wherever it is read; nothing is refused or changed
+      expect(reparsed.warnings.map((w) => w.code)).toEqual(['AMBIGUOUS_QUOTED_VALUE']);
       expect(reparsed.toJSON().options.margin).toBeUndefined();
       expect(reparsed.toJSON().groups[0].glyphs[0].options.color).toBe(INJECTION);
       expect(reparsed.svgCode).toBe(b.svgCode);
@@ -163,7 +165,9 @@ describe('BlissSVGBuilder option-value quoting', () => {
       expect(emitted).toBe('B291/[color="red;margin=2]||[color=blue"]>B291');
 
       const reparsed = new BlissSVGBuilder(emitted);
-      expect(reparsed.warnings).toEqual([]);
+      // note: the value itself holds a `]` and the start of a bracket, which is
+      // reported wherever it is read; nothing is refused or changed
+      expect(reparsed.warnings.map((w) => w.code)).toEqual(['AMBIGUOUS_QUOTED_VALUE']);
       expect(reparsed.toJSON().options.margin).toBeUndefined();
       expect(reparsed.svgCode).toBe(b.svgCode);
     });

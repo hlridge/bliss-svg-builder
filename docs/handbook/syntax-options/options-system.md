@@ -48,16 +48,18 @@ Inside matching quotes, `\"` and `\'` are unescaped so a literal quote of the sa
 [svg-title="She said \"hi\""]||B313    parses to: She said "hi"
 ```
 
-A lone leading or trailing quote without its partner is treated as a literal character; only matching pairs are stripped.
+A quote mark at the end of a value or inside it is an ordinary character; only a pair around the whole value is stripped.
 
-A value is quoted only when its first character is a quote mark and the same mark ends it. Any other quote mark is an ordinary character, so an apostrophe needs no quotes (`[svg-title=it's]||B313`, `[svg-title='tis]||B313`). It also protects nothing: to keep a `;` or a `]` in a value, put the quotes around the whole value.
+A value is quoted only when its first character is a quote mark and the same mark ends it. Any other quote mark is an ordinary character, so an apostrophe inside a value needs no quotes (`[svg-title=it's]||B313`). It also protects nothing: to keep a `;` or a `]` in a value, put the quotes around the whole value.
+
+A value that starts with a quote mark is a quoted value, so a text that starts with one goes in quotes of the other kind: `[svg-title="'tis"]||B313`. Written without them (`[svg-title='tis]||B313`) the option is refused and reported ([`MALFORMED_QUOTED_VALUE`](/reference/warning-codes#malformed-quoted-value)), and the rest is drawn. Read as text, such a value would pair with a later value that ends with the same mark, and the two would be one quoted value ([`AMBIGUOUS_QUOTED_VALUE`](/reference/warning-codes#ambiguous-quoted-value)).
 
 | Input value | Parsed value |
 |---|---|
 | `red` | `red` |
 | `"red"` | `red` |
 | `'red'` | `red` |
-| `"red` | `"red` |
+| `"red` | refused (write `"\"red"`) |
 | `red"` | `red"` |
 | `it's` | `it's` |
 | `say "hi"` | `say "hi"` |

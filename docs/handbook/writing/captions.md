@@ -46,7 +46,7 @@ A text with a `;`, a `]` or a `|` in it goes in quotes, as any option value does
 
 <Demo code='[caption="Hello; goodbye"]||B457/B1057' title="A quoted caption" />
 
-An apostrophe inside a text needs no quotes: `[caption=it's]|B313`. A quote mark opens a quote only as the first character of a value, so a text that starts with one goes in quotes of the other kind (`[caption="'tis"]|B313`). A block needs no quotes at all: `B313{'tis}`.
+An apostrophe inside a text needs no quotes: `[caption=it's]|B313`. A quote mark opens a quote only as the first character of a value, so a text that starts with one goes in quotes of the other kind (`[caption="'tis"]|B313`). Written without them (`[caption='tis]|B313`) the caption is refused and reported ([`MALFORMED_QUOTED_VALUE`](/reference/warning-codes#malformed-quoted-value)): read as text, it would pair with a later text that ends with an apostrophe. A block needs no quotes at all: `B313{'tis}`.
 
 Where a word has a caption of its own as well, the whole-line caption goes on the outer row:
 

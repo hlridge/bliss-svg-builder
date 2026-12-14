@@ -228,9 +228,9 @@ describe('BlissParser bracket options', () => {
       expect(result.options.k).toBe('a"');
     });
 
-    it('does not strip a lone leading double-quote from an unquoted value', () => {
+    it('refuses a value with a lone leading double-quote instead of stripping the quote', () => {
       const result = BlissParser.parse('[k="a]||H');
-      expect(result.options.k).toBe('"a');
+      expect(result.options.k).toBeUndefined();
     });
 
     it('does not strip a lone trailing single-quote from an unquoted value', () => {
@@ -238,9 +238,9 @@ describe('BlissParser bracket options', () => {
       expect(result.options.k).toBe("a'");
     });
 
-    it('does not strip a lone leading single-quote from an unquoted value', () => {
+    it('refuses a value with a lone leading single-quote instead of stripping the quote', () => {
       const result = BlissParser.parse("[k='a]||H");
-      expect(result.options.k).toBe("'a");
+      expect(result.options.k).toBeUndefined();
     });
 
     it('strips matching single quotes around a value', () => {

@@ -989,6 +989,8 @@ export const transientRefusalMessage = (keys) =>
  *   NOOP_        a mutation call had no effect
  *   UNSAFE_      refused by a safety gate rather than by the grammar
  *   RESERVED_    refused because the NAME is the library's own
+ *   AMBIGUOUS_   read as written and kept, where the same characters have a
+ *                second likely meaning; says how to write that one
  *   …_AS_PART    an illegal operand in a ;-part slot
  *
  * Structural attachment points use group/glyph/part (matches `toJSON()`); the
@@ -1007,6 +1009,14 @@ export const WARNING_CODES = Object.freeze({
   // is not a list. The entry is left out (a part takes its whole character),
   // or the unit holding the list; the source is its path in the object.
   MALFORMED_ELEMENT: 'MALFORMED_ELEMENT',
+  // an option value written in a bracket starts with a quote mark and is not
+  // one value wrapped in a pair of that mark (`[caption='tis]`). A value that
+  // starts with a quote mark is a quoted value or nothing: read as text, such
+  // a value would read right only until a later value ends with a mark of its
+  // kind and the two pair up. The option is refused and left out of both
+  // saves, since no save could write it so that it reads back refused; the
+  // report names the wrapped spelling (`[caption="'tis"]`).
+  MALFORMED_QUOTED_VALUE: 'MALFORMED_QUOTED_VALUE',
   // a numeric option given something that is not a number at all. INVALID_ is
   // the reserved verb for exactly this: OUT_OF_RANGE_ answers for a well-formed
   // number the attribute cannot carry, and the two are different repairs.
@@ -1171,6 +1181,12 @@ export const WARNING_CODES = Object.freeze({
   // is wrong with the input: the same text draws in full where the shapes
   // are at hand.
   MISSING_LETTER_SHAPES: 'MISSING_LETTER_SHAPES',
+  // a quoted option value holds a `]` and behind it the start of another
+  // bracket's entry (`[` name `=`), which is what two brackets read as when
+  // the first value starts with a quote mark and a later one ends with a mark
+  // of its kind. Kept as the one value it reads as; a value that really holds
+  // such text is reported too, since the characters are the same.
+  AMBIGUOUS_QUOTED_VALUE: 'AMBIGUOUS_QUOTED_VALUE',
   // no-op mutation
   NOOP_INDICATOR_MUTATION: 'NOOP_INDICATOR_MUTATION',
   // an attribute name refused by the safety gate: an `on*` event handler, or
