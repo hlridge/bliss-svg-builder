@@ -116,9 +116,14 @@ describe('BlissSVGBuilder caption saves', () => {
 
     it('writes the block form only where the word before it leaves the block whole', () => {
       // note: an unclosed "!" where a character starts is closed by the "!:" of the caption,
-      // so a block after it would be read as part of an inline text
+      // so a block after it would be read as part of an inline text. Only a
+      // definition can put such a name in a save: a part named so with no
+      // definition is no code, and is dropped with its character.
+      BlissSVGBuilder.define({ '!abc': { type: 'glyph', codeString: 'B291' } });
       const builder = new BlissSVGBuilder({ groups: [wordOf('!abc', { caption: 'wait!: now' })] });
-      expect(builder.toString()).toBe('[caption=wait!: now]|!abc');
+      const saves = bothSaves(builder);
+      BlissSVGBuilder.removeDefinition('!abc');
+      expect(saves).toEqual(['B291{wait!: now}', '[caption=wait!: now]|!abc']);
     });
   });
 

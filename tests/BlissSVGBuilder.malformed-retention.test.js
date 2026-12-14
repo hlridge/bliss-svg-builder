@@ -149,6 +149,48 @@ describe('BlissSVGBuilder malformed retention', () => {
     });
   });
 
+  describe('when an object names a part with a leading text mark', () => {
+    const partsOf = (...names) => ({ glyphs: [{ parts: names.map((codeName) => ({ codeName })) }] });
+
+    it.each([['!abc'], ['!abc!'], ['!a!'], ['!']])('drops the whole character of a part named %s, quoting the name', (name) => {
+      const b = new BlissSVGBuilder({ groups: [partsOf('B291', name)] });
+      expect(b.toString()).toBe('');
+      expect(b.toJSON().groups[0].glyphs).toEqual([]);
+      expect(reportsOf(b)).toEqual([['UNKNOWN_CODE', name]]);
+    });
+
+    it('keeps the words after it in what each save reloads', () => {
+      // regression: the name was saved as written, and on reload its "!" opened
+      // a text that ran on into the caption of a later word
+      const later = { options: { caption: 'wait!: now' }, ...partsOf('B313') };
+      const b = new BlissSVGBuilder({ groups: [partsOf('!abc'), partsOf('TSP'), later] });
+      const fromString = new BlissSVGBuilder(b.toString());
+      expect(b.toString()).toContain('B313{wait!: now}');
+      expect(fromString.svgCode).toBe(b.svgCode);
+      expect(fromString.warnings).toEqual([]);
+      expect(new BlissSVGBuilder(b.toJSON()).svgCode).toBe(b.svgCode);
+    });
+
+    it('keeps a part named by a definition, which draws', () => {
+      BlissSVGBuilder.define({ '!MR_NAMED': { type: 'shape', codeString: 'HL8' } });
+      const b = new BlissSVGBuilder({ groups: [partsOf('B291', '!MR_NAMED')] });
+      BlissSVGBuilder.removeDefinition('!MR_NAMED');
+      expect(b.toString()).toBe('B291;HL8');
+      expect(b.warnings).toEqual([]);
+    });
+
+    it('reads a part named so that holds parts of its own as it does one under any unknown name', () => {
+      // pins that only a part with nothing but the name is the token that is
+      // no code; a refuse-it-with-its-parts mutant survived the rows above
+      const held = (name) => {
+        const parts = [{ codeName: 'B313' }, { codeName: name, parts: [{ codeName: 'B291' }] }];
+        const b = new BlissSVGBuilder({ groups: [{ glyphs: [{ parts }] }] });
+        return JSON.stringify([b.svgCode, b.toString({ preserve: true }), b.toJSON(), reportsOf(b)]);
+      };
+      expect(held('!abc')).toBe(held('ZZ9').replaceAll('ZZ9', '!abc'));
+    });
+  });
+
   describe('when a malformed part token sits beside surviving neighbor words', () => {
     it('drops only the failed character, keeping the valid neighbor words', () => {
       const b = new BlissSVGBuilder('B291//B208;!//B313');

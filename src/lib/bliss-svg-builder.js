@@ -3941,6 +3941,14 @@ class BlissSVGBuilder {
   // code, which is the text of its letters. A refusal saved on an X code was
   // of that code as its library read it, so it is not read back: the text is
   // judged where it stands (#refuseWordTexts).
+  //
+  // A name that starts with the mark of an inline text is no code a string
+  // can hold: written out, the mark opens a text, which can run on into what
+  // is written after it. An object writes a text as `{ text }`, so such a
+  // name is the token that is no code, as a string's `!abc` is, and fails its
+  // character the same way. A definition under such a name draws, and a part
+  // that holds parts of its own is read by them under any name, so both are
+  // left as they are.
   static #normalizePartCodes(parts) {
     for (const part of parts) {
       const named = textOfXCode(part.codeName);
@@ -3950,6 +3958,11 @@ class BlissSVGBuilder {
         for (const verdict of ['error', 'errorCode', 'errorSource']) delete part[verdict];
       } else if (BlissSVGBuilder.#holdsInlineText(part)) {
         part.codeName = TEXT_PART_CODE;
+      } else if (typeof part.codeName === 'string' && part.codeName.startsWith('!')
+          && !Object.hasOwn(blissElementDefinitions, part.codeName) && !(part.parts?.length > 0)) {
+        part.error = `Invalid format: ${part.codeName}`;
+        part.errorSource = part.codeName;
+        delete part.codeName;
       }
       if (part.parts) BlissSVGBuilder.#normalizePartCodes(part.parts);
     }
