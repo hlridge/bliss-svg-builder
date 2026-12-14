@@ -50,6 +50,8 @@ Inside matching quotes, `\"` and `\'` are unescaped so a literal quote of the sa
 
 A lone leading or trailing quote without its partner is treated as a literal character; only matching pairs are stripped.
 
+A quote mark opens a quote only as the first character of a value. One written later in the value is an ordinary character, so an apostrophe needs no quotes (`[svg-title=it's]||B313`). It also protects nothing: to keep a `;` or a `]` in a value, put the quotes around the whole value.
+
 | Input value | Parsed value |
 |---|---|
 | `red` | `red` |
@@ -57,12 +59,14 @@ A lone leading or trailing quote without its partner is treated as a literal cha
 | `'red'` | `red` |
 | `"red` | `"red` |
 | `red"` | `red"` |
+| `it's` | `it's` |
+| `say "hi"` | `say "hi"` |
 | `"a\"b"` | `a"b` |
 | `'a\'b'` | `a'b` |
 
 This applies to options at every scope level.
 
-Quoting is symmetric: `toString()` adds the quotes back automatically whenever a value contains a character that would otherwise be read as syntax (`;`, `[`, `]`, `|`, a quote, or leading/trailing spaces). So special-character values round-trip as data:
+Quoting is symmetric: `toString()` adds the quotes back automatically whenever a value contains a character that would otherwise be read as syntax (`;`, `[`, `]`, `|`, or leading/trailing spaces) or a quote mark. So special-character values round-trip as data:
 
 ```js
 const builder = new BlissSVGBuilder('B313');

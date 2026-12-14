@@ -137,7 +137,7 @@ One kerning value per character: the last one written wins, an option beats a ma
 [key="value with ; or ] inside"]
 ```
 
-A value containing `;`, `[`, `]`, `|`, a quote, or leading/trailing spaces is written in matching quotes (see [Option Values](/handbook/syntax-options/options-system#option-values)). `toString()` adds the quotes automatically, so such values survive a round-trip as data.
+A value containing `;`, `[`, `]`, `|` or leading/trailing spaces, or starting with a quote mark, is written in matching quotes around the whole value (see [Option Values](/handbook/syntax-options/options-system#option-values)). `toString()` adds the quotes automatically, so such values survive a round-trip as data.
 
 ## Common Patterns
 

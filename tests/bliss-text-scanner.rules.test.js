@@ -25,8 +25,8 @@ import { optionBracketsOf, isComparable } from './utils/option-bracket-oracle.js
  * - `fitsShortForm` for both kinds.
  * - `closesWithCaption`: whether a block written after a given text reads back
  *   as its caption.
- * - Option brackets equal to the brackets the parser's former pattern found,
- *   on every input of the picture suite.
+ * - Option brackets equal to the brackets the parser's rule written out by hand
+ *   finds, on every input of the picture suite.
  * - The two reserved characters replaced before anything is read.
  * - `judgedCodeString`: a code string without the content that is not code.
  * - `characterCountOfText`: how many characters a text is read as.
@@ -341,7 +341,7 @@ describe('bliss-text-scanner rules', () => {
     });
   });
 
-  describe('when the option brackets of the picture suite are compared with the former pattern', () => {
+  describe('when the option brackets of the picture suite are compared with the rule written out by hand', () => {
     const suiteInputs = [
       ...Object.keys(blissElementDefinitions),
       ...shapeTests.map((test) => test.code),
@@ -369,7 +369,11 @@ describe('bliss-text-scanner rules', () => {
       ['[a=[b]]B313', [[0, 6, 'a=[b']]],
       ['B313;[c=1]>B81/[]B291', [[5, 10, 'c=1'], [15, 17, '']]],
       ['[a="\\"]"]B313', [[0, 9, 'a="\\"]"']]],
-    ])('agrees with the former pattern on %j', (input, brackets) => {
+      ["[a=it's]B313/[b=don't]B291", [[0, 8, "a=it's"], [13, 22, "b=don't"]]],
+      ["[']']B313", [[0, 3, "'"]]],
+      ['[a= "]";b]B313', [[0, 10, 'a= "]";b']]],
+      ['[a="x" "]"]B313', [[0, 9, 'a="x" "']]],
+    ])('agrees with the rule written out by hand on %j', (input, brackets) => {
       expect(optionBracketsOf(input)).toEqual(brackets);
       expect(scannedBrackets(input)).toEqual(brackets.map((bracket) => ['options', ...bracket]));
     });

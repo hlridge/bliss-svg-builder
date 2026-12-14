@@ -161,31 +161,25 @@ export function filterToIndicators(codes, definitions) {
   return codes.filter(code => lookupEffectiveDefinition(getBareCode(code), definitions)?.isIndicator === true);
 }
 
+// Every option bracket of a code, as the one bracket grammar reads it.
+const OPTION_BRACKETS = new RegExp(String.raw`\[` + OPTION_BRACKET_CONTENT + String.raw`\]`, 'g');
+
+// A code with each of its option brackets blanked out, index for index: what
+// is left to find stands outside every bracket, where a `;` parts two codes
+// and a `/` two characters. The brackets are the ones the string parser
+// finds, so a list given to the API is parted exactly where the same list
+// written behind `;;` is.
+const outsideBrackets = (code) => code.replace(OPTION_BRACKETS, (bracket) => ' '.repeat(bracket.length));
+
 /**
- * Detect a TOP-LEVEL character separator (`/`) in an indicator code: outside
- * option brackets and outside a quoted option value (same scan state as
+ * Detect a TOP-LEVEL character separator (`/`) in an indicator code: one
+ * outside every option bracket (the same reading as
  * `splitTopLevelSemicolons`). A `/` hidden behind a coordinate suffix
  * (`B81:1,2/ZZ9`) escapes `getBareCode` (which reads only up to the `:`), yet
  * the serialized form re-parses as word structure, so an indicator slot can
  * never hold such a code.
  */
-function hasTopLevelSlash(code) {
-  let depth = 0;
-  let quote = null;
-  for (let i = 0; i < code.length; i++) {
-    const ch = code[i];
-    if (quote !== null) {
-      if (ch === '\\' && i + 1 < code.length) i++;
-      else if (ch === quote) quote = null;
-      continue;
-    }
-    if ((ch === '"' || ch === "'") && depth > 0) quote = ch;
-    else if (ch === '[') depth++;
-    else if (ch === ']') { if (depth > 0) depth--; }
-    else if (ch === '/' && depth === 0) return true;
-  }
-  return false;
-}
+const hasTopLevelSlash = (code) => outsideBrackets(code).includes('/');
 
 /**
  * Partition a list of `;;` word-level indicator codes into the ones that are
@@ -294,38 +288,22 @@ export function resolveWordIndicatorOverlay(rawCodes, stripSemantic, definitions
  * a `;` inside an option block (`[color=red;stroke-width=2]>B81`) intact. The DSL
  * parser protects option-block semicolons with placeholders before splitting; the
  * API receives raw strings, so it needs this bracket-aware split to tokenize a
- * multi-key-option indicator the same way (DSL/API parity). Inside a bracket, a
- * quoted span owns its characters — a `[`/`]`/`;` in a quoted option value
- * (`[data-t="a[b"]>B81;B86`) must not move the depth or split (otherwise a
- * quoted `[` would hold the depth open across the real separator and join
- * two indicators into one stored code). Escapes (`\"`) consume the next
- * character, matching the option parser's quote grammar. Trims and drops empty
- * segments, matching the prior naive `code.split(';').map(trim).filter(Boolean)`.
+ * multi-key-option indicator the same way (DSL/API parity). A bracket is read
+ * by the one bracket grammar (see `outsideBrackets`), so a quoted option value
+ * owns its `[`/`]`/`;` (`[data-t="a[b"]>B81;B86` is two indicators, the first
+ * with its bracket whole) and a `[` that opens no bracket is an ordinary
+ * character. Trims and drops empty segments, matching the prior naive
+ * `code.split(';').map(trim).filter(Boolean)`.
  */
 export function splitTopLevelSemicolons(code) {
+  const outside = outsideBrackets(code);
   const result = [];
-  let depth = 0;
-  let quote = null;
-  let current = '';
-  for (let i = 0; i < code.length; i++) {
-    const ch = code[i];
-    if (quote !== null) {
-      current += ch;
-      if (ch === '\\' && i + 1 < code.length) current += code[++i];
-      else if (ch === quote) quote = null;
-      continue;
-    }
-    if ((ch === '"' || ch === "'") && depth > 0) quote = ch;
-    else if (ch === '[') depth++;
-    else if (ch === ']') { if (depth > 0) depth--; }
-    if (ch === ';' && depth === 0) {
-      result.push(current);
-      current = '';
-    } else {
-      current += ch;
-    }
+  let from = 0;
+  for (let i = outside.indexOf(';'); i !== -1; i = outside.indexOf(';', from)) {
+    result.push(code.slice(from, i));
+    from = i + 1;
   }
-  result.push(current);
+  result.push(code.slice(from));
   return result.map(s => s.trim()).filter(Boolean);
 }
 

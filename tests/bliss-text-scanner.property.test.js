@@ -20,7 +20,7 @@ import { SEED } from './utils/property-arbitraries.js';
  *   last region and leaves every region of that text as it was; after a plain
  *   code it answers what `fitsShortForm` answers.
  * - Regions never overlap and come back in input order.
- * - Option brackets are found exactly as the parser's former pattern found
+ * - Option brackets are found exactly as the parser's rule written out by hand finds
  *   them, on strings where no text or caption can open.
  *
  * Does NOT cover:
@@ -119,7 +119,7 @@ describe('bliss-text-scanner laws', { tags: ['@property'] }, () => {
   });
 
   describe('when no text or caption can open', () => {
-    it('finds the option brackets the former pattern found, no more and no fewer', () => {
+    it('finds the option brackets the rule written out by hand finds, no more and no fewer', () => {
       fc.assert(fc.property(bracketStringArb, (input) => {
         fc.pre(isComparable(input));
         expect(scanRegions(input).map((region) => [region.kind, region.start, region.end, region.content]))

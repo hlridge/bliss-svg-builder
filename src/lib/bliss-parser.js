@@ -12,7 +12,7 @@ import { basePartCount, resolveEffectiveDefinition, resolveWordIndicatorOverlay,
 import { TEXT_STAND_IN, aroundRegions, judgedCodeString, textsOf, withoutReservedMarks } from "./bliss-text-scanner.js";
 import { letterKerningRulesOf, lettersOf } from "./bliss-text-run.js";
 import { textOfXCode, textSpellingOf } from "./bliss-x-spelling.js";
-import { TEXT_PART_CODE, KERNING_OPTION_KEYS, MAX_RECURSION_DEPTH, NUMBER_TEXT, OPTION_BRACKET_CONTENT, QUOTED_SPAN, WARNING_CODES, WRITTEN_COORDINATE_PATTERN, admitOptions, isFirstLetterOption, isScopeRefusal, peelCharacterBrackets, serializeOptionValue, textOfValue, withoutEmptyRegion, writtenNumber } from "./bliss-constants.js";
+import { TEXT_PART_CODE, KERNING_OPTION_KEYS, MAX_RECURSION_DEPTH, NUMBER_TEXT, OPTION_BRACKET_CONTENT, OPTION_ENTRY, WARNING_CODES, WRITTEN_COORDINATE_PATTERN, admitOptions, isFirstLetterOption, isScopeRefusal, peelCharacterBrackets, serializeOptionValue, textOfValue, withoutEmptyRegion, writtenNumber } from "./bliss-constants.js";
 
 // The coordinate-suffix grammar parsePartString accepts: ':' with EACH axis
 // optional (:2 | :2, | :,2 | :2,3 | :), each axis a number as every number
@@ -64,13 +64,15 @@ const PART_SLOT_CHAR_OPTION_PATTERN = new RegExp(String.raw`^(\[` + OPTION_BRACK
 // quoted `]` truncates at one layer even when the other accepts it: both are
 // built from that one grammar.
 const BRACKET_EXTRACT_PATTERN = new RegExp(String.raw`\[(` + OPTION_BRACKET_CONTENT + String.raw`)\]`);
-// One entry of an option bracket: everything up to the next `;` outside a
-// quoted span, the same spans OPTION_BRACKET_CONTENT steps over to find where
-// the bracket ends. Each step commits through an atomic lookahead, so an
+// One entry of an option bracket's content, by the grammar
+// OPTION_BRACKET_CONTENT steps over to find where the bracket ends: everything
+// up to the next `;` outside the quote a value may open with. It matches the
+// empty string between two `;`, and nothing has to follow a match, so an
 // unclosed quote cannot make the scan backtrack.
-const BRACKET_ENTRY_PATTERN = new RegExp(String.raw`(?:(?=(?<atom>` + QUOTED_SPAN + String.raw`|[^;]))\k<atom>)+`, 'g');
-// Every quoted span of a bracket, stripped before its `[`s are counted.
-const QUOTED_SPANS_PATTERN = new RegExp(QUOTED_SPAN, 'g');
+const BRACKET_ENTRY_PATTERN = new RegExp(OPTION_ENTRY, 'g');
+// Every option bracket of a restored string, as that grammar reads it,
+// emptied before the `[`s left are counted.
+const OPTION_BRACKETS_PATTERN = new RegExp(String.raw`\[` + OPTION_BRACKET_CONTENT + String.raw`\]`, 'g');
 // One leading part-scope option bracket on a definition's code string (raw
 // text, so quotes are read by the same grammar).
 const LEADING_PART_BRACKET_PATTERN = new RegExp(String.raw`^\[` + OPTION_BRACKET_CONTENT + String.raw`\]>`);
@@ -635,7 +637,7 @@ export class BlissParser {
   // BOTH forms agree: the tokenized (placeholder) form shows more than one
   // bracket — braces are opaque placeholders there, so a '[' inside {…} never
   // counts — AND the restored form still shows more than one top-level '['
-  // once quoted values are stripped with #parseOptions's own quote grammar.
+  // once each bracket is emptied as #parseOptions's own grammar reads it.
   // The second condition was added to veto the then-quote-unaware pre-pass
   // (a quoted ']' split ONE user bracket into two tokenized ones); the
   // pre-pass is quote-aware now, so both arms agree on
@@ -643,7 +645,7 @@ export class BlissParser {
   // testing decides whether it is still reachable).
   static #hasMultipleOptionBrackets(tokenized, restored) {
     return (tokenized.match(/\[/g) || []).length > 1
-      && (restored.replace(QUOTED_SPANS_PATTERN, '').match(/\[/g) || []).length > 1;
+      && (restored.replace(OPTION_BRACKETS_PATTERN, '[]').match(/\[/g) || []).length > 1;
   }
 
   // Where a word's `|` and `||` stand, read from the word with its option
