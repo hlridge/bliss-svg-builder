@@ -118,6 +118,21 @@ describe('BlissParser', () => {
     });
   });
 
+  describe('when parsePartString receives a slot with no code', () => {
+    it('reads a bracket with nothing behind it as an error that quotes the slot', () => {
+      const part = BlissParser.parsePartString('[color=red]>');
+      expect(part.error).toBe('Invalid format: [color=red]>');
+      expect(part.errorSource).toBe('[color=red]>');
+      expect(part.codeName).toBeUndefined();
+    });
+
+    it('reads an empty slot as no part and no error', () => {
+      // pins the bracket as what makes a codeless slot an error; an
+      // every-empty-slot-is-an-error mutant survived the builder-level tests
+      expect(BlissParser.parsePartString('')).toEqual({});
+    });
+  });
+
   describe('when parse processes the `;` part-superimposition separator', () => {
     it('builds a single glyph with multiple parts joined by `;`', () => {
       const renderStructure = BlissParser.parse('HL2;HL4');

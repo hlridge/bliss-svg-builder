@@ -27,7 +27,7 @@ import { BlissSVGBuilder } from '../src/index';
  * - clear that finds no indicators to remove, including with the removed
  *   stripSemantic option (ignored on clear since rc.4; clear is the pure undo).
  * - The warning source falls back to a placeholder when the target part has no
- *   resolvable code name (malformed input).
+ *   resolvable code name (a character that holds no part).
  * - Negative controls: a real apply / real clear does NOT warn; a default clear
  *   that only preserves a semantic root is a documented no-op and is NOT warned;
  *   a flatten clear that removes a `;;` overlay does NOT warn at any char-level
@@ -237,10 +237,11 @@ describe('ElementHandle indicator no-op warning', () => {
 
   describe('when the target part has no resolvable code name', () => {
     it('uses a placeholder name rather than an empty name in the clear warning', () => {
-      // A DSL malformed token (`@@@`) is now dropped whole at rebuild (retention
-      // family, rows 31/80), so the nameless-part fallback is reached via an
-      // object-input glyph whose part carries neither a code name nor an error.
-      const b = new BlissSVGBuilder({ groups: [{ glyphs: [{ parts: [{}] }] }] });
+      // A part that names no code is dropped with its character at rebuild,
+      // from a string (`@@@`) and from an object (`{ parts: [{}] }`) alike
+      // (retention family), so the fallback is reached through a character
+      // that holds no part to name.
+      const b = new BlissSVGBuilder({ groups: [{ glyphs: [{ parts: [] }] }] });
       b.group(0).glyph(0).clearIndicators();
       const w = noopWarnings(b);
       expect(w).toHaveLength(1);

@@ -2312,8 +2312,12 @@ class BlissSVGBuilder {
   // code string into nested parts (a typed glyph written alone is one part
   // named after it), and a malformed token there fails the character exactly
   // as one written in its place does.
+  //
+  // A part that names no code and holds no parts is such a token whether or
+  // not it states an error: a composition object can hand one over bare (a
+  // part of options only), and it draws as little as one the parser refused.
   static #malformedPartsOf(parts) {
-    return parts.flatMap((part) => (part.error && !part.codeName && !(part.parts?.length > 0)
+    return parts.flatMap((part) => (!part.codeName && !(part.parts?.length > 0)
       ? [part]
       : Array.isArray(part.parts) ? BlissSVGBuilder.#malformedPartsOf(part.parts) : []));
   }
@@ -2336,8 +2340,9 @@ class BlissSVGBuilder {
           // the drop: a code with a bad `:x,y` suffix names the coordinate
           // error, any other malformed token is UNKNOWN_CODE. The source is the
           // token as the parser read it; a failed part handed over in a
-          // composition object carries only its error, which stands in.
-          const source = p.errorSource ?? p.error;
+          // composition object carries only its error, which stands in, and
+          // one that states none has no text to quote.
+          const source = p.errorSource ?? p.error ?? 'unknown';
           if (p.errorCode === WARNING_CODES.MALFORMED_COORDINATES) {
             this.#mutationWarnings.push({ code: WARNING_CODES.MALFORMED_COORDINATES, message: p.error, source });
           } else {

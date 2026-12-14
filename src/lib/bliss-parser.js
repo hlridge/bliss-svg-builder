@@ -891,6 +891,13 @@ export class BlissParser {
           part.errorCode = WARNING_CODES.MALFORMED_COORDINATES;
         }
       }
+    } else if (match) {
+      // A bracket with no code behind it styles nothing: the slot holds no
+      // part, so it is no token a save could write. It is reported as it is
+      // written, and fails its character as any token that is no code does.
+      const written = restoreFunction(str);
+      part.error = `Invalid format: ${written}`;
+      part.errorSource = written;
     }
 
     return part;

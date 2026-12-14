@@ -18,6 +18,9 @@ import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
  *   hazard): `B291;!;B97` -> "" (was "B291;B97").
  * - A malformed coordinate suffix (`B97:zz`) is the same pure-error-node case
  *   and drops the whole character, warning MALFORMED_COORDINATES.
+ * - A part slot that holds options and no code (`B291;[color=red]>`) drops
+ *   the whole character the same way, written in a string, added with
+ *   `addPart()` or handed over as an object part that names no code.
  * - The dropped character/word leaves no persisted error node in toJSON.
  * - A doubled `;;` word drops the whole word from both serializations, keeping
  *   exactly one MALFORMED_WORD_INDICATOR warning; extent follows the drop (a
@@ -97,6 +100,52 @@ describe('BlissSVGBuilder malformed retention', () => {
       const reparsed = new BlissSVGBuilder(b.toString());
       expect(reparsed.toString()).toBe('');
       expect(reparsed.warnings).toEqual([]);
+    });
+  });
+
+  describe('when a part slot holds options and no code', () => {
+    it.each([
+      ['B291;[color=red]>'],
+      ['!a!;[color=red]>'],
+      ['B291;[color=red]>;B81'],
+      ['[color=red]>'],
+    ])('drops the whole character of %s from both saves, quoting the slot as written', (input) => {
+      const b = new BlissSVGBuilder(input);
+      expect(b.toString()).toBe('');
+      expect(b.toString({ preserve: true })).toBe('');
+      expect(b.toJSON().groups[0].glyphs).toEqual([]);
+      expect(reportsOf(b)).toEqual([['UNKNOWN_CODE', '[color=red]>']]);
+    });
+
+    it('draws what is left as each of its saves draws it', () => {
+      const b = new BlissSVGBuilder('B313/B291;[color=red]>/B431');
+      expect(b.toString()).toBe('B313/B431');
+      expect(new BlissSVGBuilder(b.toString()).svgCode).toBe(b.svgCode);
+      expect(new BlissSVGBuilder(b.toJSON()).svgCode).toBe(b.svgCode);
+    });
+
+    it('drops the character a codeless part is added to', () => {
+      const b = new BlissSVGBuilder('B291');
+      b.glyph(0).addPart('[color=red]>');
+      expect(b.toString()).toBe('');
+      expect(b.toJSON().groups[0].glyphs).toEqual([]);
+      expect(reportsOf(b)).toEqual([['UNKNOWN_CODE', '[color=red]>']]);
+    });
+
+    it.each([
+      ['options only', { options: { color: 'red' } }],
+      ['nothing', {}],
+    ])('drops the character of an object part holding %s, which has no text to quote', (_, part) => {
+      const b = new BlissSVGBuilder({ groups: [{ glyphs: [{ parts: [{ codeName: 'B291' }, part] }] }] });
+      expect(b.toString()).toBe('');
+      expect(b.toJSON().groups[0].glyphs).toEqual([]);
+      expect(reportsOf(b)).toEqual([['UNKNOWN_CODE', 'unknown']]);
+    });
+
+    it('keeps an empty slot as no part at all', () => {
+      const b = new BlissSVGBuilder('B291;');
+      expect(b.toString()).toBe('B291');
+      expect(b.warnings).toEqual([]);
     });
   });
 
