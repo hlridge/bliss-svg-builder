@@ -45,13 +45,17 @@ The prefix tells you what kind of problem occurred:
 
 ### `MALFORMED_GLOBAL_OPTIONS`
 
-Text before `||` that is not a valid `[options]` bracket. The options are ignored; the content renders.
+Text before `||` that is not a valid `[options]` bracket and nothing else. The options are ignored; the content renders.
 
 ```
-color=red||B313        →  renders B313, the misspelled options are ignored
+color=red||B313             →  renders B313, the misspelled options are ignored
+[color=red]abc||B313        →  renders B313: text stands between the bracket and its bar
+[svg-title=Well done :]]||B313  →  renders B313 with no title
 ```
 
 Correct form: `[color=red]||B313`.
+
+The last line is a bracket on its own in a value: the `]` of the smiley ends the option bracket, and the real `]` is left between the bracket and its bar. [Brackets in a value come in pairs](/handbook/syntax-options/options-system#option-values); one on its own is written `\u005D` or `\u005B` inside quote marks, as the message says: `[svg-title="Well done :\u005D"]||B313`.
 
 ### `MALFORMED_GROUP_OPTIONS`
 
@@ -62,6 +66,8 @@ color=red|B313         →  renders B313
 ```
 
 Correct form: `[color=red]|B313`.
+
+Text between the bracket and its `|`, and a bracket on its own in a value (`[caption=Well done :]]|B313`), are reported the same way as at global scope.
 
 A word takes its options once, before its first `|`. A later `|`, or a `||` after the global options, written right after an option bracket at the start of a character marks that bracket as an option out of place (see [`MISPLACED_GROUP_OPTION`](#misplaced-group-option) and [`MISPLACED_GLOBAL_OPTION`](#misplaced-global-option)). Anywhere else, after a code, next to a `/` or at the end of the word, it is a syntax error: the whole word is dropped from render and from both `toString()` and `toJSON()`, and this warning, whose `source` is the word as written, is its only trace.
 
@@ -165,7 +171,7 @@ An [option value](/handbook/syntax-options/options-system#option-values) written
 [color=red;caption='tis]|B313  →  a red B313 with no caption
 ```
 
-A value that starts with a quote mark is a quoted value. Read as text, it would be right only until a later value ends with the same mark and the two pair up (see [`AMBIGUOUS_QUOTED_VALUE`](#ambiguous-quoted-value)). The message gives the spelling to write, the value wrapped in quote marks: `[caption="'tis"]`. A [caption](/handbook/writing/captions) can also be written as a block, which needs no quotes: `B313{'tis}`.
+A value that starts with a quote mark is one wrapped value or it is refused, and that is decided inside the value's own bracket: an option bracket ends at its own `]` whatever the quote marks, so nothing written later changes the verdict. The message gives the spelling to write, the value wrapped in quote marks: `[caption="'tis"]`. A [caption](/handbook/writing/captions) can also be written as a block, which needs no quotes: `B313{'tis}`.
 
 A quote mark anywhere else in a value (`it's`, `the dogs'`) is an ordinary character. A value given as data, in an options object or with `setOptions()`, is never refused for its quote marks: a save writes it wrapped.
 
@@ -739,16 +745,27 @@ A tab or a no-break space in an inline text is drawn as a space too, and is not 
 
 ## Ambiguous Input
 
-### `AMBIGUOUS_QUOTED_VALUE`
+### `AMBIGUOUS_OPTION_VALUE`
 
-A quoted [option value](/handbook/syntax-options/options-system#option-values) that holds a `]` and behind it the start of another bracket (`[`, a name, `=`). Two brackets read like that when the first value starts with a quote mark and a later value ends with the same mark: everything between the two marks is one quoted value. Nothing is refused or changed; the report says what was read. Its `source` is the option as written:
+An [option value](/handbook/syntax-options/options-system#option-values) that is read as one value and holds what looks like the start of another. Nothing is refused or changed; the report says what was read, and its `source` is the option as written. There are two shapes.
+
+A quoted value that holds a `;` and behind it the start of another option (a name and `=`). Two options of one bracket read like that when the first value starts with a quote mark and the second ends with the same mark: the marks wrap both.
 
 ```
-[caption='tis]|B313//[caption=the dogs']|B291
-→  one word, B291, with the caption  tis]|B313//[caption=the dogs
+[caption='tis;svg-title=the dogs']||B313
+→  one option, the caption  tis;svg-title=the dogs
 ```
 
-If two brackets were meant, wrap the first value, as the message spells out: `[caption="'tis"]|B313//[caption=the dogs']|B291`.
+If two options were meant, wrap the first value, as the message spells out: `[caption="'tis";svg-title=the dogs']||B313`.
+
+A value that holds a `]` and behind it the start of another bracket (`[`, a name, `=`). Two brackets read like that when the first value holds a `[` on its own and the second a `]` on its own: the two close each other, and everything between them is one value.
+
+```
+[caption=:[]|B313//[caption=:]]|B291
+→  one word, B291, with the caption  :[]|B313//[caption=:]
+```
+
+If two brackets were meant, write each bracket on its own by its spelling, as the message spells out: `[caption=":\u005B"]|B313//[caption=":\u005D"]|B291`.
 
 A value that is meant to hold such text is reported as well, since the characters are the same. It is read and saved as one value, so the warning needs no action there.
 

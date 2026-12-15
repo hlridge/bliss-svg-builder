@@ -4,20 +4,9 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { OPTION_BRACKET_CONTENT, SEMANTIC_INDICATOR_ROOTS, peelCharacterBrackets } from './bliss-constants.js';
+import { SEMANTIC_INDICATOR_ROOTS, characterBracketOnCode, leadingOptionBracket, outsideOptionBrackets, partBracketOnCode, peelCharacterBrackets } from './bliss-constants.js';
 import { builtInCodes } from './bliss-element-definitions.js';
 import { judgedCodeString } from './bliss-text-scanner.js';
-
-// Quote-aware option-prefix matchers: overlay codes arrive RESTORED, so a
-// quoted value may carry ']'/';'/':' and a lazy `\[.*?\]` would cut inside
-// it. Group 2 is the shared grammar's internal atom; group 3 the remainder.
-const PART_OPTION_PREFIX = new RegExp(String.raw`^(\[` + OPTION_BRACKET_CONTENT + String.raw`\])>(.+)$`);
-const CHAR_OPTION_PREFIX = new RegExp(String.raw`^(\[` + OPTION_BRACKET_CONTENT + String.raw`\])(?!>)`);
-// Like CHAR_OPTION_PREFIX but requiring a non-empty remainder (group 3), the
-// strip form used by the overlay store gate: a baseless bracket (`[opts]`)
-// stays whole and classifies UNKNOWN_CODE instead of stripping to nothing
-// (mirrors the DSL gate's `(.+)` requirement).
-const CHAR_OPTION_STRIP = new RegExp(String.raw`^(\[` + OPTION_BRACKET_CONTENT + String.raw`\])(?!>)(.+)$`);
 
 // A codeString that is one code as the DSL reads it: no character the DSL
 // reads as structure (a separator, a coordinate, an option bracket, a head
@@ -123,10 +112,12 @@ export function lookupEffectiveDefinition(bareCode, definitions) {
  * option prefixes (e.g. '[color=red]>B81') and position suffixes (':0,4').
  */
 export function getBareCode(str) {
-  const partLevelMatch = str.match(PART_OPTION_PREFIX);
-  if (partLevelMatch) return partLevelMatch[3].split(':')[0].split(';')[0];
-  const optionsMatch = str.match(CHAR_OPTION_PREFIX);
-  const code = optionsMatch ? str.slice(optionsMatch[1].length) : str;
+  // Overlay codes arrive as written, so the bracket is the one the string
+  // parser reads: a value may hold a `;`, a `:` or a pair of brackets.
+  const partBracket = partBracketOnCode(str);
+  if (partBracket) return partBracket.behind.split(':')[0].split(';')[0];
+  const leading = leadingOptionBracket(str);
+  const code = leading && !leading.behind.startsWith('>') ? leading.behind : str;
   return code.split(':')[0].split(';')[0];
 }
 
@@ -161,15 +152,12 @@ export function filterToIndicators(codes, definitions) {
   return codes.filter(code => lookupEffectiveDefinition(getBareCode(code), definitions)?.isIndicator === true);
 }
 
-// Every option bracket of a code, as the one bracket grammar reads it.
-const OPTION_BRACKETS = new RegExp(String.raw`\[` + OPTION_BRACKET_CONTENT + String.raw`\]`, 'g');
-
 // A code with each of its option brackets blanked out, index for index: what
 // is left to find stands outside every bracket, where a `;` parts two codes
 // and a `/` two characters. The brackets are the ones the string parser
 // finds, so a list given to the API is parted exactly where the same list
 // written behind `;;` is.
-const outsideBrackets = (code) => code.replace(OPTION_BRACKETS, (bracket) => ' '.repeat(bracket.length));
+const outsideBrackets = outsideOptionBrackets;
 
 /**
  * Detect a TOP-LEVEL character separator (`/`) in an indicator code: one
@@ -269,9 +257,11 @@ export function resolveWordIndicatorOverlay(rawCodes, stripSemantic, definitions
   const gatedCodes = rawCodes.map((code) => {
     let current = code;
     let charPrefix;
-    while ((charPrefix = current.match(CHAR_OPTION_STRIP)) !== null) {
-      if (onCharOptionStrip) onCharOptionStrip({ bracket: charPrefix[1], code: charPrefix[3], source: current });
-      current = charPrefix[3];
+    // A bracket with no code behind it stays whole and is judged as an
+    // unknown code, as the string parser's gate leaves it.
+    while ((charPrefix = characterBracketOnCode(current)) !== null) {
+      if (onCharOptionStrip) onCharOptionStrip({ bracket: charPrefix.bracket, code: charPrefix.behind, source: current });
+      current = charPrefix.behind;
     }
     return current;
   });
@@ -289,10 +279,10 @@ export function resolveWordIndicatorOverlay(rawCodes, stripSemantic, definitions
  * parser protects option-block semicolons with placeholders before splitting; the
  * API receives raw strings, so it needs this bracket-aware split to tokenize a
  * multi-key-option indicator the same way (DSL/API parity). A bracket is read
- * by the one bracket grammar (see `outsideBrackets`), so a quoted option value
- * owns its `[`/`]`/`;` (`[data-t="a[b"]>B81;B86` is two indicators, the first
- * with its bracket whole) and a `[` that opens no bracket is an ordinary
- * character. Trims and drops empty segments, matching the prior naive
+ * as every option bracket is, by counting (see `outsideBrackets`), so a pair
+ * inside a value goes with its bracket, a `;` in it included
+ * (`[data-t=a[b;c]d]>B81;B86` is two indicators, the first with its bracket
+ * whole), and a `[` that nothing closes is an ordinary character. Trims and drops empty segments, matching the prior naive
  * `code.split(';').map(trim).filter(Boolean)`.
  */
 export function splitTopLevelSemicolons(code) {

@@ -12,7 +12,7 @@ import { basePartCount, resolveEffectiveDefinition, resolveWordIndicatorOverlay,
 import { TEXT_STAND_IN, aroundRegions, judgedCodeString, textsOf, withoutReservedMarks } from "./bliss-text-scanner.js";
 import { letterKerningRulesOf, lettersOf } from "./bliss-text-run.js";
 import { textOfXCode, textSpellingOf } from "./bliss-x-spelling.js";
-import { TEXT_PART_CODE, KERNING_OPTION_KEYS, MAX_RECURSION_DEPTH, NUMBER_TEXT, OPTION_BRACKET_CONTENT, OPTION_ENTRY, WARNING_CODES, WRITTEN_COORDINATE_PATTERN, admitOptions, isFirstLetterOption, isScopeRefusal, peelCharacterBrackets, serializeOptionValue, textOfValue, withoutEmptyRegion, writtenNumber } from "./bliss-constants.js";
+import { TEXT_PART_CODE, KERNING_OPTION_KEYS, MAX_RECURSION_DEPTH, NUMBER_TEXT, WARNING_CODES, WRITTEN_COORDINATE_PATTERN, admitOptions, characterBracketOnCode, isFirstLetterOption, isScopeRefusal, leadingOptionBracket, optionBracketEnds, optionEntriesOf, outsideOptionBrackets, partBracketOnCode, peelCharacterBrackets, serializeOptionValue, unpairedBrackets, withOptionBrackets, textOfValue, withoutEmptyRegion, writtenNumber } from "./bliss-constants.js";
 
 // The coordinate-suffix grammar parsePartString accepts: ':' with EACH axis
 // optional (:2 | :2, | :,2 | :2,3 | :), each axis a number as every number
@@ -44,38 +44,17 @@ const KERNING_MARKER_PATTERN = new RegExp(String.raw`^(RK|AK)(?::(${NUMBER_TEXT}
 // a toJSON() round-trip reconstructs what the string parser accepted.
 const PART_OPTION_CODESTRING = /^\[.*?\]>/;
 
-// A `>`-less bracket is a CHARACTER option by syntax; inside a `;`-part slot
-// only part options ([opts]>) apply, so the bracket is misplaced on an
-// otherwise-valid code: peel + warn + drop, then parse the remainder normally.
-// The quote-aware grammar keeps the match to ONE bracket token — a `.*?` body
-// would backtrack across `]…[` and capture a bracket pair as one blob, and a
-// bare `[^\]]`-class body would truncate at a quoted `]` in a RAW
-// definition-sourced part string (top-level input is placeholder-tokenized,
-// definition codeStrings are not). Group 1 is the
-// bracket, group 2 the grammar's internal atom, group 3 the remainder. The
-// non-empty remainder (.+) keeps a dangling bracket with no code on the
-// whole-character fail path.
-const PART_SLOT_CHAR_OPTION_PATTERN = new RegExp(String.raw`^(\[` + OPTION_BRACKET_CONTENT + String.raw`\])(?!>)(.+)$`);
-
-// Quote-aware bracket matcher built from the shared grammar (see
-// OPTION_BRACKET_CONTENT in bliss-constants.js for the rationale and the
-// linear-time guarantee).
-// The region scanner and #parseOptions' own extraction must agree, or a
-// quoted `]` truncates at one layer even when the other accepts it: both are
-// built from that one grammar.
-const BRACKET_EXTRACT_PATTERN = new RegExp(String.raw`\[(` + OPTION_BRACKET_CONTENT + String.raw`)\]`);
-// One entry of an option bracket's content, by the grammar
-// OPTION_BRACKET_CONTENT steps over to find where the bracket ends: everything
-// up to the next `;` outside the quote a value may open with. It matches the
-// empty string between two `;`, and nothing has to follow a match, so an
-// unclosed quote cannot make the scan backtrack.
-const BRACKET_ENTRY_PATTERN = new RegExp(OPTION_ENTRY, 'g');
-
-// In the text of a quoted value: the first `]`, and behind it the first `[`
-// that a name and a `=` follow, which is how another bracket's entry starts.
-// Group 1 is the text before that `]`, group 2 the start. Anchored, so a
-// value full of brackets is read once and not once from each of them.
+// In the text of a value: the first `]`, and behind it the first `[` that a
+// name and a `=` follow, which is how another bracket's entry starts. Group 1
+// is the text before that `]`, group 2 the start. Anchored, so a value full
+// of brackets is read once and not once from each of them.
 const BRACKET_START_BEHIND_BRACKET_END = /^([^\]]*)\][^]*?(\[[^[\]]*=)/;
+// In the text of a quoted value, its pairs of brackets blanked out: the first
+// `;`, and behind it the first entry that writes a name and a `=`, which is
+// how another option starts. Group 1 is the text before that `;`, group 2
+// the start. Each entry between them holds no `;` and no `=`, so the scan
+// reads the text once.
+const OPTION_START_BEHIND_SEMICOLON = /^([^;]*)(?:;[^;=]*)*?;([^;=]*=)/;
 
 // The report on a value that starts with a quote mark and is not one value
 // wrapped in a pair of it: the option is refused, and the message writes the
@@ -86,26 +65,53 @@ const malformedQuotedValueReport = (key, written) => ({
   source: `${key}=${written}`,
 });
 
-// The report on a quoted value whose text runs over a `]` into the start of
-// another bracket (`bracketStart`): kept as the one value it reads as. If two
-// brackets were meant, the first value is the mark and the text up to that
-// `]` (`firstValue`), so that is the spelling the message wraps.
-const quotedBracketsReport = (key, written, firstValue, bracketStart) => ({
-  code: WARNING_CODES.AMBIGUOUS_QUOTED_VALUE,
-  message: `The value of "${key}" is read as one quoted value that holds a "]" and behind it the start of another bracket ("${bracketStart}"). If two brackets were meant, the first value starts with a quote mark and has to be wrapped in quote marks to say so: [${key}=${serializeOptionValue(firstValue)}].`,
-  source: `${key}=${written}`,
-});
-// Every option bracket of a restored string, as that grammar reads it,
-// emptied before the `[`s left are counted.
-const OPTION_BRACKETS_PATTERN = new RegExp(String.raw`\[` + OPTION_BRACKET_CONTENT + String.raw`\]`, 'g');
-// One leading part-scope option bracket on a definition's code string (raw
-// text, so quotes are read by the same grammar).
-const LEADING_PART_BRACKET_PATTERN = new RegExp(String.raw`^\[` + OPTION_BRACKET_CONTENT + String.raw`\]>`);
-// The overlay prefix matchers run on RESTORED strings (the `;;` store keeps
-// codes verbatim), so they need the same quote-aware grammar; group 2 is the
-// grammar's internal atom, group 3 the remainder after the bracket.
-const OVERLAY_CHAR_OPTION_PATTERN = new RegExp(String.raw`^(\[` + OPTION_BRACKET_CONTENT + String.raw`\])(?!>)(.+)$`);
-const OVERLAY_PART_OPTION_PATTERN = new RegExp(String.raw`^(\[` + OPTION_BRACKET_CONTENT + String.raw`\])>(.+)$`);
+// The report on a value that is read as one value and holds what looks like
+// the start of another bracket or option. It is kept as the one value it
+// reads as, and the message writes the first value as it is spelled where two
+// were meant. `text` is the value between its quote marks where it is wrapped
+// (`mark`), and the value itself where it is not (`mark` empty). Null where
+// the value holds neither shape.
+//
+// A `]` and behind it `[` name `=`: two brackets on their own that close
+// each other, the first value ending before that `]`. And, in a wrapped value
+// only, a `;` outside every pair and behind it name `=`: two options of one
+// bracket, the first value starting with the mark that the second ends with.
+const ambiguousValueReport = (key, written, text, mark) => {
+  const twoBrackets = text.match(BRACKET_START_BEHIND_BRACKET_END);
+  if (twoBrackets) {
+    return {
+      code: WARNING_CODES.AMBIGUOUS_OPTION_VALUE,
+      message: `The value of "${key}" is read as one value that holds a "]" and behind it the start of another bracket ("${twoBrackets[2]}"). If two brackets were meant, write the first as [${key}=${serializeOptionValue(mark + twoBrackets[1])}]: a bracket on its own in a value is written \\u005B or \\u005D inside quote marks.`,
+      source: `${key}=${written}`,
+    };
+  }
+  const twoOptions = mark === '' ? null : outsideOptionBrackets(text).match(OPTION_START_BEHIND_SEMICOLON);
+  if (!twoOptions) return null;
+  const optionStart = text.slice(twoOptions[0].length - twoOptions[2].length, twoOptions[0].length);
+  return {
+    code: WARNING_CODES.AMBIGUOUS_OPTION_VALUE,
+    message: `The value of "${key}" is read as one quoted value that holds a ";" and behind it the start of another option ("${optionStart}"). If two options were meant, write the first as ${key}=${serializeOptionValue(mark + text.slice(0, twoOptions[1].length))}: a value that starts with a quote mark is wrapped in quote marks.`,
+    source: `${key}=${written}`,
+  };
+};
+
+// What a quoted value writes for a character it cannot hold as itself, read
+// in one pass: a quote mark of the wrapping kind behind a backslash, and the
+// spellings of a bracket with no partner and of a backslash.
+const SPELLINGS_IN_QUOTES = { '"': /\\("|u005[BCDbcd])/g, "'": /\\('|u005[BCDbcd])/g };
+const readSpelling = (whole, spelled) => (spelled.length === 1 ? spelled : String.fromCharCode(parseInt(spelled.slice(1), 16)));
+
+// What is added to the report on text before a `|` or `||` that is no
+// option bracket, where a bracket in it has no partner: the likely cause is a
+// bracket meant as part of a value.
+const loneBracketSpelling = (written) => (unpairedBrackets(written).size > 0
+  ? ' A "[" or "]" on its own in a value is written \\u005B or \\u005D inside quote marks, as in [caption="Well done :\\u005D"].'
+  : '');
+
+// The text before a `|` or `||` as the tokenizer leaves it, where it is
+// option brackets and nothing else. Anything written between a bracket and
+// its bar is then no option syntax, and is reported instead of dropped.
+const WHOLE_BRACKET_TOKENS = /^(?:\[PLACEHOLDER_\d+\])+$/;
 
 // Strips one layer of syntactic decoration from a codeString reference (an
 // option prefix, a trailing head marker, a coordinate suffix) so a DECORATED
@@ -491,24 +497,26 @@ function letterLayoutOf(text) {
 }
 
 // A head marker in a code string: a `^` ending a character, at the end or
-// before a `;` part. An option bracket is matched whole and kept, by the
-// grammar every bracket reader shares, so a caret inside a value
-// (`[title=a^;color=red]`, quoted or not) is never taken for one.
-const HEAD_MARKER_PATTERN = new RegExp(String.raw`(\[` + OPTION_BRACKET_CONTENT + String.raw`\])|\^(?=;|$)`, 'g');
+// before a `;` part, read where the option brackets are blanked out, so a
+// caret inside a value (`[title=a^;color=red]`) is never taken for one.
+const HEAD_MARKER_PATTERN = /\^(?=;|$)/g;
 
 // A definition's code string without its head marker. The marker designates
 // the definition as its word's head, which the expansion reads where a word
 // is read (through #readDefinition), and draws nothing: where the code string
 // is read as a part, or for the parts it draws, it is left out.
-const withoutHeadMarker = (codeString) => codeString.replace(HEAD_MARKER_PATTERN, (match, bracket) => bracket ?? '');
+const withoutHeadMarker = (codeString) => {
+  const markers = new Set([...outsideOptionBrackets(codeString).matchAll(HEAD_MARKER_PATTERN)].map((marker) => marker.index));
+  return markers.size === 0 ? codeString : [...codeString].filter((character, index) => !markers.has(index)).join('');
+};
 
 // A code string as a part slot reads it: behind its option brackets (a leading
 // character bracket is a definition's own options, see ownBracketOf) and
 // without its head marker.
 function slotBodyOf(codeString) {
   let rest = withoutHeadMarker(peelCharacterBrackets(judgedCodeString(codeString)).body);
-  let bracket;
-  while ((bracket = rest.match(LEADING_PART_BRACKET_PATTERN)) !== null) rest = rest.slice(bracket[0].length);
+  let leading;
+  while ((leading = leadingOptionBracket(rest)) !== null && leading.behind.startsWith('>')) rest = leading.behind.slice(1);
   return rest;
 }
 
@@ -661,16 +669,15 @@ export class BlissParser {
   // canonical multi-option form is [a;b]||). A duplicate is detected only when
   // BOTH forms agree: the tokenized (placeholder) form shows more than one
   // bracket — braces are opaque placeholders there, so a '[' inside {…} never
-  // counts — AND the restored form still shows more than one top-level '['
-  // once each bracket is emptied as #parseOptions's own grammar reads it.
-  // The second condition was added to veto the then-quote-unaware pre-pass
-  // (a quoted ']' split ONE user bracket into two tokenized ones); the
-  // pre-pass is quote-aware now, so both arms agree on
-  // [k="]["]-class inputs and the veto is belt-and-suspenders (kept; mutation
-  // testing decides whether it is still reachable).
+  // counts — AND the restored form still shows more than one bracket once
+  // each is emptied, a pair inside a value going with the bracket that holds
+  // it. The second condition was added when the tokens and the option reader
+  // found a bracket's end by different rules. Both count brackets the same
+  // way now (optionBracketEnds), so the two agree on every input measured
+  // and the second is a guard for the day they are read apart again.
   static #hasMultipleOptionBrackets(tokenized, restored) {
     return (tokenized.match(/\[/g) || []).length > 1
-      && (restored.replace(OPTION_BRACKETS_PATTERN, '[]').match(/\[/g) || []).length > 1;
+      && (withOptionBrackets(restored, () => '[]').match(/\[/g) || []).length > 1;
   }
 
   // Where a word's `|` and `||` stand, read from the word with its option
@@ -740,16 +747,17 @@ export class BlissParser {
   // before any spelling is resolved: the option grammar's one tokenizer, which
   // `define()` also reads a definition's own bracket with. Null for an empty
   // bracket. A value that starts with a quote mark is one wrapped value or its
-  // entry is refused: reported to `warn` and left out. A wrapped value that
-  // holds what reads as the end of this bracket and the start of another is
-  // kept and reported.
+  // entry is refused: reported to `warn` and left out. A value that holds
+  // what looks like the start of another bracket or option is kept and
+  // reported (see ambiguousValueReport).
   static #writtenEntries(optionsString, warn) {
-    const bracketMatch = optionsString.match(BRACKET_EXTRACT_PATTERN);
+    const ends = optionBracketEnds(optionsString);
+    const start = ends.findIndex((end) => end !== -1);
     // Stryker disable next-line all: internal invariant, unreachable from public API
-    if (!bracketMatch) {
+    if (start === -1) {
       throw new Error(`#parseOptions: expected bracketed input, got: ${optionsString}`);
     }
-    const extractedContent = bracketMatch[1];
+    const extractedContent = optionsString.slice(start + 1, ends[start] - 1);
     if (!extractedContent) return null;
 
     const written = [];
@@ -757,40 +765,32 @@ export class BlissParser {
     // character the name gate refuses is reported under the name the author
     // wrote, as the same key in an object is, instead of silently starting a
     // second key with whatever followed it.
-    for (const [entry] of extractedContent.matchAll(BRACKET_ENTRY_PATTERN)) {
-      if (entry.trim() === '') continue;
-      const equals = entry.indexOf('=');
-      if (equals === -1) {
+    for (const { name, value, isWrapped } of optionEntriesOf(extractedContent)) {
+      const key = name.trim();
+      if (value === undefined) {
         // Bare key (e.g., [grid]) — treat as boolean true
-        written.push([entry.trim(), true]);
+        if (key !== '') written.push([key, true]);
         continue;
       }
-      const key = entry.slice(0, equals).trim();
-      const asWritten = entry.slice(equals + 1).trim();
-      let value = asWritten;
+      const asWritten = value.trim();
 
-      // Unquoted only when the value is wrapped in a pair of one quote and
-      // every quote of that kind inside it is escaped, the form a save writes,
-      // so a saved value reads back as itself. A value that merely starts with
-      // a quote, as `"x"y` and `"x" "y"` do, is no quoted value, and neither is
-      // one that is a single mark: a pair takes two.
-      if (value.length > 1 && value.startsWith('"') && value.endsWith('"') && !/(?<!\\)"/.test(value.slice(1, -1))) {
-        value = value.slice(1, -1).replace(/\\"/g, '"');
-      } else if (value.length > 1 && value.startsWith("'") && value.endsWith("'") && !/(?<!\\)'/.test(value.slice(1, -1))) {
-        value = value.slice(1, -1).replace(/\\'/g, "'");
-      }
-
-      if (value !== asWritten) {
-        const twoBrackets = value.match(BRACKET_START_BEHIND_BRACKET_END);
-        if (twoBrackets) warn?.(quotedBracketsReport(key, asWritten, asWritten[0] + twoBrackets[1], twoBrackets[2]));
-      } else if (/^["']/.test(value)) {
-        // Refused, not read as text: as text it would read right only until
-        // a later value ends with a mark of its kind and the two pair up.
-        warn?.(malformedQuotedValueReport(key, value));
+      if (!isWrapped && /^["']/.test(asWritten)) {
+        // Refused, not read as text: a value that starts with a quote mark
+        // is one wrapped value or nothing, so the mark never has to be
+        // guessed at.
+        warn?.(malformedQuotedValueReport(key, asWritten));
         continue;
       }
 
-      written.push([key, value]);
+      // A wrapped value is read without its marks, each spelling inside it
+      // as the character it stands for: the form a save writes, so a saved
+      // value reads back as itself.
+      const mark = isWrapped ? asWritten[0] : '';
+      const text = isWrapped ? asWritten.slice(1, -1) : asWritten;
+      const ambiguity = ambiguousValueReport(key, asWritten, text, mark);
+      if (ambiguity) warn?.(ambiguity);
+
+      written.push([key, isWrapped ? text.replace(SPELLINGS_IN_QUOTES[mark], readSpelling) : text]);
     }
     return written;
   }
@@ -894,12 +894,15 @@ export class BlissParser {
   static parsePartString(str, restoreFunction = (s) => s, warn, scope) {
     const part = {};
 
-    let optionsString, codeString;
-    const match = str.match(/^(\[.*?\])>(.*)$/);
-    if (match) {
-      optionsString = match[1];
-      codeString = match[2];
-      part.options = this.#parseOptions(restoreFunction(optionsString), warn, scope);
+    // The part bracket is the bracket the slot starts with, counted as every
+    // bracket is: a `[` that nothing closes is no bracket, so a pair behind
+    // it is not read as the slot's options and the slot is text no code is.
+    let codeString;
+    const leading = leadingOptionBracket(str);
+    const hasPartBracket = leading !== null && leading.behind.startsWith('>');
+    if (hasPartBracket) {
+      codeString = leading.behind.slice(1);
+      part.options = this.#parseOptions(restoreFunction(leading.bracket), warn, scope);
     } else {
       codeString = str;
     }
@@ -942,7 +945,7 @@ export class BlissParser {
           part.errorCode = WARNING_CODES.MALFORMED_COORDINATES;
         }
       }
-    } else if (match) {
+    } else if (hasPartBracket) {
       // A bracket with no code behind it styles nothing: the slot holds no
       // part, so it is no token a save could write. It is reported as it is
       // written, and fails its character as any token that is no code does.
@@ -1153,7 +1156,7 @@ export class BlissParser {
 
     // Extract global options
     let [_, globalOptionsString, globalCodeString] = inputString.match(/^\s*(?:([^|]*)\s*\|\|)?(.*)$/);
-    if (globalOptionsString && globalOptionsString.match(/^\[.*\]$/)) {
+    if (globalOptionsString && WHOLE_BRACKET_TOKENS.test(globalOptionsString)) {
       const restoredGlobal = restorePlaceholders(globalOptionsString);
       // #parseOptions keeps the first bracket, so a duplicate warns and drops.
       if (BlissParser.#hasMultipleOptionBrackets(globalOptionsString, restoredGlobal)) {
@@ -1172,7 +1175,7 @@ export class BlissParser {
         const restored = restorePlaceholders(globalOptionsString);
         parseWarnings.push({
           code: WARNING_CODES.MALFORMED_GLOBAL_OPTIONS,
-          message: `Invalid global options syntax: "${restored}||" - expected [options]|| format. Ignoring.`,
+          message: `Invalid global options syntax: "${restored}||" - expected [options]|| format. Ignoring.${loneBracketSpelling(restored)}`,
           source: restored,
         });
       }
@@ -1238,7 +1241,7 @@ export class BlissParser {
       }
       const { options: beforePipe, content: groupCodeString, misplaced } = separators;
       if (beforePipe !== undefined) {
-        if (beforePipe.match(/^\[.*\]$/)) {
+        if (WHOLE_BRACKET_TOKENS.test(beforePipe)) {
           const restoredBeforePipe = restorePlaceholders(beforePipe);
           // #parseOptions keeps the first bracket, so a duplicate warns and drops.
           if (BlissParser.#hasMultipleOptionBrackets(beforePipe, restoredBeforePipe)) {
@@ -1253,7 +1256,7 @@ export class BlissParser {
           const restoredBeforePipe = restorePlaceholders(beforePipe);
           parseWarnings.push({
             code: WARNING_CODES.MALFORMED_GROUP_OPTIONS,
-            message: `Invalid group options syntax: "${restoredBeforePipe}|" - expected [options]| format. Ignoring.`,
+            message: `Invalid group options syntax: "${restoredBeforePipe}|" - expected [options]| format. Ignoring.${loneBracketSpelling(restoredBeforePipe)}`,
             source: restoredBeforePipe
           });
         }
@@ -1573,15 +1576,15 @@ export class BlissParser {
             // with the misplaced first one.
             let current = code;
             let charPrefix;
-            while ((charPrefix = current.match(OVERLAY_CHAR_OPTION_PATTERN)) !== null) {
+            while ((charPrefix = characterBracketOnCode(current)) !== null) {
               parseWarnings.push({
                 code: WARNING_CODES.MISPLACED_CHARACTER_OPTION,
-                message: `Character option (${charPrefix[1]}) ignored on the word indicator "${charPrefix[3]}": a ;; code has no character to style. Use ${charPrefix[1]}>${charPrefix[3]} to style the indicator part.`,
+                message: `Character option (${charPrefix.bracket}) ignored on the word indicator "${charPrefix.behind}": a ;; code has no character to style. Use ${charPrefix.bracket}>${charPrefix.behind} to style the indicator part.`,
                 source: current,
               });
-              current = charPrefix[3];
+              current = charPrefix.behind;
             }
-            const optionPrefix = current.match(OVERLAY_PART_OPTION_PATTERN);
+            const optionPrefix = partBracketOnCode(current);
             if (!optionPrefix) return current;
             // This pass INSPECTS the bracket rather than ingesting it: when
             // no key is misplaced, the written text is returned untouched and
@@ -1591,12 +1594,12 @@ export class BlissParser {
             // the written spellings are visible. Passing them straight through
             // would report a collapse twice.
             const reports = [];
-            const kept = BlissParser.#parseOptions(optionPrefix[1], (w) => reports.push(w), { level: 'part', notation: 'bracket' }) ?? {};
+            const kept = BlissParser.#parseOptions(optionPrefix.bracket, (w) => reports.push(w), { level: 'part', notation: 'bracket' }) ?? {};
             if (!reports.some(isScopeRefusal)) return current;
             parseWarnings.push(...reports);
             const keptEntries = Object.entries(kept);
-            if (keptEntries.length === 0) return optionPrefix[3];
-            return `[${keptEntries.map(([k, v]) => v === true ? k : `${k}=${serializeOptionValue(v)}`).join(';')}]>${optionPrefix[3]}`;
+            if (keptEntries.length === 0) return optionPrefix.behind;
+            return `[${keptEntries.map(([k, v]) => v === true ? k : `${k}=${serializeOptionValue(v)}`).join(';')}]>${optionPrefix.behind}`;
           });
 
           // A `;;` word-level indicator must BE an indicator. Validate + drop here
@@ -3004,13 +3007,13 @@ export class BlissParser {
         twoPartPartString = twoPartPartString.replace(/^>/, '');
         if (twoPartPartString === '') continue;
         let peeled;
-        while ((peeled = twoPartPartString.match(PART_SLOT_CHAR_OPTION_PATTERN)) !== null) {
+        while ((peeled = characterBracketOnCode(twoPartPartString)) !== null) {
           warn({
             code: WARNING_CODES.MISPLACED_CHARACTER_OPTION,
-            message: `Character option (${restore(peeled[1])}) ignored on "${restore(peeled[3])}": a ; part slot takes part options. Use ${restore(peeled[1])}>${restore(peeled[3])} to style the part.`,
+            message: `Character option (${restore(peeled.bracket)}) ignored on "${restore(peeled.behind)}": a ; part slot takes part options. Use ${restore(peeled.bracket)}>${restore(peeled.behind)} to style the part.`,
             source: restore(rawPartString),
           });
-          twoPartPartString = peeled[3];
+          twoPartPartString = peeled.behind;
         }
       }
       // One PART bracket per slot, same rule and same handling as the

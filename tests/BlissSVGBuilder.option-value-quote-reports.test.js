@@ -3,8 +3,8 @@ import { BlissSVGBuilder } from '../src/index.js';
 
 /**
  * Pins what becomes of an option value written in a bracket that starts with
- * a quote mark: it is one wrapped value, or the option is refused; and a
- * wrapped value that reads like two brackets is reported.
+ * a quote mark: it is one wrapped value, or the option is refused, and that
+ * is decided inside the value's own bracket.
  *
  * Covers:
  * - `MALFORMED_QUOTED_VALUE`: a value whose first character is a quote mark
@@ -14,22 +14,28 @@ import { BlissSVGBuilder } from '../src/index.js';
  *   word are read as they stand, at every scope a bracket is read at (global,
  *   word, character, part, a definition's own bracket, the `;;` list).
  * - A lone quote mark as a value is refused, and is not an empty value.
- * - `AMBIGUOUS_QUOTED_VALUE`: a quoted value that holds a `]` and behind it
- *   the start of another bracket's entry (`[` name `=`) is kept as read and
- *   reported once, in either kind of quote mark.
+ * - A value that starts with a quote mark and whose bracket ends before a
+ *   mark of its kind: the bracket ends at its own `]`, so the value is
+ *   refused there and a later bracket is read as it stands. These inputs
+ *   were once read as one quoted value running into the later bracket.
+ * - A `]` or `[` on its own between the quote marks of one bracket: the
+ *   bracket is reported as malformed, or as two brackets where both are
+ *   whole, and its options are left out.
  * - Controls: a wrapped value, a quote mark elsewhere in a value, a quote
  *   mark in a key, a value given as data (`setOptions`) and its save, and a
- *   quoted `]` with nothing that starts a bracket behind it are not reported.
+ *   quoted pair of brackets are not reported.
  *
  * Does NOT cover:
  * - Where a bracket ends around a quote mark, see
  *   `BlissSVGBuilder.option-value-quote-start.test.js`.
  * - What the writer quotes and the round trip of quoted values, see
  *   `BlissSVGBuilder.option-value-quoting.test.js`.
- * - A quoted value that takes a later entry of its OWN bracket
- *   (`[caption='tis;svg-title=the dogs']`) and one that ends in a later
- *   bracket's bare key (`[caption='tis]|B313//[grid']|B291`): both read as
- *   one quoted value and neither is reported (backlog).
+ * - `AMBIGUOUS_OPTION_VALUE`, the report for a value that reads as one
+ *   value and looks like two (`[caption='tis;svg-title=the dogs']`), and
+ *   where a bracket ends, see
+ *   `BlissSVGBuilder.option-value-bracket-pairs.test.js`.
+ * - How a bracket on its own is written inside quote marks, see
+ *   `BlissSVGBuilder.option-value-bracket-spellings.test.js`.
  */
 describe('BlissSVGBuilder option-value quote reports', () => {
   const reports = (builder) => builder.warnings.map((warning) => `${warning.code} ${warning.source}`);
@@ -178,64 +184,64 @@ describe('BlissSVGBuilder option-value quote reports', () => {
     });
   });
 
-  describe('when a quoted value holds a bracket end and the start of another bracket', () => {
+  describe('when a value starts with a quote mark and its bracket ends before a mark of its kind', () => {
+    // note: each of these was once read as ONE quoted value that ran from its
+    // bracket into a later one; a bracket ends at its own `]` whatever the
+    // quote marks, so the first value is refused where it stands
     it.each([
-      ["[caption='tis]|B313//[caption=the dogs']|B291", "caption='tis]|B313//[caption=the dogs'"],
-      ['[caption="Hello]|B313//[caption=world"]|B291', 'caption="Hello]|B313//[caption=world"'],
-      ["[data-t='tis]B313/[data-t=the dogs']B291", "data-t='tis]B313/[data-t=the dogs'"],
-      ["[caption='tis]|B313//[grid;caption=the dogs']|B291", "caption='tis]|B313//[grid;caption=the dogs'"],
-      ["[caption='tis]|B313{a}/!x!//[caption=the dogs']|B291", "caption='tis]|B313{a}/!x!//[caption=the dogs'"],
-      ['QREP_TWO/B313', "data-t='a]b[c=d'"],
-    ])('reports %s once, quoting the option as written', (input, source) => {
-      expect(reportsOf(input)).toEqual([`AMBIGUOUS_QUOTED_VALUE ${source}`]);
+      ["[caption='tis]|B313//[caption=the dogs']|B291", ["MALFORMED_QUOTED_VALUE caption='tis"], "B313//B291{the dogs'}"],
+      ['[caption="Hello]|B313//[caption=world"]|B291', ['MALFORMED_QUOTED_VALUE caption="Hello'], 'B313//B291{world"}'],
+      ["[data-t='tis]B313/[data-t=the dogs']B291", ["MALFORMED_QUOTED_VALUE data-t='tis"], `B313/[data-t="the dogs'"]B291`],
+      ["[caption='tis]|B313//[grid;caption=the dogs']|B291", ["MALFORMED_QUOTED_VALUE caption='tis", 'MISPLACED_GLOBAL_OPTION grid'], "B313//B291{the dogs'}"],
+      ["[caption='tis]|B313{a}/!x!//[caption=the dogs']|B291", ['MISPLACED_CAPTION caption=a', "MALFORMED_QUOTED_VALUE caption='tis"], "[caption=a]B313/!x!//B291{the dogs'}"],
+      ['QREP_TWO/B313', ["MALFORMED_QUOTED_VALUE data-t='a", "UNKNOWN_CODE b[c=d']B291"], 'B313'],
+      ['[caption="a]|B313//[color=red]|B291//[caption=b"]|B291', ['MALFORMED_QUOTED_VALUE caption="a'], 'B313//[color=red]|B291//B291{b"}'],
+    ])('refuses the first value of %s and reads each later bracket as it stands', (input, reported, saved) => {
+      const builder = new BlissSVGBuilder(input);
+      expect(reports(builder)).toEqual(reported);
+      expect(builder.toString()).toBe(saved);
     });
 
-    it('keeps the one value it read', () => {
+    it('reads the words apart, the later caption with its mark as text', () => {
       const builder = new BlissSVGBuilder("[caption='tis]|B313//[caption=the dogs']|B291");
-      expect(builder.toJSON().groups).toHaveLength(1);
-      expect(builder.toJSON().groups[0].options.caption).toBe('tis]|B313//[caption=the dogs');
-    });
-
-    it('says how to write the first value if two brackets were meant', () => {
-      const [warning] = new BlissSVGBuilder("[caption='tis]|B313//[caption=the dogs']|B291").warnings;
-      expect(warning.message).toBe(
-        `The value of "caption" is read as one quoted value that holds a "]" and behind it the start of another bracket ("[caption="). `
-        + `If two brackets were meant, the first value starts with a quote mark and has to be wrapped in quote marks to say so: [caption="'tis"].`,
-      );
-    });
-
-    it('names the first bracket start behind the "]" and writes the first value with its own mark', () => {
-      const [warning] = new BlissSVGBuilder('[caption="a]|B313//[color=red]|B291//[caption=b"]|B291').warnings;
-      expect(warning.message).toContain('the start of another bracket ("[color=").');
-      expect(warning.message).toContain('to say so: [caption="\\"a"].');
-    });
-
-    it('names a bracket start from its own "[", not from an earlier one', () => {
-      // pins the name of the entry: no "[" stands between the "[" and the "="
-      const [warning] = new BlissSVGBuilder('[svg-title="a]b[c[d=e"]||B291').warnings;
-      expect(warning.message).toContain('the start of another bracket ("[d=").');
-    });
-
-    it.each([
-      ['[svg-title="a]b[c[d=e"]||B291', 'svg-title="a]b[c[d=e"'],
-      ['[svg-title="a]b[c]d[e=f"]||B291', 'svg-title="a]b[c]d[e=f"'],
-      ['[svg-title="a][b="]||B291', 'svg-title="a][b="'],
-    ])('reports %s, where a later "[" starts the entry', (input, source) => {
-      expect(reportsOf(input)).toEqual([`AMBIGUOUS_QUOTED_VALUE ${source}`]);
+      const words = builder.toJSON().groups.filter((group) => !group.glyphs[0].parts.some((part) => part.codeName === 'TSP'));
+      expect(words.map((group) => group.options)).toEqual([undefined, { caption: "the dogs'" }]);
     });
   });
 
-  describe('when a quoted value holds a bracket end and nothing that starts a bracket behind it', () => {
+  describe('when a bracket stands on its own between the quote marks of one bracket', () => {
+    // note: each of these was once one quoted value holding the brackets as
+    // text; such a bracket is now written by its spelling inside the marks
     it.each([
+      ['[svg-title="a]b[c[d=e"]||B291'],
+      ['[svg-title="a]b[c]d[e=f"]||B291'],
       ['[svg-title="a]b"]||B291'],
-      ['[svg-title="]["]||B291'],
       ['[svg-title="a]b[c"]||B291'],
-      ['[svg-title="[a=b]c"]||B291'],
       ['[svg-title="a=b]c"]||B291'],
       ['[svg-title="a]b[c]d=e"]||B291'],
       ['[svg-title="a[b=c"]||B291'],
-    ])('reports nothing for %s', (input) => {
-      expect(reportsOf(input)).toEqual([]);
+    ])('reports %s as malformed, quoting the text before the bar, and draws the word', (input) => {
+      const builder = new BlissSVGBuilder(input);
+      expect(reports(builder)).toEqual([`MALFORMED_GLOBAL_OPTIONS ${input.slice(0, -'||B291'.length)}`]);
+      expect(builder.toString()).toBe('B291');
+    });
+
+    it.each([
+      ['[svg-title="a][b="]||B291', 'svg-title="a'],
+      ['[svg-title="]["]||B291', 'svg-title="'],
+    ])('reports %s, two whole brackets before the bar, as a doubled bracket whose first value is refused', (input, refused) => {
+      const builder = new BlissSVGBuilder(input);
+      expect(reports(builder)).toEqual([
+        `MULTIPLE_OPTION_BRACKETS ${input.slice(0, -'||B291'.length)}`,
+        `MALFORMED_QUOTED_VALUE ${refused}`,
+      ]);
+      expect(builder.toString()).toBe('B291');
+    });
+
+    it('reports nothing for a pair of brackets between the marks', () => {
+      const builder = new BlissSVGBuilder('[svg-title="[a=b]c"]||B291');
+      expect(reports(builder)).toEqual([]);
+      expect(builder.toJSON().options.svgTitle).toBe('[a=b]c');
     });
   });
 });

@@ -239,12 +239,15 @@ describe('BlissSVGBuilder option-value quote start', () => {
     });
 
     // note: the list is parted by the brackets the string parser finds, so
-    // a quote mark that never closes, a second `[` inside a bracket and a `[`
-    // that opens no bracket hold no `;` back; each of these was read as one
-    // code, or lost what stood behind it, when the list had a reader of its own
+    // a quote mark that never closes and a `[` that opens no bracket hold no
+    // `;` back; each of these was read as one code, or lost what stood behind
+    // it, when the list had a reader of its own. A `[` inside a bracket opens
+    // a pair: with its `]` the bracket reads whole, without it the first `[`
+    // is never closed and its code is no code
     it.each([
       ['[data-t="a]>B81;B86', ['[data-t="a]>B81', 'B86'], ['MALFORMED_QUOTED_VALUE data-t="a']],
-      ['[a=[x]>B81;B86', ['[a=[x]>B81', 'B86'], []],
+      ['[a=[x]>B81;B86', ['B86'], ['UNKNOWN_CODE [a=[x]>B81']],
+      ['[a=[x]]>B81;B86', ['[a=[x]]>B81', 'B86'], []],
       ['B81;[a;B86', ['B81', 'B86'], ['UNKNOWN_CODE [a']],
     ])('parts %j where the string behind ;; parts it', (codes, kept, reported) => {
       const api = new BlissSVGBuilder('B313');
@@ -280,10 +283,10 @@ describe('BlissSVGBuilder option-value quote start', () => {
 
   describe('when a quote mark is the first character of a value', () => {
     it.each([
-      ['[svg-title="a;b]c"]||B313', 'a;b]c'],
-      ["[svg-title='a;b]c']||B313", 'a;b]c'],
+      ['[svg-title="a;b\\u005Dc"]||B313', 'a;b]c'],
+      ["[svg-title='a;b\\u005Dc']||B313", 'a;b]c'],
       ['[svg-title= "a;b" ]||B313', 'a;b'],
-      ['[color=red;svg-title="a;b]c"]||B313', 'a;b]c'],
+      ['[color=red;svg-title="a;b\\u005Dc"]||B313', 'a;b]c'],
       [`[svg-title="it's; fine"]||B313`, "it's; fine"],
     ])('reads %s as one value', (input, value) => {
       const builder = new BlissSVGBuilder(input);

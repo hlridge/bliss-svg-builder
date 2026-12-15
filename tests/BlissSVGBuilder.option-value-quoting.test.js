@@ -10,13 +10,14 @@ import { BlissSVGBuilder } from '../src/index.js';
  * `red;margin=2]||[color=blue` re-parsed as an UNWARNED global margin.
  *
  * Covers:
- * - Quote-aware bracket tokenization: quoted `]` / `;` / `][` no longer
- *   truncate or split a bracket at the pre-pass or at option extraction.
+ * - A quoted `;`, and a `]` / `[` / `][` written by its spelling inside
+ *   quote marks (`\u005D`, `\u005B`), do not truncate or split a bracket at
+ *   the pre-pass or at option extraction.
  * - Emission quoting on both stored-string sites (toString serializeOptions
  *   and the parser's `;;`-overlay rebuild after a canvas-key strip).
  * - The injection contained on the API surfaces (setOptions, defaultOptions):
- *   value round-trips as data, no global key materializes, no warning,
- *   byte-identical SVG.
+ *   value round-trips as data, no global key materializes, byte-identical
+ *   SVG; the reload reports once that the value looks like two.
  * - One-pass normal form: any input spelling re-emits byte-stable from the
  *   first toString onward (single-quoted input normalizes to double quotes).
  * - Plain values stay byte-unchanged (no quoting churn).
@@ -26,13 +27,13 @@ import { BlissSVGBuilder } from '../src/index.js';
  *   `;`-list quote-aware, and a character-form prefix (`[opts]CODE`, no `>`)
  *   warns MISPLACED_CHARACTER_OPTION and strips at apply/construct time on
  *   the API and object surfaces exactly as the DSL `;;` store gate does.
- * - Escaped quotes combined with a quoted `]` in one value (both atoms).
+ * - Escaped quotes combined with a spelled `]` in one value (both marks).
  *
  * Does NOT cover:
- * - Values where a backslash abuts the escaping (`a\"b` class, trailing
- *   `\`): the parser unescapes ONLY `\"`, so these cannot round-trip —
- *   accepted residue, tracked with the definition-reference hygiene-nits
- *   backlog row.
+ * - The three spellings themselves, values where a backslash abuts the
+ *   escaping, and how a `]` or `[` on its own between quote marks reads
+ *   (the spelling these tests used before brackets were counted in pairs),
+ *   see `BlissSVGBuilder.option-value-bracket-spellings.test.js`.
  * - Definition codeStrings carrying quoted values (`define({X: {codeString:
  *   '[data-t="a;b"]>B291;C8'}})`): the definition-ingestion split is
  *   quote-unaware (visible UNKNOWN_CODE, not silent) — same backlog row.
@@ -70,21 +71,20 @@ describe('BlissSVGBuilder option-value quoting', () => {
 
   describe('when a quoted value appears in DSL input', () => {
     it('parses a quoted ] in a global option value as data', () => {
-      // regression: the quote-unaware pre-pass tokenized [svg-title="a]b"]
-      // as [svg-title="a] and the title became '"a' (backlog gate case)
-      const b = new BlissSVGBuilder('[svg-title="a]b"]||B291');
+      // regression: the title 'a]b' was once cut to '"a' at its bracket
+      // (backlog gate case); a `]` on its own is written by its spelling
+      const b = new BlissSVGBuilder('[svg-title="a\\u005Db"]||B291');
       expect(b.warnings).toEqual([]);
       expect(b.toJSON().options.svgTitle).toBe('a]b');
-      expect(b.toString()).toBe('[svg-title="a]b"]||B291');
+      expect(b.toString()).toBe('[svg-title="a\\u005Db"]||B291');
     });
 
     it('parses a single-quoted ] value and normalizes it to double quotes', () => {
-      // pins the '...' alternative of the bracket-content grammar; a mutant
-      // dropping it re-truncates at the quoted ]
-      const b = new BlissSVGBuilder("[data-t='a]b']>B291");
+      // pins the single-quote wrap: the spelling is read inside either mark
+      const b = new BlissSVGBuilder("[data-t='a\\u005Db']>B291");
       expect(b.warnings).toEqual([]);
       expect(b.toJSON().groups[0].glyphs[0].parts[0].options['data-t']).toBe('a]b');
-      expect(b.toString()).toBe('[data-t="a]b"]>B291');
+      expect(b.toString()).toBe('[data-t="a\\u005Db"]>B291');
     });
 
     it('keeps a quoted ; part-option value as one value through re-parse', () => {
@@ -112,15 +112,15 @@ describe('BlissSVGBuilder option-value quoting', () => {
 
     it('parses a value containing ][ without splitting the bracket', () => {
       // companion to the counting pins in BlissParser.bracket-options.test.js:
-      // the value itself now survives (it used to truncate at the quoted ])
-      const b = new BlissSVGBuilder('[k="]["]||B291');
+      // the value itself survives, each bracket written by its spelling
+      const b = new BlissSVGBuilder('[k="\\u005D\\u005B"]||B291');
       expect(b.warnings).toEqual([]);
       expect(b.toJSON().options.k).toBe('][');
-      expect(b.toString()).toBe('[k="]["]||B291');
+      expect(b.toString()).toBe('[k="\\u005D\\u005B"]||B291');
     });
 
     it('keeps the first bracket value intact on a genuine duplicate', () => {
-      const b = new BlissSVGBuilder('[k="a]b"][x=2]||B291');
+      const b = new BlissSVGBuilder('[k="a\\u005Db"][x=2]||B291');
       expect(b.warnings.map((w) => w.code)).toEqual(['MULTIPLE_OPTION_BRACKETS']);
       expect(b.toJSON().options.k).toBe('a]b');
       expect(b.toJSON().options.x).toBeUndefined();
@@ -145,12 +145,12 @@ describe('BlissSVGBuilder option-value quoting', () => {
       const b = new BlissSVGBuilder('B291');
       b.glyph(0).setOptions({ color: INJECTION });
       const emitted = b.toString();
-      expect(emitted).toBe('[color="red;margin=2]||[color=blue"]B291');
+      expect(emitted).toBe('[color="red;margin=2\\u005D||\\u005Bcolor=blue"]B291');
 
       const reparsed = new BlissSVGBuilder(emitted);
-      // note: the value itself holds a `]` and the start of a bracket, which is
-      // reported wherever it is read; nothing is refused or changed
-      expect(reparsed.warnings.map((w) => w.code)).toEqual(['AMBIGUOUS_QUOTED_VALUE']);
+      // note: the value itself holds a `;` and the start of an option, which
+      // is reported wherever it is read; nothing is refused or changed
+      expect(reparsed.warnings.map((w) => w.code)).toEqual(['AMBIGUOUS_OPTION_VALUE']);
       expect(reparsed.toJSON().options.margin).toBeUndefined();
       expect(reparsed.toJSON().groups[0].glyphs[0].options.color).toBe(INJECTION);
       expect(reparsed.svgCode).toBe(b.svgCode);
@@ -162,12 +162,12 @@ describe('BlissSVGBuilder option-value quoting', () => {
       const emitted = b.toString();
       // re-pinned at C23 (D4): an alias's options sit on the part it draws, so
       // the quoted value is written in a part bracket
-      expect(emitted).toBe('B291/[color="red;margin=2]||[color=blue"]>B291');
+      expect(emitted).toBe('B291/[color="red;margin=2\\u005D||\\u005Bcolor=blue"]>B291');
 
       const reparsed = new BlissSVGBuilder(emitted);
-      // note: the value itself holds a `]` and the start of a bracket, which is
-      // reported wherever it is read; nothing is refused or changed
-      expect(reparsed.warnings.map((w) => w.code)).toEqual(['AMBIGUOUS_QUOTED_VALUE']);
+      // note: the value itself holds a `;` and the start of an option, which
+      // is reported wherever it is read; nothing is refused or changed
+      expect(reparsed.warnings.map((w) => w.code)).toEqual(['AMBIGUOUS_OPTION_VALUE']);
       expect(reparsed.toJSON().options.margin).toBeUndefined();
       expect(reparsed.svgCode).toBe(b.svgCode);
     });
@@ -216,74 +216,80 @@ describe('BlissSVGBuilder option-value quoting', () => {
     });
 
     it('does not misread a quoted ] value as a character-form bracket', () => {
-      // pins quote-awareness of the overlay char-form prefix match: the lazy
-      // form stopped at the ] inside the value and warned
-      // MISPLACED_CHARACTER_OPTION on a validly placed part option
-      const b = new BlissSVGBuilder('B303;;[data-t="a]b"]>B81');
+      // pins the overlay char-form prefix match on a value that holds a `]`:
+      // a part option validly placed is not reported as
+      // MISPLACED_CHARACTER_OPTION
+      const b = new BlissSVGBuilder('B303;;[data-t="a\\u005Db"]>B81');
       expect(b.warnings).toEqual([]);
-      expect(b.toString()).toBe('B303;;[data-t="a]b"]>B81');
+      expect(b.toString()).toBe('B303;;[data-t="a\\u005Db"]>B81');
       expect(b.svgCode).toContain('data-t=');
     });
 
     it('does not misread a quoted ]> value as the bracket end', () => {
-      // pins quote-awareness of the overlay part-form prefix match
-      const b = new BlissSVGBuilder('B303;;[data-t="a]>b"]>B81');
+      // pins the overlay part-form prefix match on a value that holds `]>`
+      const b = new BlissSVGBuilder('B303;;[data-t="a\\u005D>b"]>B81');
       expect(b.warnings).toEqual([]);
-      expect(b.toString()).toBe('B303;;[data-t="a]>b"]>B81');
+      expect(b.toString()).toBe('B303;;[data-t="a\\u005D>b"]>B81');
       expect(b.svgCode).toContain('data-t=');
     });
 
     it('strips the gated key without cutting a quoted ]> value', () => {
-      // pins the part-form matcher ON the rebuild path: a lazy quote-unaware
-      // match cuts the bracket at the ]> inside the value, so the rebuild
-      // re-emits a mangled fragment; on a clean bracket the same mutant is
-      // masked by the nothing-dropped verbatim return
-      const b = new BlissSVGBuilder('B303;;[margin=2;data-t="a]>b"]>B81');
+      // pins the part-form matcher ON the rebuild path: the rebuild writes
+      // the kept value by its spelling again and re-emits no mangled
+      // fragment; on a clean bracket a mutant there is masked by the
+      // nothing-dropped verbatim return
+      const b = new BlissSVGBuilder('B303;;[margin=2;data-t="a\\u005D>b"]>B81');
       expect(b.warnings.map((w) => w.code)).toEqual(['MISPLACED_GLOBAL_OPTION']);
-      expect(b.toString()).toBe('B303;;[data-t="a]>b"]>B81');
+      expect(b.toString()).toBe('B303;;[data-t="a\\u005D>b"]>B81');
       expect(new BlissSVGBuilder(b.toString()).warnings).toEqual([]);
     });
   });
 
   describe('when quoted values reach the overlay through the API or object input', () => {
-    it('splits API indicator lists on top-level ; only, not inside a quoted value', () => {
-      // regression: external review of ce80c1b, F1 — the API splitter tracked
-      // bracket depth but not quote state, so a quoted '[' held the depth
-      // open across the real separator and two indicators stored as ONE code
-      // (rendered only the first; svg changed after round-trip)
+    it.each([
+      ['[data-t="a\\u005Bb"]>B81', 'a[b'],
+      // note: the `;` inside a pair of brackets parts nothing
+      ['[data-t=a[b;c]d]>B81', 'a[b;c]d'],
+    ])('splits the API indicator list %s;B86 on its top-level ; only, not inside the value', (first, value) => {
+      // regression: external review of ce80c1b, F1 — a '[' inside the value
+      // held the bracket depth open across the real separator and two
+      // indicators stored as ONE code (rendered only the first; svg changed
+      // after round-trip)
       const api = new BlissSVGBuilder('B303');
-      api.group(0).applyIndicators('[data-t="a[b"]>B81;B86');
+      api.group(0).applyIndicators(`${first};B86`);
       expect(api.warnings).toEqual([]);
-      expect(api.toJSON().groups[0].wordIndicators.codes)
-        .toEqual(['[data-t="a[b"]>B81', 'B86']);
-      expect(api.toString()).toBe('B303;;[data-t="a[b"]>B81;B86');
+      expect(api.toJSON().groups[0].wordIndicators.codes).toEqual([first, 'B86']);
+      expect(api.toString()).toBe(`B303;;${first};B86`);
 
-      const dsl = new BlissSVGBuilder('B303;;[data-t="a[b"]>B81;B86');
+      const dsl = new BlissSVGBuilder(`B303;;${first};B86`);
       expect(api.svgCode).toBe(dsl.svgCode);
+      expect(api.svgCode).toContain(`data-t="${value}"`);
       expect(new BlissSVGBuilder(api.toString()).svgCode).toBe(api.svgCode);
     });
 
     it('honors an escaped quote inside an API value when splitting', () => {
-      // pins the splitter's escape consumption: without it the \" closes the
-      // quoted span early, the following [ re-opens bracket depth, and the
-      // re-opened quote swallows the real ; separator (one joined code)
+      // pins that an escaped quote mark inside the value ends nothing: the
+      // value runs on to its closing mark and the real ; separator parts the
+      // list (it once came out as one joined code)
       const api = new BlissSVGBuilder('B303');
-      api.group(0).applyIndicators('[data-t="a\\"[b"]>B81;B86');
+      api.group(0).applyIndicators('[data-t="a\\"\\u005Bb"]>B81;B86');
       expect(api.warnings).toEqual([]);
       expect(api.toJSON().groups[0].wordIndicators.codes)
-        .toEqual(['[data-t="a\\"[b"]>B81', 'B86']);
-      expect(api.toString()).toBe('B303;;[data-t="a\\"[b"]>B81;B86');
+        .toEqual(['[data-t="a\\"\\u005Bb"]>B81', 'B86']);
+      expect(api.toString()).toBe('B303;;[data-t="a\\"\\u005Bb"]>B81;B86');
+      expect(api.svgCode).toContain('data-t="a&quot;[b"');
     });
 
     it('keeps a quoted ; inside an API option value as one value', () => {
       // F1 companion: the quote-blind split cut INSIDE the value, so both
       // fragments rejected as unknown codes
       const api = new BlissSVGBuilder('B303');
-      api.group(0).applyIndicators('[data-t="a];b"]>B81');
+      api.group(0).applyIndicators('[data-t="a\\u005D;b"]>B81');
       expect(api.warnings).toEqual([]);
-      expect(api.toJSON().groups[0].wordIndicators.codes).toEqual(['[data-t="a];b"]>B81']);
-      expect(api.toString()).toBe('B303;;[data-t="a];b"]>B81');
-      expect(api.svgCode).toBe(new BlissSVGBuilder('B303;;[data-t="a];b"]>B81').svgCode);
+      expect(api.toJSON().groups[0].wordIndicators.codes).toEqual(['[data-t="a\\u005D;b"]>B81']);
+      expect(api.toString()).toBe('B303;;[data-t="a\\u005D;b"]>B81');
+      expect(api.svgCode).toBe(new BlissSVGBuilder('B303;;[data-t="a\\u005D;b"]>B81').svgCode);
+      expect(api.svgCode).toContain('data-t="a];b"');
     });
 
     it('warns and strips a character-form prefix at apply time, like the DSL', () => {
@@ -291,7 +297,7 @@ describe('BlissSVGBuilder option-value quoting', () => {
       // lookup made the API silently STORE an inert char-form prefix that only
       // a later DSL reparse warned about; the DSL warns + strips immediately
       const api = new BlissSVGBuilder('B303');
-      api.group(0).applyIndicators('[data-t="a]b"]B81');
+      api.group(0).applyIndicators('[data-t="a\\u005Db"]B81');
       expect(api.warnings.map((w) => w.code)).toEqual(['MISPLACED_CHARACTER_OPTION']);
       expect(api.toJSON().groups[0].wordIndicators.codes).toEqual(['B81']);
       expect(api.toString()).toBe('B303;;B81');
@@ -305,12 +311,14 @@ describe('BlissSVGBuilder option-value quoting', () => {
       const api = new BlissSVGBuilder('B303');
       api.group(0).applyIndicators('[color=red]B81');
       expect(api.warnings.map((w) => w.code)).toEqual(['MISPLACED_CHARACTER_OPTION']);
+      // pins which of the two the report names as the bracket and which as the code
+      expect(api.warnings[0].message).toBe('applyIndicators(\'[color=red]B81\'): character option ([color=red]) ignored on the word indicator "B81": a ;; code has no character to style. Use [color=red]>B81 to style the indicator part.');
       expect(api.toString()).toBe('B303;;B81');
     });
 
     it('gates a char-form prefix arriving through object input', () => {
       const base = new BlissSVGBuilder('B303;;B81').toJSON();
-      base.groups[0].wordIndicators.codes = ['[data-t="a]b"]B81'];
+      base.groups[0].wordIndicators.codes = ['[data-t="a\\u005Db"]B81'];
       const b = new BlissSVGBuilder(base);
       expect(b.warnings.map((w) => w.code)).toEqual(['MISPLACED_CHARACTER_OPTION']);
       expect(b.toString()).toBe('B303;;B81');
@@ -319,22 +327,22 @@ describe('BlissSVGBuilder option-value quoting', () => {
 
   describe('when an escaped quote and a quoted ] combine in one value', () => {
     it('round-trips an escaped apostrophe next to a quoted ]', () => {
-      // pins the escape-aware single-quote atom of the bracket grammar; a
-      // naive '[^']*' mutant ends the span at the escaped quote and truncates
-      // at the following ] (external review of ce80c1b, note 3)
-      const b = new BlissSVGBuilder("[svg-title='it\\'s ] okay']||B291");
+      // pins the escaped mark inside a single-quoted value: a reader that
+      // ends the value at the escaped mark loses the rest of it (external
+      // review of ce80c1b, note 3)
+      const b = new BlissSVGBuilder("[svg-title='it\\'s \\u005D okay']||B291");
       expect(b.warnings).toEqual([]);
       expect(b.toJSON().options.svgTitle).toBe("it's ] okay");
-      expect(b.toString()).toBe('[svg-title="it\'s ] okay"]||B291');
+      expect(b.toString()).toBe('[svg-title="it\'s \\u005D okay"]||B291');
       expect(new BlissSVGBuilder(b.toString()).toJSON().options.svgTitle).toBe("it's ] okay");
     });
 
     it('round-trips an escaped double quote next to a quoted ]', () => {
-      // pins the escape-aware double-quote atom symmetrically
-      const b = new BlissSVGBuilder('[k="it\\"s ] ok"]||B291');
+      // pins the escaped mark inside a double-quoted value symmetrically
+      const b = new BlissSVGBuilder('[k="it\\"s \\u005D ok"]||B291');
       expect(b.warnings).toEqual([]);
       expect(b.toJSON().options.k).toBe('it"s ] ok');
-      expect(b.toString()).toBe('[k="it\\"s ] ok"]||B291');
+      expect(b.toString()).toBe('[k="it\\"s \\u005D ok"]||B291');
     });
   });
 

@@ -134,10 +134,11 @@ One kerning value per character: the last one written wins, an option beats a ma
 ```
 [key=value]
 [key=value;key=value]
-[key="value with ; or ] inside"]
+[key="value with ; inside"]
+[key=value with [a pair] inside]
 ```
 
-A value containing `;`, `[`, `]`, `|` or leading/trailing spaces, or starting with a quote mark, is written in matching quotes around the whole value (see [Option Values](/handbook/syntax-options/options-system#option-values)). `toString()` adds the quotes automatically, so such values survive a round-trip as data.
+A value containing `;`, `|` or leading/trailing spaces, or starting with a quote mark, is written in quote marks around the whole value. Brackets in a value come in pairs; a `[` or `]` on its own is written `\u005B` or `\u005D` inside quote marks (see [Option Values](/handbook/syntax-options/options-system#option-values)). `toString()` writes all of this itself, and also puts quote marks around a value that holds a bracket or a quote mark anywhere, so any value survives a round-trip as data.
 
 ## Common Patterns
 

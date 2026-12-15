@@ -731,80 +731,237 @@ export const INTERNAL_ONLY_SPELLINGS = new Map([
 ]);
 
 /**
+ * The index of every bracket of `text` that has no partner: a `]` with no
+ * `[` open before it, and a `[` that no `]` closes.
+ *
+ * @param {string} text
+ * @returns {Set<number>}
+ */
+export const unpairedBrackets = (text) => {
+  const alone = new Set();
+  const open = [];
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '[') open.push(i);
+    else if (text[i] === ']' && open.pop() === undefined) alone.add(i);
+  }
+  for (const i of open) alone.add(i);
+  return alone;
+};
+
+// What a backslash in a quoted value is read together with: the end of the
+// value, a quote mark, or the rest of one of the three spellings below.
+const READ_WITH_A_BACKSLASH = /^(?:$|"|u005[BCDbcd])/;
+
+/**
  * Serializes one option VALUE for DSL emission (`[key=value]` brackets).
  * A value carrying characters the DSL grammar would otherwise claim (`;`
  * splits options and parts, `]` ends the bracket, `[` opens one, `|` splits
- * groups and the global prefix, quotes confuse the value grammar) or
- * leading/trailing whitespace (trimmed on parse) is wrapped in double
- * quotes with inner `"` escaped as `\"` — the exact spelling the option
- * parser strips and unescapes on the way back in. Everything else emits
- * byte-unchanged. Lives here because both the builder (toString) and the
- * parser (`;;`-overlay rebuild) emit option values, and the builder already
- * imports the parser. Known residue: the parser unescapes only `\"`, so a
- * backslash before a quote in the quoted form can end the span early, and a
- * value that needs quotes and ends in `\` (`a;b\`) or holds `\"` before a
- * `;` can fail to read back.
+ * groups and the global prefix, a quote mark may wrap a value) or
+ * leading/trailing whitespace (trimmed on parse) is wrapped in double quotes,
+ * by the spellings the option parser reads back inside quote marks: `\"` for
+ * a quote mark, `\u005B` and `\u005D` for a bracket with no partner (a pair
+ * is written as it is, since brackets are counted wherever they stand), and
+ * `\u005C` for a backslash that would be read with what follows it. So every
+ * value reads back as itself. Everything else emits byte-unchanged. Lives
+ * here because both the builder (toString) and the parser (`;;`-overlay
+ * rebuild) emit option values, and the builder already imports the parser.
  */
 export const serializeOptionValue = (value) => {
   // Guarded, as a defence for a value `String()` throws on, though nothing
   // hands it one: the admission stage lets no value with no text form in.
   const str = textOfValue(value);
-  return /[;\[\]|"']/.test(str) || /^\s|\s$/.test(str)
-    ? `"${str.replace(/"/g, '\\"')}"`
-    : str;
+  if (!/[;\[\]|"']/.test(str) && !/^\s|\s$/.test(str)) return str;
+  const alone = unpairedBrackets(str);
+  let written = '';
+  for (let i = 0; i < str.length; i++) {
+    const character = str[i];
+    if (character === '"') written += '\\"';
+    else if (alone.has(i)) written += character === '[' ? '\\u005B' : '\\u005D';
+    else if (character === '\\' && READ_WITH_A_BACKSLASH.test(str.slice(i + 1, i + 6))) written += '\\u005C';
+    else written += character;
+  }
+  return `"${written}"`;
 };
 
 /**
- * One quoted span ("..." or '...', with \-escapes), a regex SOURCE fragment
- * with no group. It stands in one place only, as the whole value of an entry
- * (see OPTION_ENTRY), because that is the one place a quote mark is a quote.
+ * For every `[` of `text`, the index behind the `]` that closes it; -1 for
+ * a `[` nothing closes and at every other index. This is where an option
+ * bracket ends: brackets come in pairs, so a `[` opens a pair and a `]`
+ * closes one, and the bracket ends at the first `]` that has no `[` of its
+ * own. Nothing else is read, no quote mark and no backslash, so nothing
+ * written behind a bracket can change where it ends. Every reader of a
+ * bracket asks here, so they cannot disagree about it. One pass, whatever the
+ * text holds.
+ *
+ * @param {string} text
+ * @returns {number[]}
  */
-const QUOTED_SPAN = String.raw`"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'`;
+export const optionBracketEnds = (text) => {
+  const ends = new Array(text.length).fill(-1);
+  const open = [];
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '[') open.push(i);
+    else if (text[i] === ']' && open.length > 0) ends[open.pop()] = i + 1;
+  }
+  return ends;
+};
 
 /**
- * One entry of an option bracket, a regex SOURCE fragment with no group: a key,
- * and behind its first `=` a value. The value is quoted when its first
- * character is a quote mark, whitespace skipped, and the next mark of that
- * kind ends the value: nothing but whitespace stands between that mark and the
- * `;` or `]` that ends the entry. The quoted span may then carry `;` `]` `|`
- * `[`. This is the value the option parser unquotes, and the form a save
- * writes. Any other quote mark is an ordinary character: one in a key or in a
- * bare key, one behind another character of the value, one that opens and
- * never closes, and one whose partner has more of the value behind it. So an
- * apostrophe in a value, at its start or inside it, never pairs with a later
- * one and takes what lies between them. The entry ends before the next `;` or
- * `]` outside the span; it can be empty.
+ * The option bracket `text` starts with and the text behind it; null where
+ * it starts with none.
+ *
+ * @param {string} text
+ * @returns {{ bracket: string, behind: string }|null}
  */
-export const OPTION_ENTRY = String.raw`[^=;\]]*(?:=\s*(?:(?:` + QUOTED_SPAN + String.raw`)(?=\s*(?:[;\]]|$)))?)?[^;\]]*`;
+export const leadingOptionBracket = (text) => {
+  if (!text.startsWith('[')) return null;
+  // Counted from the bracket's own `[` and no further than its end, so a
+  // text read bracket by bracket is not read whole for each of them.
+  let depth = 0;
+  for (let i = 1; i < text.length; i++) {
+    if (text[i] === '[') depth++;
+    else if (text[i] === ']' && depth-- === 0) return { bracket: text.slice(0, i + 1), behind: text.slice(i + 1) };
+  }
+  return null;
+};
 
 /**
- * Bracket-content grammar (a regex SOURCE fragment) shared by every site
- * that tokenizes or (re-)extracts one `[option]` bracket: its entries, each
- * with the `;` behind it, read by the grammar the option parser splits a
- * bracket into entries with (OPTION_ENTRY), so tokenization and value parsing
- * agree on where a bracket ends (a quoted `]` used to truncate the bracket).
- * Each entry commits through an atomic lookahead ((?=(?<atom>...))\k<atom>):
- * ECMAScript lookaheads discard their interior choice points once matched,
- * so an UNCLOSED bracket fails in LINEAR time. A form that may read an
- * entry both with its quoted span and without backtracks exponentially there
- * (measured ~2s at 40 stray quotes, hours at 60). Trade-off: an unclosed
- * bracket whose only `]`s sit inside complete quoted spans no longer
- * half-tokenizes; it falls through whole to the malformed/unknown warn paths
- * (visible, not silently truncated).
- * Embed at most once per composed regex (the group is named); the counterpart
- * of [[serializeOptionValue]] above.
+ * A character bracket (no `>` behind it) that `text` starts with and the
+ * code behind it. A bracket with nothing behind it stands on no code: null.
+ *
+ * @param {string} text
+ * @returns {{ bracket: string, behind: string }|null}
  */
-export const OPTION_BRACKET_CONTENT = String.raw`(?:(?=(?<atom>` + OPTION_ENTRY + String.raw`;?))\k<atom>)*`;
+export const characterBracketOnCode = (text) => {
+  const leading = leadingOptionBracket(text);
+  return leading !== null && /^(?!>).+$/.test(leading.behind) ? leading : null;
+};
 
 /**
- * One character-scope option bracket (no `>` after it) at the start of a
- * definition's code string: group 1 the bracket, group 2 the grammar's
- * internal atom, group 3 the text behind it. A code string is raw text, so the
- * bracket is read with the quote-aware grammar above: a quoted `]` does not end
- * it, and a part bracket holding one (`[data-x="a]b"]>C8`) is not mistaken for
- * a character bracket followed by junk.
+ * A part bracket (`[options]>`) that `text` starts with and the code behind
+ * its `>`; null where there is none, or no code behind it.
+ *
+ * @param {string} text
+ * @returns {{ bracket: string, behind: string }|null}
  */
-const CHARACTER_BRACKET_PATTERN = new RegExp(String.raw`^(\[` + OPTION_BRACKET_CONTENT + String.raw`\])(?!>)(.*)`);
+export const partBracketOnCode = (text) => {
+  const leading = leadingOptionBracket(text);
+  return leading !== null && /^>.+$/.test(leading.behind) ? { bracket: leading.bracket, behind: leading.behind.slice(1) } : null;
+};
+
+/**
+ * `text` with each of its option brackets replaced by what `ofBracket`
+ * makes of it, read from the start: a bracket is stepped over whole, so one
+ * inside a value is part of the bracket that holds it.
+ *
+ * @param {string} text
+ * @param {(bracket: string) => string} ofBracket
+ * @returns {string}
+ */
+export const withOptionBrackets = (text, ofBracket) => {
+  if (!text.includes('[')) return text;
+  const ends = optionBracketEnds(text);
+  let read = '';
+  let i = 0;
+  while (i < text.length) {
+    const end = ends[i];
+    read += end === -1 ? text[i] : ofBracket(text.slice(i, end));
+    i = end === -1 ? i + 1 : end;
+  }
+  return read;
+};
+
+/**
+ * `text` with each of its option brackets blanked out, index for index:
+ * what is left to find stands outside every bracket.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+export const outsideOptionBrackets = (text) => withOptionBrackets(text, (bracket) => ' '.repeat(bracket.length));
+
+// The index of the first `;` at or after `from` that stands outside every
+// pair of brackets, or of the first `=` there where `orEquals`; the length
+// of `content` where there is none.
+const endOfRun = (content, from, orEquals) => {
+  let depth = 0;
+  for (let i = from; i < content.length; i++) {
+    const character = content[i];
+    if (character === '[') depth++;
+    else if (character === ']') depth--;
+    else if (depth === 0 && (character === ';' || (orEquals && character === '='))) return i;
+  }
+  return content.length;
+};
+
+// The index of the first character at or after `from` that is no whitespace.
+const afterWhitespace = (content, from) => {
+  let i = from;
+  while (i < content.length && /\s/.test(content[i])) i++;
+  return i;
+};
+
+// The index of the quote mark that closes the value opened by the mark at
+// `open`, or -1 where the value is not wrapped. A mark closes the value when
+// it ends the entry: it stands outside every pair of brackets, and only
+// whitespace stands between it and a `;` or the end. A mark with a backslash
+// before it is text (backslashes are not paired: every save writes `\"` for
+// a quote mark and leaves a backslash as it is), so the first mark with none
+// decides. Where that one does not end the entry, or there is none, the last
+// mark before it that does closes the value, backslash or not: that reads the
+// save of a value that ends in a backslash. One pass from the opening mark,
+// which stops at the first mark with no backslash before it.
+const closingMarkOf = (content, open) => {
+  const mark = content[open];
+  let depth = 0;
+  let escapedClose = -1;
+  for (let i = open + 1; i < content.length; i++) {
+    const character = content[i];
+    if (character === '[') depth++;
+    else if (character === ']') depth--;
+    else if (character === mark) {
+      const next = afterWhitespace(content, i + 1);
+      const endsEntry = depth === 0 && (next === content.length || content[next] === ';');
+      if (content[i - 1] !== '\\') return endsEntry ? i : escapedClose;
+      if (endsEntry) escapedClose = i;
+    }
+  }
+  return escapedClose;
+};
+
+/**
+ * The entries of an option bracket's content (what stands between its `[`
+ * and its `]`), in order and as written. An entry runs to the next `;`
+ * outside a pair of brackets and outside the quote marks that wrap a value.
+ * Its `name` is everything before its first `=` outside a pair, and its
+ * `value` everything behind that `=` (undefined for a bare key). A value is
+ * wrapped when its first character is a quote mark, whitespace skipped, and
+ * a mark of that kind closes it (see closingMarkOf): it may then hold a `;`.
+ * Any other quote mark is an ordinary character. A pair of brackets belongs
+ * to the name or value it stands in, with everything between its brackets.
+ *
+ * @param {string} content
+ * @returns {Array<{ name: string, value: string|undefined, isWrapped: boolean }>}
+ */
+export const optionEntriesOf = (content) => {
+  const entries = [];
+  let start = 0;
+  while (start <= content.length) {
+    let end = endOfRun(content, start, true);
+    const entry = { name: content.slice(start, end), value: undefined, isWrapped: false };
+    if (content[end] === '=') {
+      const equals = end;
+      const open = afterWhitespace(content, equals + 1);
+      const close = content[open] === '"' || content[open] === "'" ? closingMarkOf(content, open) : -1;
+      end = endOfRun(content, close === -1 ? equals + 1 : close + 1, false);
+      entry.value = content.slice(equals + 1, end);
+      entry.isWrapped = close !== -1;
+    }
+    entries.push(entry);
+    start = end + 1;
+  }
+  return entries;
+};
 
 /**
  * A definition's code string without the `>` leading it with no bracket before
@@ -832,10 +989,11 @@ export const withoutEmptyRegion = (codeString) => codeString.replace(/^>/, '');
 export const peelCharacterBrackets = (codeString) => {
   const brackets = [];
   let body = withoutEmptyRegion(codeString);
-  let match;
-  while ((match = body.match(CHARACTER_BRACKET_PATTERN)) !== null) {
-    brackets.push(match[1]);
-    body = match[3];
+  let leading;
+  while ((leading = leadingOptionBracket(body)) !== null && !leading.behind.startsWith('>')) {
+    brackets.push(leading.bracket);
+    // The text behind the bracket, up to a line break: no code holds one.
+    [body] = leading.behind.match(/^.*/);
   }
   return { brackets, body };
 };
@@ -1181,12 +1339,16 @@ export const WARNING_CODES = Object.freeze({
   // is wrong with the input: the same text draws in full where the shapes
   // are at hand.
   MISSING_LETTER_SHAPES: 'MISSING_LETTER_SHAPES',
-  // a quoted option value holds a `]` and behind it the start of another
-  // bracket's entry (`[` name `=`), which is what two brackets read as when
-  // the first value starts with a quote mark and a later one ends with a mark
-  // of its kind. Kept as the one value it reads as; a value that really holds
-  // such text is reported too, since the characters are the same.
-  AMBIGUOUS_QUOTED_VALUE: 'AMBIGUOUS_QUOTED_VALUE',
+  // an option value is read as one value and holds what looks like the start
+  // of another: a `]` and behind it the start of another bracket's entry
+  // (`[` name `=`), which is what two brackets read as when the first value
+  // holds a `[` on its own and the second a `]` on its own; or, in a quoted
+  // value, a `;` and behind it the start of another option (name `=`), which
+  // is what two options read as when the first value starts with a quote mark
+  // and the second ends with one of its kind. Kept as the one value it reads
+  // as; a value that really holds such text is reported too, since the
+  // characters are the same.
+  AMBIGUOUS_OPTION_VALUE: 'AMBIGUOUS_OPTION_VALUE',
   // no-op mutation
   NOOP_INDICATOR_MUTATION: 'NOOP_INDICATOR_MUTATION',
   // an attribute name refused by the safety gate: an `on*` event handler, or
@@ -1865,13 +2027,14 @@ export const optionNameRefusal = (key, level) => {
 export const optionNameIsAlreadyRefused = (key, level) => optionNameRefusal(key, level) !== null;
 
 // Whether the text form can write this name back as itself. A bracket key ends
-// at its first `=`, an entry at a `;` and the bracket at a `]`, and the reader
-// trims a key's ends, so a name holding any of these reads back as another
-// name, which can be a working one: stored, `' color'` would be saved as
-// `[ color=red]` and read back as `color`. A quote mark is kept out with them
-// although it reads back as itself, so that no save writes one anywhere but in
-// a value. A `[` is none of these: a bracket reads it as part of the name.
-const hasTextSpelling = (key) => !/[=;\]"']|^\s|\s$/.test(key);
+// at its first `=` and an entry at a `;`, a `]` ends the bracket and a `[`
+// keeps it open past its own `]` (brackets are counted in pairs), and the
+// reader trims a key's ends, so a name holding any of these reads back as
+// another name, which can be a working one: stored, `' color'` would be saved
+// as `[ color=red]` and read back as `color`. A quote mark is kept out with
+// them although it reads back as itself, so that no save writes one anywhere
+// but in a value.
+const hasTextSpelling = (key) => !/[=;[\]"']|^\s|\s$/.test(key);
 
 /**
  * The refusal that keeps one written entry OUT of the composition, or null when

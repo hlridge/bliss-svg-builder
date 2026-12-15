@@ -42,11 +42,11 @@ Written for the whole picture, `caption` is a caption for the whole line, centre
 
 <Demo code="[caption=Hej, jag heter Karl]||B457/B1057" title="A caption for the whole line" />
 
-A text with a `;`, a `]` or a `|` in it goes in quotes, as any option value does:
+A caption written in a bracket follows the rules for [option values](/handbook/syntax-options/options-system#option-values): a text with a `;` goes in quote marks, brackets come in pairs, and a text that starts with a quote mark is wrapped.
 
 <Demo code='[caption="Hello; goodbye"]||B457/B1057' title="A quoted caption" />
 
-An apostrophe inside a text needs no quotes: `[caption=it's]|B313`. A quote mark opens a quote only as the first character of a value, so a text that starts with one goes in quotes of the other kind (`[caption="'tis"]|B313`). Written without them (`[caption='tis]|B313`) the caption is refused and reported ([`MALFORMED_QUOTED_VALUE`](/reference/warning-codes#malformed-quoted-value)): read as text, it would pair with a later text that ends with an apostrophe. A block needs no quotes at all: `B313{'tis}`.
+A block needs none of that, so a caption on a word is easier written there: `B313{'tis}`, `B313{Well done :]}`.
 
 Where a word has a caption of its own as well, the whole-line caption goes on the outer row:
 

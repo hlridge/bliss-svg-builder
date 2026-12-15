@@ -64,9 +64,9 @@ import { BlissSVGBuilder } from '../src/index.js';
 describe('BlissParser part-slot character options', () => {
   beforeAll(() => {
     BlissSVGBuilder.define({ PSLOT_DEF: { codeString: 'S8:0,8;[fill=green]C8:0,8' } });
-    BlissSVGBuilder.define({ PSLOT_QDEF: { codeString: 'S8;[data-x="a]b"]C8' } });
+    BlissSVGBuilder.define({ PSLOT_QDEF: { codeString: 'S8;[data-x="a\\u005Db"]C8' }, PSLOT_PAIRDEF: { codeString: 'S8;[data-x=a[1]b]C8' } });
   });
-  afterAll(() => ['PSLOT_DEF', 'PSLOT_QDEF']
+  afterAll(() => ['PSLOT_DEF', 'PSLOT_QDEF', 'PSLOT_PAIRDEF']
     .forEach((k) => BlissSVGBuilder.removeDefinition(k)));
 
   const build = (input) => new BlissSVGBuilder(input);
@@ -195,17 +195,28 @@ describe('BlissParser part-slot character options', () => {
       expect(reparsed.svgCode).toBe(b.svgCode);
     });
 
-    // pins the quote-aware peel body: definition codeStrings carry RAW
-    // brackets, so a bare [^\]] body truncated at the quoted `]` and
+    // pins the peel body on raw text: definition codeStrings carry RAW
+    // brackets, so a bare [^\]] body truncated at a `]` inside the value and
     // garbled the warning while the written (tokenized) twin peeled
-    // cleanly (review fix, 2026-07-17)
+    // cleanly (review fix, 2026-07-17). A bracket on its own in the value is
+    // written by its spelling, a pair as it is; the peel reads both whole.
     it('peels a quoted-bracket value in a definition like the written twin', () => {
       const b = build('PSLOT_QDEF');
       expect(codes('PSLOT_QDEF')).toEqual(['MISPLACED_CHARACTER_OPTION']);
-      expect(b.warnings[0].message).toContain('[data-x="a]b"]');
+      expect(b.warnings[0].message).toContain('[data-x="a\\u005Db"]');
       expect(b.svgCode).toBe(build('S8;C8').svgCode);
-      const written = build('S8;[data-x="a]b"]C8');
+      const written = build('S8;[data-x="a\\u005Db"]C8');
       expect(written.warnings.map((w) => w.code)).toEqual(['MISPLACED_CHARACTER_OPTION']);
+      expect(written.svgCode).toBe(b.svgCode);
+    });
+
+    it('peels a value holding a pair of brackets in a definition like the written twin', () => {
+      const b = build('PSLOT_PAIRDEF');
+      expect(b.warnings.map((w) => [w.code, w.source])).toEqual([['MISPLACED_CHARACTER_OPTION', '[data-x=a[1]b]C8']]);
+      expect(b.warnings[0].message).toContain('Use [data-x=a[1]b]>C8');
+      expect(b.svgCode).toBe(build('S8;C8').svgCode);
+      const written = build('S8;[data-x=a[1]b]C8');
+      expect(written.warnings.map((w) => [w.code, w.source])).toEqual([['MISPLACED_CHARACTER_OPTION', '[data-x=a[1]b]C8']]);
       expect(written.svgCode).toBe(b.svgCode);
     });
   });
@@ -618,28 +629,59 @@ describe('BlissParser part-slot character options', () => {
   // codeString reaches that pass raw. A character bracket leading the
   // codeString is the definition's own options and is read off first, so a
   // doubled part bracket behind it reads as the written one does: the first
-  // applies, the second is reported. A quoted `]` inside a part bracket still
-  // breaks parity: the written twin renders, the definition does not.
+  // applies, the second is reported. A pair of brackets inside the first part
+  // bracket still breaks parity: the written twin renders, the definition does
+  // not. Before brackets were counted in pairs the same gap was a quoted `]`
+  // there, which now is written by its spelling and reads with parity.
   // Pre-existing (both spellings failed before GH #40 too) and it belongs to
-  // the registered "definition-side ingestion is quote-unaware" family, so it
-  // is pinned, not fixed here. That row pins the floor that DOES hold,
-  // visible-not-silent, and it is also what kills the surviving
-  // lazy-bracket-class mutant recorded in mutation-testing.md.
+  // the registered "definition-side ingestion reads raw brackets by its own
+  // patterns" family, so it is pinned, not fixed here. That row pins the
+  // floor that DOES hold, visible-not-silent, and it is also what kills the
+  // surviving lazy-bracket-class mutant recorded in mutation-testing.md.
   describe('when a definition bakes a doubled bracket and is used as a later part', () => {
     const NESTED = {
       _DUP_NESTED: { codeString: '[color=red][fill=green]>[stroke-width=2]>C8' },
+      _DUP_PAIRED: { codeString: '[data-x=a[1]b]>[fill=green]>C8' },
+      _DUP_SPELLED: { codeString: '[data-x="a\\u005Db"]>[fill=green]>C8' },
+    };
+    const SINGLE = {
+      _DUP_ONCE: { codeString: '[color=red][fill=green]>C8' },
       _DUP_QUOTED: { codeString: '[data-x="a]b"]>[fill=green]>C8' },
     };
-    const SINGLE = { _DUP_ONCE: { codeString: '[color=red][fill=green]>C8' } };
     beforeAll(() => BlissSVGBuilder.define({ ...NESTED, ...SINGLE }));
     afterAll(() => [...Object.keys(NESTED), ...Object.keys(SINGLE)].forEach(k => BlissSVGBuilder.removeDefinition(k)));
 
-    it('fails _DUP_QUOTED visibly rather than applying a bracket silently', () => {
-      const b = build('S8;_DUP_QUOTED');
-      expect(b.warnings.map(w => w.code)).toContain('UNKNOWN_CODE');
+    it('fails _DUP_PAIRED visibly rather than applying a bracket silently', () => {
+      const b = build('S8;_DUP_PAIRED');
+      expect(b.warnings.map(w => [w.code, w.source])).toEqual([['UNKNOWN_CODE', '[fill=green]>C8']]);
       // regression: saved "S8", which reloaded as an S8 the character never
       // drew; the part fails the whole character, so nothing is saved
       expect(b.toString()).toBe('');
+    });
+
+    it('reads _DUP_SPELLED, a "]" written by its spelling in the first bracket, like its written twin', () => {
+      const b = build('S8;_DUP_SPELLED');
+      const written = build(`S8;${NESTED._DUP_SPELLED.codeString}`);
+      expect(b.warnings.map(w => [w.code, w.source])).toEqual([['MULTIPLE_OPTION_BRACKETS', '[fill=green]']]);
+      expect(written.warnings.map(w => [w.code, w.source])).toEqual([['MULTIPLE_OPTION_BRACKETS', '[fill=green]']]);
+      expect(b.svgCode).toBe(written.svgCode);
+      expect(b.toString()).toBe('S8;[data-x="a\\u005Db"]>C8');
+    });
+
+    it('reads _DUP_QUOTED, a "]" on its own in the first bracket, as a character bracket and text that is no code', () => {
+      // note: the bracket ends at its first `]`, quote marks or not, so the
+      // definition is its own option (refused: the value starts with a quote
+      // mark that does not wrap it) and `b"]>[fill=green]>C8`, which no code
+      // is; the part is saved as it was read and reloads refused
+      const b = build('S8;_DUP_QUOTED');
+      expect(b.warnings.map(w => [w.code, w.source])).toEqual([
+        ['MALFORMED_QUOTED_VALUE', 'data-x="a'],
+        ['UNKNOWN_CODE', 'b"]>[fill=green]>C8'],
+      ]);
+      expect(b.toString()).toBe('S8;b"]>[fill=green]>C8');
+      const reloaded = build(b.toString());
+      expect(reloaded.warnings.map(w => [w.code, w.source])).toEqual([['UNKNOWN_CODE', 'b"]>[fill=green]>C8']]);
+      expect(reloaded.svgCode).toBe(b.svgCode);
     });
 
     it('reports the doubled part bracket of _DUP_NESTED and draws it as the definition without that bracket', () => {
@@ -657,6 +699,6 @@ describe('BlissParser part-slot character options', () => {
       }
     });
 
-    it.todo('renders a definition-baked part bracket holding a quoted ] like its written twin in a part slot');
+    it.todo('renders a definition-baked part bracket holding a pair of brackets like its written twin in a part slot');
   });
 });

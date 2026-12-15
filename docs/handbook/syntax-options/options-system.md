@@ -30,54 +30,78 @@ Every other option of the library needs its value. Written bare, as `[background
 
 ## Option Values
 
-Option values are usually written bare:
+Write a value as it is:
 
 ```
 [color=red;stroke-width=0.8]||B313
+[caption=Hej, jag heter Karl]||B457/B1057
 ```
 
-When a value needs to contain a `;` (which would otherwise end the option), wrap it in matching single or double quotes. The outer quotes are stripped from the parsed value:
+A bracket reads three characters itself, so three rules cover every value.
+
+**A `;` ends the option.** To keep one in a value, put quote marks around the whole value, single or double:
 
 ```
 [svg-title="Heart; with semicolon"]||B313
 ```
 
-Inside matching quotes, `\"` and `\'` are unescaped so a literal quote of the same kind can appear in the value:
+**Brackets come in pairs.** A `[` and the `]` that closes it belong to the value, with everything between them. A footnote mark or a remark in brackets is written as it is:
 
 ```
-[svg-title="She said \"hi\""]||B313    parses to: She said "hi"
+[caption=See footnote [3]]||B313
+[caption=He [the teacher] said no]||B313
 ```
 
-A quote mark at the end of a value or inside it is an ordinary character; only a pair around the whole value is stripped.
+The option bracket ends at the first `]` that has no `[` of its own. Quote marks make no difference to that, so where a bracket ends never depends on what is written after it.
 
-A value is quoted only when its first character is a quote mark and the same mark ends it. Any other quote mark is an ordinary character, so an apostrophe inside a value needs no quotes (`[svg-title=it's]||B313`). It also protects nothing: to keep a `;` or a `]` in a value, put the quotes around the whole value.
+A bracket on its own, like the one in the smiley `:]`, cannot stand in a value: it would end the bracket early, or leave it open. Before a `|` or `||` the bracket is then reported and its options are left out ([`MALFORMED_GROUP_OPTIONS`](/reference/warning-codes#malformed-group-options), [`MALFORMED_GLOBAL_OPTIONS`](/reference/warning-codes#malformed-global-options)); on a character or a part, what is left behind the bracket is no code, so that character is reported and not drawn ([`UNKNOWN_CODE`](/reference/warning-codes#unknown-code)). Inside quote marks, write a `]` on its own as `\u005D` and a `[` on its own as `\u005B`:
 
-A value that starts with a quote mark is a quoted value, so a text that starts with one goes in quotes of the other kind: `[svg-title="'tis"]||B313`. Written without them (`[svg-title='tis]||B313`) the option is refused and reported ([`MALFORMED_QUOTED_VALUE`](/reference/warning-codes#malformed-quoted-value)), and the rest is drawn. Read as text, such a value would pair with a later value that ends with the same mark, and the two would be one quoted value ([`AMBIGUOUS_QUOTED_VALUE`](/reference/warning-codes#ambiguous-quoted-value)).
+```
+[svg-title="Well done :\u005D"]||B313
+```
 
-| Input value | Parsed value |
+A caption on a word can be written as a block instead, which takes any text: `B313{Well done :]}`.
+
+**A quote mark at the start wraps the value.** The same mark ends the value, and the two are taken off: `"red"` is `red`. Inside, `\"` (or `\'`) is a quote mark of that kind.
+
+So a text that begins with a quote mark goes in marks of the other kind, and a text that keeps its own marks is wrapped once more:
+
+```
+[caption="'tis the season"]||B313
+[caption="\"Hi\" she said"]||B313
+```
+
+A value that starts with a quote mark and is not wrapped by it (`'tis`, `"Hi" she said`) is refused and reported ([`MALFORMED_QUOTED_VALUE`](/reference/warning-codes#malformed-quoted-value)), and everything else is drawn.
+
+Anywhere else a quote mark is an ordinary character: `it's`, `the dogs'` and `She said "hi"` need no quote marks.
+
+| You write | The value is |
 |---|---|
 | `red` | `red` |
-| `"red"` | `red` |
-| `'red'` | `red` |
-| `"red` | refused (write `"\"red"`) |
-| `red"` | `red"` |
+| `"red"` or `'red'` | `red` |
 | `it's` | `it's` |
-| `say "hi"` | `say "hi"` |
-| `"a\"b"` | `a"b` |
-| `'a\'b'` | `a'b` |
+| `She said "hi"` | `She said "hi"` |
+| `See footnote [3]` | `See footnote [3]` |
+| `"Hello; goodbye"` | `Hello; goodbye` |
+| `"'tis"` | `'tis` |
+| `"\"Hi\" she said"` | `"Hi" she said` |
+| `":\u005D"` | `:]` |
+| `'tis` | refused (write `"'tis"`) |
+| `"Hi" she said` | refused (write `"\"Hi\" she said"`) |
+| `Well done :]` | reported (write `"Well done :\u005D"`) |
 
 This applies to options at every scope level.
 
-Quoting is symmetric: `toString()` adds the quotes back automatically whenever a value contains a character that would otherwise be read as syntax (`;`, `[`, `]`, `|`, or leading/trailing spaces) or a quote mark. So special-character values round-trip as data:
+`toString()` writes a value by the same rules: in quote marks when it holds a `;`, a bracket, a `|` or a quote mark, or starts or ends with a space, and with `\u005B` or `\u005D` for a bracket on its own. A value given as data reads back as itself, whatever it holds. (`\u005C` is a backslash; a save writes it only where a plain backslash would be read with what follows it.)
 
 ```js
 const builder = new BlissSVGBuilder('B313');
-builder.glyph(0).setOptions({ 'data-note': 'semi;colon' });
+builder.glyph(0).setOptions({ 'data-note': 'Well done :]' });
 builder.toString();
-// '[data-note="semi;colon"]B313'
+// '[data-note="Well done :\u005D"]B313'
 ```
 
-One accepted limit: a value that holds a `;` or a `]` and also has a backslash at its very end or just before a `"` (such as `a;b\`) may not survive the round-trip, because only `\"` and `\'` are unescaped on parse.
+A value that reads as one value and looks like two is kept and reported ([`AMBIGUOUS_OPTION_VALUE`](/reference/warning-codes#ambiguous-option-value)), such as `[caption='tis;svg-title=the dogs']||B313`, where the quote marks wrap both.
 
 ### Values from JavaScript
 

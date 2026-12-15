@@ -28,6 +28,9 @@
  *   alias) and dropped.
  * - A composition object naming such a definition as a part, directly or
  *   inside another definition, drawing as the DSL.
+ * - A character bracket stacked behind the code string's part bracket, which
+ *   no code follows: the definition fails as the one character it is, its
+ *   leading bracket still its own, whatever the text behind the stack spells.
  * - Control: a word alias keeps a leading bracket on its first character.
  *
  * Does NOT cover:
@@ -106,6 +109,8 @@ const FIXTURES = {
   OB_RED_ALIAS: { codeString: 'OB_RED' },
   OB_DOUBLE_IND: { type: 'glyph', isIndicator: true, codeString: '[color=red][color=blue]B81' },
   OB_RED_IND: { type: 'glyph', isIndicator: true, codeString: '[color=red]B81' },
+  OB_STACK: { codeString: '[color=red][fill=blue]>[fill=green]QOB_WORD' },
+  OB_STACK_NONE: { codeString: '[color=red][fill=blue]>[fill=green]QOB_NONE' },
   ...TWINS,
 };
 
@@ -265,6 +270,22 @@ describe('BlissSVGBuilder code string own bracket', () => {
       const builder = new BlissSVGBuilder({ groups: [{ glyphs: [{ parts }] }] });
       expect(builder.warnings).toEqual([]);
       expect(builder.svgCode).toBe(new BlissSVGBuilder(dsl).svgCode);
+    });
+  });
+
+  describe('when a character bracket is stacked behind the part bracket of the code string', () => {
+    it.each([
+      ['OB_STACK', '[fill=green]QOB_WORD'],
+      ['OB_STACK_NONE', '[fill=green]QOB_NONE'],
+    ])('fails %s as one character under a bracket of the use, its leading bracket no second one', (name, source) => {
+      // pins the read of the code behind the brackets stopping at a bracket
+      // that is no part bracket: read on, the text no code is would be
+      // searched a character in, `OB_WORD` found there, the definition taken
+      // for a word and its leading bracket reported beside the bracket of the
+      // use (MULTIPLE_OPTION_BRACKETS)
+      const builder = new BlissSVGBuilder(`[color=blue]${name}`);
+      expect(builder.warnings.map((warning) => [warning.code, warning.source])).toEqual([['UNKNOWN_CODE', source]]);
+      expect(builder.toString()).toBe('');
     });
   });
 

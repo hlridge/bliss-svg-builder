@@ -7,7 +7,7 @@ import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
  * name.
  *
  * Covers:
- * - A name holding `=`, `;`, `]`, a quote, or a leading or trailing space, at
+ * - A name holding `=`, `;`, `]`, `[`, a quote, or a leading or trailing space, at
  *   global and character scope in a composition object: reported once, not
  *   stored, absent from both saves, reloaded the same.
  * - A target-prefixed such name, reported for its target.
@@ -15,8 +15,7 @@ import { BlissSVGBuilder } from '../src/lib/bliss-svg-builder.js';
  * - A padded name in a definition's `defaultOptions`, which `define()` and
  *   `patchDefinition()` judge trimmed and so hand on to the same refusal.
  * - A bracket that spells a quote into a key.
- * - Refused names a save can write back, `[` among them, which stay kept and
- *   re-warn.
+ * - Refused names a save can write back, which stay kept and re-warn.
  * - Every printable character, inside a name and at either end: no name the
  *   stage keeps reads back as another.
  * - The transient channel, which never saves and so judges such a name as it
@@ -42,7 +41,7 @@ const withCharacterOption = (key, value) => {
   return composition;
 };
 
-const UNSPELLABLE = [' color', 'stroke ', 'a=b', 'a;b', 'a]b', 'a"b', "a'b"];
+const UNSPELLABLE = [' color', 'stroke ', 'a=b', 'a;b', 'a]b', 'a[b', 'a"b', "a'b"];
 
 // Printable ASCII, the whitespace a reader trims, and one letter outside ASCII.
 const EVERY_CHARACTER = [
@@ -163,8 +162,8 @@ describe('BlissSVGBuilder unspellable option names', () => {
   });
 
   describe('when the refused name can be written back', () => {
-    // pins the refused set's edge: a bracket reads `[` back as part of the name
-    it.each(['xlink:href', 'a b', 'färg', 'a[b', ''])('keeps %j, saves it and reports it again on reload', (key) => {
+    // pins the refused set's edge: each of these reads back as the same name
+    it.each(['xlink:href', 'a b', 'färg', ''])('keeps %j, saves it and reports it again on reload', (key) => {
       const builder = new BlissSVGBuilder(withGlobalOption(key, '1'));
 
       expect(reported(builder)).toEqual([`UNSAFE_ATTRIBUTE_NAME ${key}`]);

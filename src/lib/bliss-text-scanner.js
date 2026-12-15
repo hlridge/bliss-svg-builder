@@ -4,12 +4,8 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { OPTION_BRACKET_CONTENT } from "./bliss-constants.js";
+import { optionBracketEnds } from "./bliss-constants.js";
 import { lettersOf } from "./bliss-text-run.js";
-
-// One option bracket starting exactly where the scan stands, read by the
-// grammar every other reader of a bracket uses, so they agree on where it ends.
-const OPTION_BRACKET_AT = new RegExp(String.raw`\[(` + OPTION_BRACKET_CONTENT + String.raw`)\]`, 'y');
 
 // The end of the input, as the thing that follows a closing mark there.
 const END_OF_INPUT = '';
@@ -51,7 +47,9 @@ const closingMarksOf = (text) => {
  * The protected regions of a raw code string, in input order: the stretches
  * whose content is not code.
  *
- * - `options`: an option bracket, `[...]`.
+ * - `options`: an option bracket, `[...]`. It ends at the first `]` that has
+ *   no `[` of its own, as every reader of a bracket reads it (see
+ *   optionBracketEnds), so a pair of brackets inside it is part of it.
  * - `text`: an inline text, `!...!`. It opens where a character may start
  *   (at the start of the input or after `/` or `|`) and where a part may
  *   start (after a single `;`), with any whole option brackets written there
@@ -79,6 +77,7 @@ const closingMarksOf = (text) => {
 export function scanRegions(codeString) {
   const text = withoutReservedMarks(codeString);
   const { textClose, captionClose } = closingMarksOf(text);
+  const bracketEnds = text.includes('[') ? optionBracketEnds(text) : [];
   const regions = [];
   const addRegion = (kind, start, close) => {
     regions.push({ kind, start, end: close + 1, content: text.slice(start + 1, close) });
@@ -109,12 +108,10 @@ export function scanRegions(codeString) {
       continue;
     }
     if (character === '[') {
-      OPTION_BRACKET_AT.lastIndex = i;
-      const bracket = OPTION_BRACKET_AT.exec(text);
-      if (bracket) {
+      if (bracketEnds[i] !== -1) {
         // A bracket is stepped over: a text may open after it exactly where
         // one could have opened before it.
-        i = addRegion('options', i, i + bracket[0].length - 1);
+        i = addRegion('options', i, bracketEnds[i] - 1);
         afterBracket = true;
         semicolons = 0;
         continue;

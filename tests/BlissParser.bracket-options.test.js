@@ -462,54 +462,56 @@ describe('BlissParser bracket options', () => {
     });
 
     it('counts top-level brackets, not a bracket inside a quoted option value', () => {
-      // The '[' inside the quoted value must not be miscounted as a second
-      // top-level bracket; counting happens on the placeholder form.
-      const r = BlissParser.parse('[k="a[b"]||B291');
+      // A pair of brackets inside the value belongs to the value: it must not
+      // be miscounted as a second top-level bracket.
+      const r = BlissParser.parse('[k=a[b]c]||B291');
 
       expect(r._parseWarnings).toBeUndefined();
-      expect(r.options).toEqual({ k: 'a[b' });
+      expect(r.options).toEqual({ k: 'a[b]c' });
     });
 
     it('does not warn when a quoted value contains ][ in one global bracket', () => {
-      // regression: external review of e5d937c. A quoted ']' used to split
-      // the single bracket in the then-quote-unaware placeholder pre-pass, so
-      // the tokenized form showed two brackets; the restored-form quote
-      // grammar vetoed the warning. The pre-pass is quote-aware since Chunk
-      // 11 (both arms now agree; the value itself round-trips, pinned in
-      // BlissSVGBuilder.option-value-quoting.test.js).
-      const r = BlissParser.parse('[k="]["]||B291');
+      // regression: external review of e5d937c. A ']' and a '[' inside one
+      // value used to show as two brackets in the count. Each is a bracket
+      // on its own in the value, so it is written by its spelling; the value
+      // itself round-trips, pinned in
+      // BlissSVGBuilder.option-value-quoting.test.js.
+      const r = BlissParser.parse('[k="\\u005D\\u005B"]||B291');
 
       expect(r._parseWarnings).toBeUndefined();
+      expect(r.options).toEqual({ k: '][' });
     });
 
     it('does not warn when a quoted value contains ][ in one group bracket', () => {
-      const r = BlissParser.parse('[k="]["]|B291');
+      const r = BlissParser.parse('[k="\\u005D\\u005B"]|B291');
 
       expect(r._parseWarnings).toBeUndefined();
+      expect(r.groups[0].options).toEqual({ k: '][' });
     });
 
     it('does not warn when a quoted value contains a closing bracket', () => {
-      const r = BlissParser.parse('[k="a]b"]||B291');
+      const r = BlissParser.parse('[k="a\\u005Db"]||B291');
 
       expect(r._parseWarnings).toBeUndefined();
+      expect(r.options).toEqual({ k: 'a]b' });
     });
 
     it('still warns on a genuine duplicate bracket that also carries quote junk', () => {
-      // '[k="]"]' is one complete bracket (quoted ']'), '[x=2]' is a real
-      // second bracket; the quote-aware veto must not swallow this one.
-      const r = BlissParser.parse('[k="]"][x=2]||B291');
+      // '[k="\u005D"]' is one complete bracket (its value a ']'), '[x=2]' is a
+      // real second bracket: the spelling must not hide it from the count.
+      const r = BlissParser.parse('[k="\\u005D"][x=2]||B291');
 
       expect(r._parseWarnings?.map(w => w.code)).toEqual(['MULTIPLE_OPTION_BRACKETS']);
+      expect(r.options).toEqual({ k: ']' });
     });
 
-    it('does not count a bracket inside a brace block in the option region', () => {
-      // A single {…} in the option region tokenizes to one opaque placeholder,
-      // so the tokenized-form count must stay authoritative for it (the
-      // restored form alone would see the '[' inside the braces).
-      const r = BlissParser.parse('[k={a[b}]||B291');
+    it('reads a value in braces that holds a pair as the one value of one bracket', () => {
+      // Braces in a value are ordinary characters and the pair inside them
+      // belongs to the value, so the option region holds one bracket.
+      const r = BlissParser.parse('[k={a[b]}]||B291');
 
       expect(r._parseWarnings).toBeUndefined();
-      expect(r.options).toEqual({ k: '{a[b}' });
+      expect(r.options).toEqual({ k: '{a[b]}' });
     });
 
     it('does not warn on adjacent brackets at different levels ([char][part]>)', () => {

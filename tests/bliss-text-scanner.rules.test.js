@@ -263,10 +263,10 @@ describe('bliss-text-scanner rules', () => {
 
     it('leaves an unclosed bracket as ordinary characters', () => {
       expect(scanRegions('[a=1/B313')).toEqual([]);
-      // note: the pair is a quoted value only where it ends the value, so the
-      // `]` it holds ends no bracket here; `[a="]"/B313`, where it does not,
-      // is pinned with the fixed rows below
-      expect(scanRegions('[a="]";b/B313')).toEqual([]);
+      // note: quote marks are not read, so the `]` between them ends the bracket
+      expect(scanRegions('[a="]";b/B313').map((region) => region.content)).toEqual(['a="']);
+      // a `[` that nothing closes opens nothing; the pair behind it is a bracket
+      expect(scanRegions('[a=[b]/B313').map((region) => [region.start, region.content])).toEqual([[3, 'b']]);
     });
   });
 
@@ -366,19 +366,21 @@ describe('bliss-text-scanner rules', () => {
     });
 
     it.each([
-      ['[a="]"]B313', [[0, 7, 'a="]"']]],
-      ["[a=']';b=2]|B313", [[0, 11, "a=']';b=2"]]],
+      ['[a="]"]B313', [[0, 5, 'a="']]],
+      ["[a=']';b=2]|B313", [[0, 5, "a='"]]],
       ['[a=1][b=2]B313', [[0, 5, 'a=1'], [5, 10, 'b=2']]],
-      ['[a=[b]]B313', [[0, 6, 'a=[b']]],
+      ['[a=[b]]B313', [[0, 7, 'a=[b]']]],
+      ['[a=[b[c]];d=[e]]B313', [[0, 16, 'a=[b[c]];d=[e]']]],
+      ['[a=[b]B313/[c=1]B291', [[3, 6, 'b'], [11, 16, 'c=1']]],
       ['B313;[c=1]>B81/[]B291', [[5, 10, 'c=1'], [15, 17, '']]],
-      ['[a="\\"]"]B313', [[0, 9, 'a="\\"]"']]],
+      ['[a="\\"]"]B313', [[0, 7, 'a="\\"']]],
       ["[a=it's]B313/[b=don't]B291", [[0, 8, "a=it's"], [13, 22, "b=don't"]]],
       ["[']']B313", [[0, 3, "'"]]],
-      ['[a= "]";b]B313', [[0, 10, 'a= "]";b']]],
+      ['[a= "]";b]B313', [[0, 6, 'a= "']]],
       ['[a="x" "]"]B313', [[0, 9, 'a="x" "']]],
       ['[a="]"/B313', [[0, 5, 'a="']]],
       ["[a='tis]B313/[b=don't]B291", [[0, 8, "a='tis"], [13, 22, "b=don't"]]],
-      ['[a="]" ]B313', [[0, 8, 'a="]" ']]],
+      ['[a="]" ]B313', [[0, 5, 'a="']]],
     ])('agrees with the rule written out by hand on %j', (input, brackets) => {
       expect(optionBracketsOf(input)).toEqual(brackets);
       expect(scannedBrackets(input)).toEqual(brackets.map((bracket) => ['options', ...bracket]));

@@ -126,6 +126,14 @@ describe('BlissParser', () => {
       expect(part.codeName).toBeUndefined();
     });
 
+    it('reads a bracket with no > behind it as text that is no code, never as the part bracket', () => {
+      // pins the `>` as what makes a leading bracket the slot's part bracket;
+      // without it the bracket's options were applied and the code lost its
+      // first character
+      const part = BlissParser.parsePartString('[color=red]B291');
+      expect(part).toEqual({ error: 'Invalid format: [color=red]B291', errorSource: '[color=red]B291' });
+    });
+
     it('reads an empty slot as no part and no error', () => {
       // pins the bracket as what makes a codeless slot an error; an
       // every-empty-slot-is-an-error mutant survived the builder-level tests
