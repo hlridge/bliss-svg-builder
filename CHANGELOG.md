@@ -1,5 +1,115 @@
 # Changelog
 
+## 1.2.0 (2026-12-16)
+
+Text in a picture: write a text between two `!` marks and a caption in `{...}` after a word, and both are drawn. Everything below is the change since `1.1.0`. The first section lists what an app built on 1.1.0 may notice after upgrading. A picture that holds no letter, no `{...}` block, none of the option names listed below and no quote mark or bracket inside an option value is the same byte for byte, apart from the bug fixes listed further down.
+
+### Changes to existing behavior
+
+**Captions and new option names.**
+
+- A `{...}` block at the end of a word is now drawn as a caption under that word, where 1.1.0 drew nothing for it and reported `UNSUPPORTED_TEXT_BLOCKS`. That warning is no longer reported (the code stays in `WARNING_CODES`). In `toJSON()` the block is the word's `caption` option (`groups[i].options.caption`) and no longer `groups[i].text`; JSON saved by 1.1.0 with a `text` field still loads as a caption.
+- `caption`, `caption-span`, `caption-position`, `caption-offset`, `caption-fallback`, `caption-size`, `caption-color` and `letter-space` are options now. An input that used one of these names as an attribute of its own no longer gets that attribute written on the picture or on the word's group.
+- `!...!` written where a character may start is a drawn text, where it was an unknown code and left out.
+- In composition objects, a part whose `codeName` starts with `!` and names no definition (`{ codeName: '!abc' }`) is now no code: its character is left out and reported (`UNKNOWN_CODE`), as `B291;!abc` in a string is. 1.1.0 kept it and saved it as written, and that save could open a text on reload and take later words with it. A text in an object is written `{ text: 'abc' }`.
+- The characters U+FDD0 and U+FDD1 in input are read as U+FFFD (the library keeps the two for its own marks).
+
+**Letters (the `X` shorthand).**
+
+- An `X` string is now one spelling of an inline text, and every save writes the text spelling: `XKarl` saves as `!Karl!`, and in JSON a letter is a part `{ text: 'K' }` with no `codeName`. Every string and JSON saved by 1.0.0 and 1.1.0 still loads to the letters it meant. The other way does not hold: a save this version makes of a letter is not read by 1.1.0 or older, which leave the letters out and report `UNKNOWN_CODE`.
+- A letter in the element tree reports an empty `codeName` where it reported `Xa`. Read `char` for the letter and the new `isText` to tell that it is one.
+- A run with a hyphen or with a letter that has no built-in shape (`XAnna-Karin`, `Xhαllo`) is one character for each letter, where it was one character for the run (#26). It is drawn with the built-in letter shapes where they exist (the hyphen has one now), and a letter without one is drawn as described under "Text beyond the built-in letters" below. Outside a browser such a run is no longer written as a `<text>` element of a guessed width.
+- A run of several letters written where one part is expected is refused as the word it is (`WORD_AS_PART`), also where such a run drew before: `H;XAnna-Karin`, `Xaλ;C8`. `define()` refuses a typed glyph of such a run the same way.
+- An `X` code written where no text can open is an unknown code. After `;;` nothing was drawn for it before either, and only the report changes: `B313;;Xa` reports `UNKNOWN_CODE` where it reported `NON_INDICATOR_AS_WORD_INDICATOR`. Behind a `!` that closes nowhere the letters are no longer drawn: `!foo/B313/XKarl/Xa` draws and saves `B313` and reports the three others as unknown codes, left out of the picture and of every save with their characters, where 1.1.0 drew "Karl" and "a" too.
+- Letters stand a little differently. With no spacing set, every letter gap is 0.036 narrower (the font's own spacing, where it was a fixed 0.8), and every letter stands 0.0815 further left in its box, so a letter is as far from a symbol before it as from one after it. `B29` to `B80`, `B118` and `B972` follow. A document that sets `external-glyph-space` keeps its spacing.
+- A pair of letters is kerned in reading order, by the first letter's rule for the second: `XVa` stands at the kerned gap and `XaV` at the plain one, where 1.1.0 had it the other way round. The same holds for the `kerningRules` of a custom external glyph and of a typed glyph of one letter: a rule belongs to the glyph that comes first and names the character that follows. If you define kerned glyphs of your own, check which glyph of each pair carries the rule.
+- A letter that does not descend reports the earthline (16) as its bottom, where it reported the small overshoot of its outline (`Xa` 16.05), so a picture under an automatic bottom crop ends there. The drawn outline is the same.
+- Letters that follow each other are written as one `<path>` in `svgCode`, `standaloneSvg` and `svgElement`, where each letter had its own (`XKarl` is one path, was four). Nothing moves and `svgContent` is unchanged. An app should not count or pick `<path>` elements to find a letter; read `elements`. A letter with a colour or another attribute of its own keeps its own path.
+- `external-glyph-space` is still read and keeps its meaning, and is saved as `letter-space` (its number less 272/356): `[external-glyph-space=1]||XKarl` saves as `[letter-space=0.2359550561797753]||!Karl!` and draws the same from the save.
+- The `X` names are no longer in the definition list: `getDefinition('Xa')` answers `null`, `isDefined('Xa')` answers `false`, and `listDefinitions()` lists none of the 231 letters. Writing `Xa` draws as before, and `define({ Xa: ... })` is refused as before. The letter characters answer their text (`getDefinition('B29')` gives the code string `!a!`).
+- `XTXT_`, a key the library used internally and never documented, is a code name like any other: the typed `XTXT_hi` is an unknown code, and a definition of your own may be named with that prefix.
+
+**Which character takes a word's indicators.**
+
+- B970 (slang) joins the characters that are skipped when a word's head is chosen: `B970/B356;;B81` now draws the action indicator over B356, where it was over B970. B970 written alone still heads its word, and B971 (coarse slang, swear word) heads its word as before. To keep an indicator on B970, mark it: `B970^/B356;;B81`.
+- On B2115 and B2343 an indicator now centers over the character's tall vertical line instead of the middle of the character. Only a picture where one of the two carries an indicator changes.
+
+**Saved strings and JSON.**
+
+- The default saves now keep the gap that a definition's own `kerningRules` make. With `NAME` a glyph of `B313` that kerns `B291` by -2, `NAME/B291` saves as `B313/RK:-2/B291` (`relativeKerning: -2` in JSON), where it saved `B313/B291` and reloaded 2 units wider. A `preserve` save keeps the name and writes no marker. The same for two digits written by hand as an object with no code on the character (`{ parts: [{ codeName: 'B9' }] }`, then `B10`): they are drawn unkerned and now save as drawn, `B9/RK:1/B10` (`relativeKerning: 1` in JSON), where the string save reloaded 1 unit narrower.
+
+**Option values in a bracket.**
+
+- A quote mark now opens a quote only as the first character of a value; anywhere else it is an ordinary character. So `[caption=it's]|B313//[caption=don't]|B291` is two words, where 1.1.0 drew only B291, under the caption `it's]|B313//[caption=don't`, with no warning. What changes for input that worked: a quote mark later in a value no longer protects a `;` or a `]` behind it (`[svg-title=say "a;b"]||B313` is now the title `say "a` and a reported entry `b"`); put the quotes around the whole value, `[svg-title="say \"a;b\""]||B313`.
+- A value that starts with a quote mark must now be one value wrapped whole in a pair of that mark. Otherwise the option is refused: left out of the picture and of both saves, reported once as written (`MALFORMED_QUOTED_VALUE`, with the spelling to write), and the rest is drawn. 1.1.0 read `[svg-title="red]||B313` as the title `"red` (as the Option Values page said), `[svg-title="]` as an empty title and `"a;b"c` as one value. A quote mark later in a value (`it's`) is still an ordinary character, a caption block needs no quotes (`B313{'tis}`), and a value given as data (an options object, `setOptions()`) is unchanged.
+- A `[` or `]` on its own in an option value no longer reads, quoted or not. `[svg-title="a]b"]||B313` was the title `a]b`; it is now reported (`MALFORMED_GLOBAL_OPTIONS`; the options are left out, the word is drawn). Write `"a\u005Db"` (`\u005B` for a `[`); a save writes that itself. In a character or part bracket what is left is read as the code, so that character is reported (`UNKNOWN_CODE`) and not drawn. An option name holding a `[` is no longer kept. Strings saved by 1.0.0 and 1.1.0 read differently only where a value holds a bracket with no partner, and never in silence.
+
+### Features
+
+**Inline text.**
+
+- `!Karl!`, written where a character starts, is a text: one character for each letter, in one word. A space inside a text is a letter of the same word (`!New York!`). It is the same in every way as `XKarl` and as its letters written apart (`!K!/!a!/!r!/!l!`), and all three save as `!Karl!`.
+- A text takes what a character takes: a bracket before it styles every letter (`[color=red]!Karl!`), a position after it moves the whole text (`!Karl!:2,3`), a head mark marks its last letter, a `{...}` block after it is the word's caption, and `;;` after it the word's indicator. One letter may carry parts or be a part (`!a!;B81`, `H;!a!`).
+- In object input a part `{ text: 'Karl' }` is read as its letters. A definition's code string may hold a text: a name for several letters is a name for a word, a name for one letter is a name for a character.
+- New option `letter-space` for the whole document, `default` or a number: how much wider than the font's own spacing the letters of a text stand (`[letter-space=0.5]||!Karl!`); a negative number is narrower. A caption, a text that a text drawer draws and a text read right to left keep their font's spacing.
+- The built-in letter shapes now cover every printable ASCII character (the hyphen, brackets, `@`, `#` and the rest), so a text such as `!Anna-Karin!` or `!12:30!` is drawn as outlines everywhere.
+
+**Captions.**
+
+- `B464{name}`, or the word option `[caption=name]|B464`, draws the caption under its word, as letter shapes centred on the word. `[caption=...]||` captions the whole line, and the new word option `caption-span` (a whole number) lets one caption cover that many words from its own. The picture grows by the caption's row, and a caption wider than its words gives them room.
+- Five options place and style a caption, for the whole picture or for one word: `caption-position` (`bottom` or `top`), `caption-offset`, `caption-size`, `caption-color`, and `caption-fallback`, which says what happens when a symbol is in the way of the caption's row: `push` (the default) moves the caption out past the symbol, `stay` leaves it, and `flip-push` and `flip-stay` try the other side of the symbols first.
+- Both saves write a caption back as a block after its word (`[caption=name]|B464` saves as `B464{name}`). A caption given through `setTransientOptions` is drawn and never saved.
+- The captions are written in one `<g class="bliss-captions">` after the content group. A word's link, attributes and background do not reach its caption.
+- `splitAt` leaves a word's caption with the first half; `mergeWithNext` keeps the first word's caption, or takes the second's where only it has one.
+
+**Text beyond the built-in letters.**
+
+- New static `BlissSVGBuilder.setTextDrawer(drawer)`, with the types `TextDrawer` and `TextRunDrawing`: hand the library a function that answers a path and an advance for a text, for example from a font file, and a text that holds a letter with no built-in shape is drawn with it, in an inline text and in a caption alike. `setTextDrawer(null)` takes it away.
+- In a browser page, such a text that no text drawer drew is written as a `<text>` element in the device's own font and placed by its measured length.
+- Where nothing can draw a letter (in Node with no text drawer), it is drawn as an empty box and the build reports the new warning `MISSING_LETTER_SHAPES` once for the text, naming each such letter.
+
+**For programs.**
+
+- `isText` on element snapshots and handles: true on a letter of a text, however it was written.
+- New warning codes in `WARNING_CODES` and the `WarningCode` type: `MISPLACED_CAPTION` (a caption on a character or a part, or a block where no character is written), `MULTIPLE_CAPTIONS` (one place given several: an option beats a block, the first block wins), `UNSUPPORTED_LINE_BREAK` (a line break in a caption or a text: kept, drawn as a space), `OUT_OF_RANGE_CAPTION_SPAN` (a count past the last word: the caption covers the words there are), `MISSING_LETTER_SHAPES` and `MALFORMED_QUOTED_VALUE` (an option value that starts with a quote mark and is not wrapped whole, see above).
+- New warning `AMBIGUOUS_OPTION_VALUE`, the first of a new prefix `AMBIGUOUS_` (read as written and kept, where the same characters have a second likely meaning): a value that reads as one value and looks like two is kept as read and reported once. Two cases: two brackets that close each other with what looks like the start of a bracket between them (`[caption=:[]|B313//[caption=:]]|B291` is one word), and a quoted value that holds a `;` and the start of another option (`[caption='tis;svg-title=the dogs']||B313`).
+- `define()` and `patchDefinition()` refuse the caption options in `defaultOptions` (a caption belongs to a word), and no longer judge what stands inside a caption block or an inline text as code.
+- The `BlissJSON` type declares `errorSource` on a part: where a text of several letters stands in a `;` part, `toJSON()` keeps the text as written (`!Karl!`) beside `error` and `errorCode`.
+
+### Bug Fixes
+
+- Brackets in an option value come in pairs: `[caption=See footnote [3]]|B313` is the caption `See footnote [3]`, where it was `See footnote [3` with no report, and a pair holds a `;`. Where an option bracket ends is decided by brackets alone. Text written between an option bracket and its `|` or `||` is now reported, where it was dropped in silence.
+- Every option value reads back from its own save, a value that ends in a backslash included (written `\u005C`), so the Option Values page's one accepted limit is gone.
+- A list given to `applyIndicators()` is now parted the way the list behind `;;` in a string is. It was not in three places: behind a value that starts with a quote mark that never closes (`[data-t="a]>B81;B86`) and behind a bracket that holds a second `[` (`[a=[x]>B81;B86`) the word kept one joined code, and behind a `[` that opens no bracket (`B81;[a;B86`) it lost `B86`.
+- A definition's code string now reads its option brackets the way the same text typed as input does: a `;`, `/`, `:`, `^` or a pair of brackets inside an option value is part of the value. `define({ NAME: { codeString: 'B313;[color=red;stroke-width=1]>B81' } })` drew nothing and reported two unknown codes; it now draws both parts, the second red and thick. A link (`[href=https://example.com/heart]B313`) and a quoted value holding a `;` likewise.
+- With that, `define()` and `patchDefinition()` judge the same reading: they now accept a definition they refused only for what a value holds (a `;;`, a `/` in a value of a typed glyph or shape, a `:` and a digit in a value of a word), and refuse, with their existing reasons, one they accepted although every use of it failed (a typed glyph that bakes an indicator behind a part bracket of two options).
+- A position on a word alias whose first part holds a `:` and a digit in a bracket value (`F_W:3`, with `F_A` = `[title=a:5]>B291` and `F_W` = `[color=red]F_A/B313`) is now applied; it was dropped in silence.
+- A character bracket before a character whose later part carries a part bracket (`B9/[color=red]B9;[fill=blue]>B81/B9`) took its kerning and word-space data from that later part, so a digit lost its kerning in silence and the save wrote an `RK:1`. It now reads as the same character without the bracket does. With a word alias behind that part bracket (`[color=red]B313;[fill=blue]>MYWORD`) the first part was dropped and the word drawn; it now fails as `B313;[fill=blue]>MYWORD` does (`WORD_AS_PART`).
+- `define()` and `patchDefinition()` store a word break written `/SP/` as `//`, and now leave an `/SP/` inside an option value as written (`[data-path=a/SP/b]B313`). A quote mark in the code string no longer leaves its `/SP/` unread: `[data-path="a/SP/b"]B313/SP/B291` is stored as `[data-path="a/SP/b"]B313//B291`. Both shapes were reported on every use in 1.1.0.
+- A definition that names itself behind an empty option region (`define({ NAME: { codeString: '>NAME' } })`) was accepted, and every use threw `Maximum recursion depth exceeded` out of the constructor. `define()` now refuses it as a circular reference.
+- A character whose first part is refused where it stands is now saved so that the save reloads refused, with the same picture and the same report. `;XAB` and `;!AB!` save as `;!AB!` (they saved `XAB` / `!AB!`, which reloaded as two letters, drawn and unwarned), `;NAME` for the name of a word stays `;NAME`, `;AK:1` stays `;AK:1`. A builder made from the JSON of `;!hello!` no longer draws "ello".
+- A part slot that holds an option bracket and no code (`B291;[color=red]>`) now fails its character as any token that is no code does: the character is left out of the picture and of both saves, and the report quotes the slot as written (`UNKNOWN_CODE`). The string save wrote `B291`, which reloaded drawn. The same for `addPart('[color=red]>')` and for an object part that names no code (`{ options: { color: 'red' } }`, `{}`).
+- The message of `MISPLACED_CHARACTER_INDICATOR` quotes a dropped part that holds an option bracket as written (`(;[fill=blue]>B9)`), where it quoted an internal stand-in.
+- A character that a kerning marker or a `letter-space` far under zero carries left of the first character is drawn whole. The picture began at its first character, so the carried part was cut off at the left edge and as wide a stretch stood empty at the right: `B313/RK:-20/B291` showed less than half of its ink. The picture now begins at its leftmost character.
+- A character changed through its parts is spaced by what it holds now. After `insertPart(0, ...)`, `replacePart(0, ...)`, `removePart` and their siblings the character kept the spacing it was first read with, so the picture and its own save disagreed: `Xa/Xb` with `glyph(0).replacePart(0, 'B313')` kept the letter gap and saved `B313/Xb`, which draws with the ordinary gap.
+- 32 accented and Cyrillic letters (among them ç, ý, ą, ę, р, у, ф, Ø) report their real bottom. They carried the bottom of their base letter, so a cedilla, an ogonek or a descender was cut under an automatic bottom crop (`[crop=auto]||Xç`).
+- A custom external glyph whose `char` is the name of something every object has (`constructor`, `toString`) no longer turns the positions after it into `NaN`.
+- `MULTIPLE_HEAD_MARKERS` quotes the word as written where the word holds an option bracket (it quoted an internal stand-in).
+- An object character with no code of its own whose part is a letter stands at the letter gap, as the written `Xa/Xb` does (it stood at the gap between Bliss characters).
+- Under `preserve`, a bare alias of a typed glyph of a letter with no built-in shape keeps its own name (the glyph's name was written).
+- `[color=red][x=2]XKarl`, two brackets before a run of letters, draws with the first bracket and reports the second, as two brackets before any character do (it was refused whole).
+
+### Documentation
+
+- Three new handbook pages: Inline Text, Captions, and How Text Is Drawn. The pages on letters, spacing, custom codes and the references describe a text as its letters.
+- The reference table of characters skipped when a word's head is chosen has a "Register Markers" group with B970.
+
+### Chores
+
+- The package manager's settings moved from `package.json` to `pnpm-workspace.yaml`, which pnpm 10 and later read, so the repository installs with current pnpm again.
+- Releases are published by a GitHub workflow that is started by hand on a version tag and runs the type check, the build and every test before it publishes.
+- Development tools updated to clear audit advisories. The package itself still has no runtime dependencies.
+
 ## 1.1.0 (2026-11-05)
 
 Everything below is the change since `1.0.0`. The first section lists what an app built on 1.0.0 may notice after upgrading, each entry with what to do if you relied on the old behavior.
