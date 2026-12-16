@@ -302,14 +302,14 @@ describe('BlissParser inline text', () => {
       expect(builder.warnings.map((w) => [w.code, w.source])).toEqual([['UNKNOWN_CODE', 'TEXTGLYPH']]);
     });
 
-    it('sets nothing aside in a code string that holds no text and no block', () => {
-      // note: pins the reading of today, a known defect: a part bracket of several options in a
-      // code string is split at its ";". A code string holding a text or a block is set aside
-      // whole and reads the bracket; this one is read as before until that defect is fixed.
+    it('reads a part bracket of several options in a code string that holds no text and no block', () => {
+      // regression: only a code string holding a text or a block was set aside whole; this one
+      // was split at the ";" in its bracket, and each half was reported as an unknown code
       const builder = new BlissSVGBuilder('BRACKETPARTS');
 
-      expect(builder.warnings.map((w) => [w.code, w.source]))
-        .toEqual([['UNKNOWN_CODE', '[color=red'], ['UNKNOWN_CODE', 'stroke-width=1]>B81']]);
+      expect(builder.warnings).toEqual([]);
+      expect(builder.toJSON().groups[0].glyphs[0].parts[1].options).toEqual({ color: 'red', strokeWidth: '1' });
+      expect(builder.toString()).toBe('B291;[color=red;stroke-width=1]>B81');
     });
 
     it('reads the reserved marks in a code string as the replacement character, never as a text of the input', () => {

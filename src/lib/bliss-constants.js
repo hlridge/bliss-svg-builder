@@ -850,6 +850,21 @@ export const partBracketOnCode = (text) => {
 };
 
 /**
+ * What stands behind the option brackets `text` starts with, each with the
+ * `>` that scopes it to a part where one follows it: the code a slot of a
+ * code string names, behind whatever brackets are written on it.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+export const behindLeadingBrackets = (text) => {
+  let rest = text;
+  let leading;
+  while ((leading = leadingOptionBracket(rest)) !== null) rest = leading.behind.replace(/^>/, '');
+  return rest;
+};
+
+/**
  * `text` with each of its option brackets replaced by what `ofBracket`
  * makes of it, read from the start: a bracket is stepped over whole, so one
  * inside a value is part of the bracket that holds it.

@@ -302,4 +302,30 @@ describe('BlissSVGBuilder decorated character layout', () => {
       expect(new BlissSVGBuilder(builder.toJSON()).svgCode).toBe(builder.svgCode);
     });
   });
+
+  describe('when a character bracket leads a character whose later part carries a part bracket', () => {
+    // regression: the character was read by the code behind that part bracket
+    // (the first "]>" in the slot was taken for the slot's own part bracket),
+    // so it took the layout data of its later part and lost its own, with no
+    // report: a digit lost its kerning and the save wrote an RK: to match
+    it.each([
+      ['a letter', '[color=red]Xa;[fill=blue]>B86/Xb', 'Xa;[fill=blue]>B86/Xb'],
+      ['a digit', '[color=red]B9;[fill=blue]>B81/B9', 'B9;[fill=blue]>B81/B9'],
+    ])('keeps the gap %s has to the next character without the character bracket (%s)', (_label, input, unbracketed) => {
+      const builder = new BlissSVGBuilder(input);
+      expect(builder.warnings).toEqual([]);
+      expect(gapAfterFirst(input)).toBeCloseTo(gapAfterFirst(unbracketed), 6);
+      expect(new BlissSVGBuilder(builder.toString()).svgCode).toBe(builder.svgCode);
+    });
+
+    it('saves a digit between two digits as written, with no kerning marker added', () => {
+      const builder = new BlissSVGBuilder('B9/[color=red]B9;[fill=blue]>B81/B9');
+      expect(builder.toString()).toBe('B9/[color=red]B9;[fill=blue]>B81/B9');
+    });
+
+    it('keeps the tighter word space before a punctuation mark', () => {
+      expect(secondWordX('B291//[color=red]B4;[fill=blue]>B86')).toBe(secondWordX('B291//B4;[fill=blue]>B86'));
+      expect(secondWordX('B291//[color=red]B4;[fill=blue]>B86')).toBe(secondWordX('B291//B4'));
+    });
+  });
 });

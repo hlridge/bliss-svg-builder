@@ -209,23 +209,30 @@ export const TEXT_STAND_IN = String.fromCharCode(0xFDD0);
 // them. A text of no letter is still written where one character stands.
 export const characterCountOfText = (text) => Math.max(1, lettersOf(text).length);
 
+// What an option bracket is left as where a code string is read for its code
+// only: the bracket, emptied.
+export const EMPTIED_BRACKET = '[]';
+
 // A definition's code string with the content that is not code taken out, as
 // `define()` and the readers that only judge a code string read it (a word or
-// one character, the codes it names). A caption block is content wherever it
+// one character, the codes it names). What an option bracket holds is
+// content: the bracket is left where it stands, emptied, so a `/`, a `;`, a
+// `:` or a `^` in a value is never judged, and where the bracket stands and
+// whether a `>` follows it still is. A caption block is content wherever it
 // stands, and is removed. An inline text is content too: a stand-in is left
 // for each character it is, with the `/` that parts characters between them,
 // so a text of several letters is judged as the word it is, and what is
 // written on a text (a position, a head marker) is still judged. The
 // reserved characters are replaced in every answer, so a typed stand-in never
-// passes for a text; a code string that writes neither mark holds neither
-// kind of content, and is otherwise returned as written.
+// passes for a text; a code string that writes no mark of the three holds no
+// content, and is otherwise returned as written.
 export function judgedCodeString(codeString) {
   const read = withoutReservedMarks(codeString);
-  if (!/[!{]/.test(read)) return read;
+  if (!/[!{[]/.test(read)) return read;
   return aroundRegions(read, (region) => {
     if (region.kind === 'caption') return '';
     if (region.kind === 'text') return new Array(characterCountOfText(region.content)).fill(TEXT_STAND_IN).join('/');
-    return read.slice(region.start, region.end);
+    return EMPTIED_BRACKET;
   }, (code) => code);
 }
 

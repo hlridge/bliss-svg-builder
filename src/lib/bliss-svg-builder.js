@@ -8,7 +8,7 @@ import { blissElementDefinitions, builtInCodes, isSpaceGlyph, protectedCodes } f
 import { BlissElement, letterRunsOf } from "./bliss-element.js";
 import { BlissParser, withContentSetAside, COORD_SUFFIX_PATTERN, MAX_INPUT_LENGTH, giveLetterData, layoutDefinitionOf, extractPositionFromOptions, normalizePositionFields, pullsInWordSpace, refuseTextAsWord, resolveKerning, kerningOptionEntries, textIsWordInPart, withoutFirstLetterOptions, withoutInputWhitespace } from "./bliss-parser.js";
 import { TEXT_STAND_IN, characterCountOfText, closesWithCaption, fitsShortForm, judgedCodeString, textsOf, withoutReservedMarks } from "./bliss-text-scanner.js";
-import { TEXT_PART_CODE, writtenNumber, TEXT_EM_SIZE, LINE_BREAK_PATTERN, CAPTION_OPTION_KEYS, CAPTION_DEFAULT_SIZE, BOOLEAN_OPTION_KEYS, INTERNAL_OPTIONS, KERNING_OPTION_KEYS, PUBLICATION_MAP, KNOWN_OPTION_KEYS, GLOBAL_ONLY_OPTION_KEYS, TRANSIENT_REFUSED_OPTION_KEYS, transientRefusalMessage, isDocumentDefiningAttribute, isLibraryOwnedRootAttribute, isImageAttribute, ANCHOR_ATTRIBUTE_NAMES, BAND_HEIGHT, DEFAULT_STROKE_WIDTH, admitOptions, canonicalOptionKey, optionNameIsAlreadyRefused, layerKeyNameRefusal, reservedAttributeMessage, unsafeAttributeNameMessage, programmaticOptionKey, deleteOptionByName, removeElementOption, optionsWithFirstCaption, GEOMETRY_OPTION_KEYS, SIZE_OPTION_KEYS, COMPUTED_GEOMETRY_INPUTS, ELEMENT_CLASSES, BACKGROUND_AREA_ELEMENTS, CURATED_ATTRIBUTE_SOURCES, CONTAINER_SHADOWED_ATTRIBUTES, targetOfClass, judgeNumericOptionValue, judgeTextOptionValue, judgeKeywordOptionValue, bareElementKeyRefusal, KEYWORD_OPTION_VALUES, textOfValue, escapeHtml, isSafeAttributeName, camelToKebab, isNamedOptionKey, INTERNAL_ONLY_SPELLINGS, isLayerAttributeKey, isElementLayerKey, parseLayerAttributeKey, generateKey, LIB_VERSION, WARNING_CODES, serializeOptionValue, peelCharacterBrackets, WRITTEN_COORDINATE_PATTERN, writtenWidth } from "./bliss-constants.js";
+import { TEXT_PART_CODE, behindLeadingBrackets, withoutEmptyRegion, writtenNumber, TEXT_EM_SIZE, LINE_BREAK_PATTERN, CAPTION_OPTION_KEYS, CAPTION_DEFAULT_SIZE, BOOLEAN_OPTION_KEYS, INTERNAL_OPTIONS, KERNING_OPTION_KEYS, PUBLICATION_MAP, KNOWN_OPTION_KEYS, GLOBAL_ONLY_OPTION_KEYS, TRANSIENT_REFUSED_OPTION_KEYS, transientRefusalMessage, isDocumentDefiningAttribute, isLibraryOwnedRootAttribute, isImageAttribute, ANCHOR_ATTRIBUTE_NAMES, BAND_HEIGHT, DEFAULT_STROKE_WIDTH, admitOptions, canonicalOptionKey, optionNameIsAlreadyRefused, layerKeyNameRefusal, reservedAttributeMessage, unsafeAttributeNameMessage, programmaticOptionKey, deleteOptionByName, removeElementOption, optionsWithFirstCaption, GEOMETRY_OPTION_KEYS, SIZE_OPTION_KEYS, COMPUTED_GEOMETRY_INPUTS, ELEMENT_CLASSES, BACKGROUND_AREA_ELEMENTS, CURATED_ATTRIBUTE_SOURCES, CONTAINER_SHADOWED_ATTRIBUTES, targetOfClass, judgeNumericOptionValue, judgeTextOptionValue, judgeKeywordOptionValue, bareElementKeyRefusal, KEYWORD_OPTION_VALUES, textOfValue, escapeHtml, isSafeAttributeName, camelToKebab, isNamedOptionKey, INTERNAL_ONLY_SPELLINGS, isLayerAttributeKey, isElementLayerKey, parseLayerAttributeKey, generateKey, LIB_VERSION, WARNING_CODES, serializeOptionValue, peelCharacterBrackets, WRITTEN_COORDINATE_PATTERN, writtenWidth } from "./bliss-constants.js";
 import { ElementHandle, assertCodeArg, assertKeyArgs, assertOptsArg } from "./element-handle.js";
 import { basePartCount, filterToIndicators, getBareCode, lookupEffectiveDefinition, mergeWordIndicatorsOntoHead, resolveEffectiveDefinition, resolveWordIndicatorOverlay, SINGLE_CODE_TOKEN, wordIndicatorNode } from "./indicator-utils.js";
 import { resolveHeadIndex, headScanCode } from "./bliss-head-glyph-exclusions.js";
@@ -5290,13 +5290,16 @@ class BlissSVGBuilder {
   // ── Define validation helpers ───────────────────────────────────
 
   // Extract referenced codes from a codeString (strips positions, options, etc.)
-  // Content names no code: a caption block and an inline text are content in
-  // every definition.
+  // Content names no code: what an option bracket holds, a caption block and
+  // an inline text are content in every definition. The code string is read
+  // with its content taken out, so it is split where a use of it is split,
+  // and each code is read behind the brackets that lead its slot. An empty
+  // option region in front of it is read as nothing, as a use reads it.
   static #extractReferencedCodes(codeString) {
     if (!codeString) return [];
-    return judgedCodeString(codeString)
+    return judgedCodeString(withoutEmptyRegion(codeString))
       .split(/[;/]+/)
-      .map(part => part.replace(/\[.*?\]>?/g, '').split(':')[0].replace(/\^$/, ''))
+      .map(part => behindLeadingBrackets(part).split(':')[0].replace(/\^$/, ''))
       .filter(code => code.length > 0 && code !== TEXT_STAND_IN);
   }
 
@@ -6453,15 +6456,15 @@ class BlissSVGBuilder {
   // An SP segment in a stored codeString can never resolve: SP has meaning
   // only at the top level, where punctuation context turns it into TSP/QSP.
   // `/SP/` is written sugar for `//`, so a definition using it normalizes to
-  // the `//` form silently. Quote-bearing
-  // codeStrings are left untouched: definition ingestion is quote-unaware
-  // today (post-1.0.0 family), and a naive split could cut inside a quoted
-  // option value.
+  // the `//` form silently.
   static #normalizeSpaceSegments(written) {
-    // The content of a text or a caption block is not code: an `/SP/` in it
-    // stays as written, and a quote in it is no option value.
+    // What an option bracket, a text or a caption block holds is not code: an
+    // `/SP/` in it stays as written. Nothing can be set aside in a code
+    // string that holds a reserved character, so there a quote mark may wrap
+    // a value the split would cut: such a code string is left as written.
     const { code: codeString, restore } = withContentSetAside(written);
-    if (!codeString.includes('/') || /["']/.test(codeString)) return written;
+    if (!codeString.includes('/')) return written;
+    if (withoutReservedMarks(written) !== written && /["']/.test(written)) return written;
     const segments = codeString.split('/');
     const normalized = [];
     for (let i = 0; i < segments.length; i++) {

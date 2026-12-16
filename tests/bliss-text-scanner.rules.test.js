@@ -403,8 +403,13 @@ describe('bliss-text-scanner rules', () => {
         .toBe('B513/' + [TEXT_STAND_IN, TEXT_STAND_IN, TEXT_STAND_IN].join('/') + ':2,0');
     });
 
-    it('keeps an option bracket as written, whatever it holds', () => {
-      expect(judgedCodeString('[x={a}]B313/!b!')).toBe('[x={a}]B313/' + TEXT_STAND_IN);
+    it('empties an option bracket, whatever it holds, and leaves it where it stands', () => {
+      expect(judgedCodeString('[x={a}]B313/!b!')).toBe('[]B313/' + TEXT_STAND_IN);
+      expect(judgedCodeString('[href=https://e.com/a;title=a:5^]>B313;[data-x=a[1;2]b]B81')).toBe('[]>B313;[]B81');
+    });
+
+    it('keeps a bracket that nothing closes as written: it is no option bracket', () => {
+      expect(judgedCodeString('[title=a/b>B313')).toBe('[title=a/b>B313');
     });
 
     it('replaces a reserved character before it reads, so none passes for a text', () => {
@@ -426,8 +431,8 @@ describe('bliss-text-scanner rules', () => {
       expect(judgedCodeString('!{!')).toBe(TEXT_STAND_IN);
     });
 
-    it('returns a code string that writes neither mark as written', () => {
-      expect(judgedCodeString('[color=red]B313/B291;B81:2,0')).toBe('[color=red]B313/B291;B81:2,0');
+    it('returns a code string that writes no bracket, text or block as written', () => {
+      expect(judgedCodeString('B313/B291;B81:2,0^')).toBe('B313/B291;B81:2,0^');
     });
 
     it('leaves one stand-in a letter for a text a font draws, as for any text', () => {

@@ -12,7 +12,7 @@ import { basePartCount, resolveEffectiveDefinition, resolveWordIndicatorOverlay,
 import { TEXT_STAND_IN, aroundRegions, judgedCodeString, textsOf, withoutReservedMarks } from "./bliss-text-scanner.js";
 import { letterKerningRulesOf, lettersOf } from "./bliss-text-run.js";
 import { textOfXCode, textSpellingOf } from "./bliss-x-spelling.js";
-import { TEXT_PART_CODE, KERNING_OPTION_KEYS, MAX_RECURSION_DEPTH, NUMBER_TEXT, WARNING_CODES, WRITTEN_COORDINATE_PATTERN, admitOptions, characterBracketOnCode, isFirstLetterOption, isScopeRefusal, leadingOptionBracket, optionBracketEnds, optionEntriesOf, outsideOptionBrackets, partBracketOnCode, peelCharacterBrackets, serializeOptionValue, unpairedBrackets, withOptionBrackets, textOfValue, withoutEmptyRegion, writtenNumber } from "./bliss-constants.js";
+import { TEXT_PART_CODE, KERNING_OPTION_KEYS, MAX_RECURSION_DEPTH, NUMBER_TEXT, WARNING_CODES, WRITTEN_COORDINATE_PATTERN, admitOptions, behindLeadingBrackets, characterBracketOnCode, isFirstLetterOption, isScopeRefusal, leadingOptionBracket, optionBracketEnds, optionEntriesOf, outsideOptionBrackets, partBracketOnCode, peelCharacterBrackets, serializeOptionValue, unpairedBrackets, withOptionBrackets, textOfValue, withoutEmptyRegion, writtenNumber } from "./bliss-constants.js";
 
 // The coordinate-suffix grammar parsePartString accepts: ':' with EACH axis
 // optional (:2 | :2, | :,2 | :2,3 | :), each axis a number as every number
@@ -38,11 +38,12 @@ const CODE_THEN_COORDINATE_PATTERN = new RegExp(String.raw`^${CODE_NAME_CHARACTE
 // type, value).
 const KERNING_MARKER_PATTERN = new RegExp(String.raw`^(RK|AK)(?::(${NUMBER_TEXT}))?$`);
 
-// A codeString beginning with a part option ([color=red]>B291) must nest-parse
-// like a multi-code string; treated as a plain codeName it becomes one unknown
-// token. Shared by the string parser and the object-rebuild expansion paths so
-// a toJSON() round-trip reconstructs what the string parser accepted.
-const PART_OPTION_CODESTRING = /^\[.*?\]>/;
+// Whether a code string begins with a part bracket ([color=red]>B291): it
+// must then nest-parse like a multi-code string; treated as a plain codeName
+// it becomes one unknown token. Shared by the string parser and the
+// object-rebuild expansion paths so a toJSON() round-trip reconstructs what
+// the string parser accepted.
+const startsWithPartBracket = (codeString) => leadingOptionBracket(codeString)?.behind.startsWith('>') === true;
 
 // In the text of a value: the first `]`, and behind it the first `[` that a
 // name and a `=` follow, which is how another bracket's entry starts. Group 1
@@ -117,8 +118,7 @@ const WHOLE_BRACKET_TOKENS = /^(?:\[PLACEHOLDER_\d+\])+$/;
 // option prefix, a trailing head marker, a coordinate suffix) so a DECORATED
 // alias hop ('[color=green]WORD', 'WORD^', 'WORD:1,2') still resolves for
 // wordness; define() inlines only undecorated direct references.
-const stripReferenceDecoration = (s) => s
-  .replace(/^(?:\[.*?\]>?)+/, '')
+const stripReferenceDecoration = (s) => behindLeadingBrackets(s)
   .replace(/\^+$/, '')
   .replace(COORD_SUFFIX_PATTERN, '');
 
@@ -137,6 +137,13 @@ const TEXT_TOKEN = String.raw`\uFDD0(\d+)\uFDD1`;
 const TEXT_PART_PATTERN = new RegExp('^' + TEXT_TOKEN + String.raw`(?::(${NUMBER_TEXT})?(?:,(${NUMBER_TEXT})?)?)?$`);
 const TEXT_TOKEN_AT_START = new RegExp('^' + TEXT_TOKEN);
 const TEXT_TOKENS = new RegExp(TEXT_TOKEN, 'g');
+// An option bracket of a definition's code string as the part reader holds
+// it where no input stands behind the code string: its marks around its
+// number, which is written between the same two characters behind a letter,
+// so a bracket's token is never taken for a text's.
+const STAND_IN_END = String.fromCharCode(0xFDD1);
+const BRACKET_STAND_IN = TEXT_STAND_IN + 'b';
+const BRACKET_TOKENS = new RegExp(String.raw`\[\uFDD0b(\d+)\uFDD1\]`, 'g');
 // A character slot that is one text and what may be written around it
 // (groups: a bare scope mark, the character brackets, the part brackets, the
 // text's number, its position, the position's x and y, a head marker, and a
@@ -173,19 +180,17 @@ const captionBlocksOf = (codeString) => {
   return { code, blocks };
 };
 
-// A code string with its inline texts and caption blocks set aside, for a
-// rewrite of its code that has to leave their content as written, and the
-// function that puts them back into the rewritten code. A code string that
-// already holds one of the kept characters is handed back untouched: nothing
-// in it could be told from a text set aside.
+// A code string with its option brackets, inline texts and caption blocks
+// set aside, for a rewrite of its code that has to leave their content as
+// written, and the function that puts them back into the rewritten code. A
+// code string that already holds one of the kept characters is handed back
+// untouched: nothing in it could be told from content set aside.
 export function withContentSetAside(codeString) {
   const asWritten = { code: codeString, restore: (rewritten) => rewritten };
-  if (!/[!{]/.test(codeString) || withoutReservedMarks(codeString) !== codeString) return asWritten;
+  if (!/[!{[]/.test(codeString) || withoutReservedMarks(codeString) !== codeString) return asWritten;
   const kept = [];
   const code = aroundRegions(codeString, (region) => {
-    const written = codeString.slice(region.start, region.end);
-    if (region.kind === 'options') return written;
-    kept.push(written);
+    kept.push(codeString.slice(region.start, region.end));
     return TEXT_STAND_IN + (kept.length - 1) + String.fromCharCode(0xFDD1);
   }, (between) => between);
   return { code, restore: (rewritten) => rewritten.replace(new RegExp(TEXT_TOKEN, 'g'), (token, number) => kept[number]) };
@@ -1050,11 +1055,12 @@ export class BlissParser {
     // meet the input's, and the same two readers put them back. A definition
     // has no word of its own to caption, so the blocks that end a character
     // slot are that character's, the last slot's as any other's, and blocks in
-    // a slot that writes no character are dropped and named. A code string
-    // that writes neither mark holds no text and no block, and is read as
-    // written.
+    // a slot that writes no character are dropped and named. Its option
+    // brackets go under tokens too, before anything is split, so a `/` or a
+    // `;` in a value parts nothing, as in the input. A code string that
+    // writes no mark of the three holds none of them, and is read as written.
     const setAsideInDefinition = (codeString) => {
-      if (!/[!{]/.test(codeString)) return codeString;
+      if (!/[!{[]/.test(codeString)) return codeString;
       return aroundRegions(codeString, setAside, (code) => code).split('/').map((slot) => {
         const blocks = slot.match(CAPTION_TOKENS_AT_END)?.[0] ?? '';
         if (blocks === '') return slot;
@@ -1702,11 +1708,24 @@ export class BlissParser {
           // scope does not tolerate a doubled separator either.
           str = str.replace(/^>/, '');
 
-          // Handle part-level options with > (like [x=2]>B291)
-          const partLevelMatch = str.match(/^(\[.*?\])>(.+)$/);
-          if (partLevelMatch) {
-            const optionBracket = partLevelMatch[1];
-            let partContent = partLevelMatch[2];
+          // The character brackets leading the slot, each counted as every
+          // bracket is, and what stands behind them.
+          const strippedBrackets = [];
+          let codeForLookup = str;
+          let characterBracket;
+          while ((characterBracket = leadingOptionBracket(codeForLookup)) !== null && !characterBracket.behind.startsWith('>')) {
+            strippedBrackets.push(characterBracket.bracket);
+            codeForLookup = characterBracket.behind;
+          }
+
+          // Handle part-level options with > (like [x=2]>B291): a part
+          // bracket on the slot's first part, behind any character bracket.
+          const partLevel = partBracketOnCode(codeForLookup);
+          if (partLevel) {
+            // Every bracket up to the `>`, as written: the gate below drops
+            // or keeps them together.
+            const optionBracket = str.slice(0, str.length - partLevel.behind.length - 1);
+            let partContent = partLevel.behind;
             // A SECOND part bracket is invalid syntax that parseParts warns
             // about and drops, so strip the extras here as well: the gate below
             // and the metadata lift both need to see the real code behind them.
@@ -1715,9 +1734,9 @@ export class BlissParser {
             // was never recognized as a word and failed as a part.
             const extraPartBrackets = [];
             let extraPartBracket;
-            while ((extraPartBracket = partContent.match(/^(\[[^\[\]]*\])>(.+)$/)) !== null) {
-              extraPartBrackets.push(extraPartBracket[1]);
-              partContent = extraPartBracket[2];
+            while ((extraPartBracket = partBracketOnCode(partContent)) !== null) {
+              extraPartBrackets.push(extraPartBracket.bracket);
+              partContent = extraPartBracket.behind;
             }
             // When the code turns out to be a WORD the branch below recurses on
             // the stripped content, so parseParts never sees those extras and
@@ -1769,7 +1788,7 @@ export class BlissParser {
               if (gateBaseIsBareAlias && droppedParts.length > 0) {
                 parseWarnings.push({
                   code: WARNING_CODES.MISPLACED_CHARACTER_INDICATOR,
-                  message: `Character indicator (;${droppedParts.join(';')}) ignored on "${restorePlaceholders(gateBase)}": ; composes onto a single character, but this is a word. Use ;; for a word-level indicator.`,
+                  message: `Character indicator (;${droppedParts.map(restorePlaceholders).join(';')}) ignored on "${restorePlaceholders(gateBase)}": ; composes onto a single character, but this is a word. Use ;; for a word-level indicator.`,
                   source: restorePlaceholders(gateBase),
                 });
                 partContent = gateBaseRaw;
@@ -1798,22 +1817,15 @@ export class BlissParser {
             }];
           }
 
-          // Strip leading glyph-level bracket options. EVERY one of them, not
-          // just the first: a second bracket at one scope is invalid syntax
-          // that the glyph-level peel warns about and drops, so the code behind
-          // it must still resolve. Stripping only the first left a word alias
-          // unresolvable (`[a][b]MYWORD` looked up `[b]MYWORD`), so the
-          // character failed with WORD_AS_PART although the single-bracket
-          // spelling renders it. The prefix that APPLIES is still the first.
-          const optionsMatch = str.match(/^(\[.*?\])(?!>)/);
-          const optionsPrefix = optionsMatch ? optionsMatch[1] : '';
-          let codeForLookup = str;
-          const strippedBrackets = [];
-          let strippedBracket;
-          while ((strippedBracket = codeForLookup.match(/^(\[.*?\])(?!>)/)) !== null) {
-            strippedBrackets.push(strippedBracket[1]);
-            codeForLookup = codeForLookup.slice(strippedBracket[1].length);
-          }
+          // The code is looked up behind its leading glyph-level brackets,
+          // EVERY one of them, not just the first: a second bracket at one
+          // scope is invalid syntax that the glyph-level peel warns about and
+          // drops, so the code behind it must still resolve. Stripping only
+          // the first left a word alias unresolvable (`[a][b]MYWORD` looked up
+          // `[b]MYWORD`), so the character failed with WORD_AS_PART although
+          // the single-bracket spelling renders it. The prefix that APPLIES is
+          // still the first.
+          const optionsPrefix = strippedBrackets[0] ?? '';
           // Where a definition's expansion is written back, ALL the brackets go
           // in front of it, so the glyph-level peel applies the first and
           // reports the rest. Where the option is dropped as misplaced instead,
@@ -1868,7 +1880,7 @@ export class BlissParser {
           if (misplacedCharIndicator) {
             parseWarnings.push({
               code: WARNING_CODES.MISPLACED_CHARACTER_INDICATOR,
-              message: `Character indicator (;${filteredIndicators.join(';')}) ignored on "${restorePlaceholders(potentialBaseCode)}": ; composes onto a single character, but this is a word. Use ;; for a word-level indicator.`,
+              message: `Character indicator (;${filteredIndicators.map(restorePlaceholders).join(';')}) ignored on "${restorePlaceholders(potentialBaseCode)}": ; composes onto a single character, but this is a word. Use ;; for a word-level indicator.`,
               source: restorePlaceholders(potentialBaseCode),
             });
           }
@@ -2933,7 +2945,7 @@ export class BlissParser {
       if (judged === TEXT_STAND_IN) {
         BlissParser.#renameToText(part, codeString, { warn, leadsCharacter }, 0);
       } else if (codeString.includes(';') || codeString.includes(':')
-          || PART_OPTION_CODESTRING.test(codeString)
+          || startsWithPartBracket(codeString)
           || blissElementDefinitions[codeString]?.codeString) {
         part.parts = BlissParser.#parseParts(codeString, { warn, leadsCharacter });
       } else {
@@ -2959,24 +2971,30 @@ export class BlissParser {
   static #parseParts(partsString, { warn, restore = (text) => text, partOptions, textOf, repeats = () => false, leadsCharacter = false }, depth = 0) {
     if (depth > MAX_RECURSION_DEPTH) throw new Error('Maximum recursion depth exceeded');
     const parts = [];
-    // A definition's code string comes as written: its inline texts are set
-    // aside here, as the input's are before it is read, so a `;` or a `:`
-    // inside one is content, and the same reader puts them back.
+    // A definition's code string comes as written: its option brackets and
+    // inline texts are set aside here, as the input's are before it is read,
+    // so a `;` or a `:` inside one is content, and the same reader puts them
+    // back. A bracket keeps its marks around its token, as the input's does.
     const ledByInput = textOf !== undefined;
-    if (!ledByInput && partsString.includes('!')) {
+    if (!ledByInput && /[!\[]/.test(partsString)) {
       const texts = [];
-      partsString = aroundRegions(withoutReservedMarks(partsString), (region) => {
-        if (region.kind !== 'text') return partsString.slice(region.start, region.end);
-        texts.push(region.content);
-        return TEXT_STAND_IN + (texts.length - 1) + String.fromCharCode(0xFDD1);
+      const brackets = [];
+      const asWritten = withoutReservedMarks(partsString);
+      partsString = aroundRegions(asWritten, (region) => {
+        const written = asWritten.slice(region.start, region.end);
+        if (region.kind === 'options') return '[' + BRACKET_STAND_IN + (brackets.push(written) - 1) + STAND_IN_END + ']';
+        if (region.kind !== 'text') return written;
+        return TEXT_STAND_IN + (texts.push(region.content) - 1) + STAND_IN_END;
       }, (code) => code);
       textOf = (number) => texts[number];
-      const restoreBrackets = restore;
-      restore = (text) => restoreBrackets(text?.replace(TEXT_TOKENS, (token, number) => '!' + texts[number] + '!'));
+      const restoreOuter = restore;
+      restore = (text) => restoreOuter(text
+        ?.replace(BRACKET_TOKENS, (token, number) => brackets[number])
+        .replace(TEXT_TOKENS, (token, number) => '!' + texts[number] + '!'));
     }
 
-    // Split on ; (top-level input is placeholder-tokenized here;
-    // definition-sourced strings carry RAW brackets). An empty segment
+    // Split on ; (every option bracket is a token here, the input's and a
+    // definition's alike, so a `;` in a value splits nothing). An empty segment
     // is inert (a leading ';' yields an indicator-only glyph, a
     // trailing ';' is normalized away) but still counts as a SEPARATOR:
     // the peel gate uses the raw index, so a bracket after ANY ';' sits
@@ -3024,20 +3042,20 @@ export class BlissParser {
       // reported as an unknown code and destroyed the whole character.
       let partBracketsSeen = 0;
       let head = '';
-      let partMatch;
-      while ((partMatch = twoPartPartString.match(/^(\[[^\[\]]*\])>(.*)$/)) !== null) {
+      let partBracket;
+      while ((partBracket = leadingOptionBracket(twoPartPartString)) !== null && partBracket.behind.startsWith('>')) {
         partBracketsSeen++;
         if (partBracketsSeen === 1) {
-          head = `${partMatch[1]}>`;
+          head = `${partBracket.bracket}>`;
         } else {
-          const dropped = restore(partMatch[1]);
+          const dropped = restore(partBracket.bracket);
           warn({
             code: WARNING_CODES.MULTIPLE_OPTION_BRACKETS,
             message: `Multiple option brackets on one part: "${dropped}" is ignored. Only the first is applied; combine options in one bracket, e.g. [a;b]>.`,
             source: dropped,
           });
         }
-        twoPartPartString = partMatch[2];
+        twoPartPartString = partBracket.behind.slice(1);
       }
       // An inline text has no code to read: its token stands where a code
       // would, behind the slot's part bracket. The bracket of a later letter
@@ -3082,7 +3100,7 @@ export class BlissParser {
         } else if (judged === TEXT_STAND_IN) {
           BlissParser.#renameToText(part, codeString, { warn, restore, leadsCharacter: leads }, depth);
         } else if (codeString.includes(';') || codeString.includes(':')
-            || PART_OPTION_CODESTRING.test(codeString)
+            || startsWithPartBracket(codeString)
             || blissElementDefinitions[codeString]?.codeString ) {
           part.parts = BlissParser.#parseParts(codeString, { warn, restore, leadsCharacter: leads }, depth + 1);
           // Keep part.codeName to preserve identifier alongside expansion

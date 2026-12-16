@@ -835,8 +835,8 @@ export interface GlyphDefinition {
   type: 'glyph';
   /**
    * A glyph is a single character, so this may not be a multi-character word:
-   * neither a `/` nor a text of several letters (`!OH!`, or the older `XOH`,
-   * is one character for each letter). Define a word as a
+   * neither a `/` outside an option bracket nor a text of several letters
+   * (`!OH!`, or the older `XOH`, is one character for each letter). Define a word as a
    * {@link BareDefinition} alias.
    *
    * It may combine characters, shapes and letters: a copy of B118,
@@ -1718,8 +1718,9 @@ export declare class BlissSVGBuilder {
    * @throws {Error} If `code` is not defined or is built-in, `changes` is not an object,
    *   or a change violates the definition rules: an unknown property or internal/type
    *   flag (e.g. `type`, `isBuiltIn`) for the definition;
-   *   `getPath` not a function; empty, whitespace-only, or non-string `codeString`; a `;;` in `codeString`;
-   *   a `/` in a glyph-or-shape `codeString`, or one that is a text of several
+   *   `getPath` not a function; empty, whitespace-only, or non-string `codeString`; a `;;` in `codeString`
+   *   outside an option bracket; a `/` outside an option bracket in a glyph-or-shape
+   *   `codeString`, or one that is a text of several
    *   letters (`!OH!`, or the older `XOH`); a disallowed
    *   reference type; a circular
    *   reference; a `;`-part that is itself a composition; a glyph `codeString` that

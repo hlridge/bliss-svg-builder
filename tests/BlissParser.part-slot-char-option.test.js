@@ -457,6 +457,9 @@ describe('BlissParser part-slot character options', () => {
         expect(codes('[color=red][fill=green]_DUPWORD'))
           .toEqual(['MULTIPLE_OPTION_BRACKETS', 'MISPLACED_CHARACTER_OPTION']);
         expect(doubled.svgCode).toBe(single.svgCode);
+        // pins the bracket named as ignored on the word: the first, the one
+        // that would have applied; the second has its own report
+        expect(doubled.warnings[1].message).toContain('Character option ([color=red]) ignored on "_DUPWORD"');
         const partSingle = build('[color=red]>_DUPWORD');
         const partDoubled = build('[color=red]>[fill=green]>_DUPWORD');
         expect(codes('[color=red]>_DUPWORD')).toEqual(['MISPLACED_PART_OPTION']);
@@ -477,6 +480,68 @@ describe('BlissParser part-slot character options', () => {
         const b = build('[color=red]>S8;[color=blue]>_DUPWORD');
         expect(b.warnings.map((w) => [w.code, w.source])).toEqual([['WORD_AS_PART', '_DUPWORD']]);
         expect(b.toString()).toBe('[color=red]>S8;[color=blue]>_DUPWORD');
+      } finally {
+        BlissSVGBuilder.removeDefinition('_DUPWORD');
+      }
+    });
+
+    it("leaves a later part's bracket with its part behind a leading character bracket too", () => {
+      // regression: the first "]>" of the slot was taken for the slot's own
+      // part bracket, so with a character bracket in front the first part
+      // vanished and the word behind the later part's bracket was drawn,
+      // reported as MISPLACED_PART_OPTION
+      BlissSVGBuilder.define({ _DUPWORD: { codeString: 'B291/B431' } });
+      try {
+        const b = build('[color=red]B313;[fill=blue]>_DUPWORD');
+        expect(b.warnings.map((w) => [w.code, w.source])).toEqual([['WORD_AS_PART', '_DUPWORD']]);
+        expect(b.svgCode).toBe(build('B313;[fill=blue]>_DUPWORD').svgCode);
+        expect(b.toString()).toBe('[color=red]B313;[fill=blue]>_DUPWORD');
+      } finally {
+        BlissSVGBuilder.removeDefinition('_DUPWORD');
+      }
+    });
+
+    it('reports a word alias behind a character bracket and a part bracket as a misplaced part option, and draws the word', () => {
+      // pins the part bracket found behind the slot's character brackets:
+      // looked for on the slot as written, it was missed and the word failed
+      // as a part
+      BlissSVGBuilder.define({ _DUPWORD: { codeString: 'B291/B431' } });
+      try {
+        const b = build('[color=red][fill=green]>_DUPWORD');
+        expect(b.warnings.map((w) => [w.code, w.source])).toEqual([['MISPLACED_PART_OPTION', '_DUPWORD']]);
+        expect(b.svgCode).toBe(build('_DUPWORD').svgCode);
+      } finally {
+        BlissSVGBuilder.removeDefinition('_DUPWORD');
+      }
+    });
+
+    it('keeps both brackets on a one-code alias whose ; part is dropped behind them', () => {
+      // pins the brackets kept as written up to the ">": with the part
+      // bracket alone kept the character option was lost, and with the ">"
+      // kept too it was written twice and the code behind it refused
+      BlissSVGBuilder.define({ _DUPONE: { codeString: 'B291' } });
+      try {
+        const b = build('[color=red][fill=green]>_DUPONE;S8');
+        expect(b.warnings.map((w) => [w.code, w.source])).toEqual([['MISPLACED_CHARACTER_INDICATOR', '_DUPONE']]);
+        expect(b.svgCode).toBe(build('[color=red][fill=green]>_DUPONE').svgCode);
+        expect(b.toString()).toBe('[color=red][fill=green]>B291');
+      } finally {
+        BlissSVGBuilder.removeDefinition('_DUPONE');
+      }
+    });
+
+    it('reports each extra part bracket before a word alias, however many are written', () => {
+      // pins the extra part brackets peeled until none is left: peeled once,
+      // the word behind a third bracket was not found
+      BlissSVGBuilder.define({ _DUPWORD: { codeString: 'B291/B431' } });
+      try {
+        const b = build('[color=red]>[fill=green]>[stroke-width=2]>_DUPWORD');
+        expect(b.warnings.map((w) => [w.code, w.source])).toEqual([
+          ['MULTIPLE_OPTION_BRACKETS', '[fill=green]'],
+          ['MULTIPLE_OPTION_BRACKETS', '[stroke-width=2]'],
+          ['MISPLACED_PART_OPTION', '_DUPWORD'],
+        ]);
+        expect(b.svgCode).toBe(build('_DUPWORD').svgCode);
       } finally {
         BlissSVGBuilder.removeDefinition('_DUPWORD');
       }
@@ -629,15 +694,10 @@ describe('BlissParser part-slot character options', () => {
   // codeString reaches that pass raw. A character bracket leading the
   // codeString is the definition's own options and is read off first, so a
   // doubled part bracket behind it reads as the written one does: the first
-  // applies, the second is reported. A pair of brackets inside the first part
-  // bracket still breaks parity: the written twin renders, the definition does
-  // not. Before brackets were counted in pairs the same gap was a quoted `]`
-  // there, which now is written by its spelling and reads with parity.
-  // Pre-existing (both spellings failed before GH #40 too) and it belongs to
-  // the registered "definition-side ingestion reads raw brackets by its own
-  // patterns" family, so it is pinned, not fixed here. That row pins the
-  // floor that DOES hold, visible-not-silent, and it is also what kills the
-  // surviving lazy-bracket-class mutant recorded in mutation-testing.md.
+  // applies, the second is reported. A definition's brackets are set aside
+  // before its code string is split, as the input's are, so a pair of
+  // brackets inside the first part bracket reads with parity too, as a `]`
+  // written by its spelling there does.
   describe('when a definition bakes a doubled bracket and is used as a later part', () => {
     const NESTED = {
       _DUP_NESTED: { codeString: '[color=red][fill=green]>[stroke-width=2]>C8' },
@@ -651,12 +711,15 @@ describe('BlissParser part-slot character options', () => {
     beforeAll(() => BlissSVGBuilder.define({ ...NESTED, ...SINGLE }));
     afterAll(() => [...Object.keys(NESTED), ...Object.keys(SINGLE)].forEach(k => BlissSVGBuilder.removeDefinition(k)));
 
-    it('fails _DUP_PAIRED visibly rather than applying a bracket silently', () => {
+    it('renders a definition-baked part bracket holding a pair of brackets like its written twin in a part slot', () => {
+      // regression: _DUP_PAIRED failed with UNKNOWN_CODE for "[fill=green]>C8"
+      // and saved nothing: the first bracket was cut at the pair's "]"
       const b = build('S8;_DUP_PAIRED');
-      expect(b.warnings.map(w => [w.code, w.source])).toEqual([['UNKNOWN_CODE', '[fill=green]>C8']]);
-      // regression: saved "S8", which reloaded as an S8 the character never
-      // drew; the part fails the whole character, so nothing is saved
-      expect(b.toString()).toBe('');
+      const written = build(`S8;${NESTED._DUP_PAIRED.codeString}`);
+      expect(b.warnings.map(w => [w.code, w.source])).toEqual([['MULTIPLE_OPTION_BRACKETS', '[fill=green]']]);
+      expect(written.warnings.map(w => [w.code, w.source])).toEqual([['MULTIPLE_OPTION_BRACKETS', '[fill=green]']]);
+      expect(b.svgCode).toBe(written.svgCode);
+      expect(b.toString()).toBe('S8;[data-x="a[1]b"]>C8');
     });
 
     it('reads _DUP_SPELLED, a "]" written by its spelling in the first bracket, like its written twin', () => {
@@ -698,7 +761,5 @@ describe('BlissParser part-slot character options', () => {
         expect(build(`S8;${def.codeString}`).svgCode).not.toBe(build('S8').svgCode);
       }
     });
-
-    it.todo('renders a definition-baked part bracket holding a pair of brackets like its written twin in a part slot');
   });
 });

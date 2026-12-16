@@ -52,8 +52,10 @@ describe('BlissSVGBuilder definition regions', () => {
       expect(storedAs('REGIONQUOTE', "B513/!it's!/SP/B313")).toBe("B513/!it's!//B313");
     });
 
-    it('leaves /SP/ as written where an option bracket holds a quote, as in a code string with no text', () => {
-      expect(storedAs('REGIONQUOTED', '[color="red"]B313/SP/!t!')).toBe('[color="red"]B313/SP/!t!');
+    it('reads /SP/ as a word break behind an option bracket that holds a quote', () => {
+      // regression: a quote mark in a bracket left every /SP/ of the code
+      // string unread, so the stored word break was one no use could resolve
+      expect(storedAs('REGIONQUOTED', '[color="red"]B313/SP/!t!')).toBe('[color="red"]B313//!t!');
     });
 
     it('rewrites nothing by a text in a code string that holds a reserved character', () => {

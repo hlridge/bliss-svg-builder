@@ -32,7 +32,8 @@ import { BlissSVGBuilder } from '../src/index.js';
  *   `BlissSVGBuilder.define-hardening.test.js`.
  * - Composed space segments (`SP;B81`) inside definitions (quote-unaware
  *   ingestion family, post-1.0.0 backlog).
- * - Quoted option values inside definition codeStrings (same family).
+ * - An `/SP/` beside or inside an option bracket of a definition codeString,
+ *   see `BlissSVGBuilder.definition-brackets.test.js`.
  *
  * @issue: #36
  */
